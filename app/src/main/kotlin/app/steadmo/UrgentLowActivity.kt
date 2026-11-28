@@ -75,13 +75,14 @@ class UrgentLowActivity : ComponentActivity() {
                     stale = now - latest.timeMillis > STALE_MILLIS,
                     minutesUntilUrgent = UrgentLow.minutesUntil(latest, trend, lowConfig),
                     urgentThreshold = state.unit.value(lowConfig.urgentLowMmol),
+                    swipeSnoozeMinutes = state.swipeSnoozeMinutes,
                     onTreated = {
                         SteadmoLog.event("urgent low: Treated from full screen")
                         repository.recordTreatment(System.currentTimeMillis())
                         finish()
                     },
                     onOk = {
-                        SteadmoLog.event("urgent low: Snooze 5 min from full screen")
+                        SteadmoLog.event("urgent low: Snooze %s min from full screen", state.swipeSnoozeMinutes)
                         UrgentLowAck.snooze(this, System.currentTimeMillis())
                         StatusNotifier(this).cancelUrgentLow()
                         finish()
@@ -108,6 +109,7 @@ internal fun UrgentLowScreen(
     onOk: () -> Unit,
     minutesUntilUrgent: Int? = null,
     urgentThreshold: String = "3.0",
+    swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
 ) {
     val valueColor = if (stale) MaterialTheme.colorScheme.outline else LowColor
     val heading = if (minutesUntilUrgent == null) "Urgent low" else "Urgent low soon"
@@ -117,7 +119,7 @@ internal fun UrgentLowScreen(
         "Heading below $urgentThreshold in about $minutesUntilUrgent min. Treat it now."
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-      // Scrolls on short screens (landscape), so Treated and Snooze 5 min are always reachable.
+      // Scrolls on short screens (landscape), so Treated and Snooze are always reachable.
       BoxWithConstraints(modifier = Modifier.safeDrawingPadding()) {
         Column(
             modifier = Modifier
@@ -149,7 +151,9 @@ internal fun UrgentLowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
             ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) { Text("Snooze 5 min") }
+            OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
+                Text(if (swipeSnoozeMinutes == 0) "Dismiss" else "Snooze $swipeSnoozeMinutes min")
+            }
         }
       }
     }

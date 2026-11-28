@@ -59,6 +59,8 @@ fun SettingsScreen(
     onSetLowAlertConfig: (LowAlertConfig) -> Unit = {},
     highAlertConfig: HighAlertConfig = HighAlertConfig(),
     onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
+    swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
+    onSetSwipeSnoozeMinutes: (Int) -> Unit = {},
     mealReminderRules: List<MealReminderRule> = listOf(MealReminder.defaultRule()),
     formatTime: (LocalTime) -> String = { String.format(Locale.US, "%02d:%02d", it.hour, it.minute) },
     onToggleMealRule: (MealReminderRule, Boolean) -> Unit = { _, _ -> },
@@ -101,6 +103,7 @@ fun SettingsScreen(
             SettingRow("Units", unit.label) { showing = UNITS }
             SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
             SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
+            SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
             val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
             val scheduledSummary = when (activeRules.size) {
                 0 -> null
@@ -140,6 +143,11 @@ fun SettingsScreen(
             config = highAlertConfig,
             unit = unit,
             onChange = onSetHighAlertConfig,
+            onDismiss = close,
+        )
+        SWIPE_SNOOZE -> SwipeSnoozeDialog(
+            minutes = swipeSnoozeMinutes,
+            onPick = onSetSwipeSnoozeMinutes,
             onDismiss = close,
         )
         MEAL_REMINDER -> MealReminderDialog(
@@ -351,7 +359,7 @@ private fun MinuteChips(
                     .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(minutes) }),
             ) {
                 Text(
-                    "$minutes min",
+                    if (minutes == 0) "Off" else "$minutes min",
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     softWrap = false,
@@ -495,9 +503,37 @@ private fun DialogActionButton(title: String, detail: String, onClick: () -> Uni
     }
 }
 
+@Composable
+internal fun SwipeSnoozeDialog(
+    minutes: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Swipe to snooze") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Swiping an alert notification away snoozes only that alert. Off keeps alerts active until you act.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                MinuteChips(
+                    options = app.steadmo.core.SWIPE_SNOOZE_OPTIONS,
+                    selected = minutes,
+                    onSelect = onPick,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 private const val UNITS = "units"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
+private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
 private const val SHORTCUTS = "shortcuts"

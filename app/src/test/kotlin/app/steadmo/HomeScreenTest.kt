@@ -642,6 +642,30 @@ class HomeScreenTest {
         compose.onNodeWithText("Urgent low").assertDoesNotExist()
     }
 
+    @Test fun `Swipe to snooze dialog picks 0 (Off) through 5 min`() {
+        val minutes = androidx.compose.runtime.mutableIntStateOf(app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES)
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    swipeSnoozeMinutes = minutes.intValue,
+                    onSetSwipeSnoozeMinutes = { minutes.intValue = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Swipe to snooze").assertIsDisplayed()
+        compose.onNodeWithText("5 min").assertIsDisplayed()
+        compose.onNodeWithText("Swipe to snooze").performClick()
+        compose.onAllNodesWithText("Off").onLast().performScrollTo().performClick()
+        assertEquals(0, minutes.intValue)
+        compose.onNodeWithText("3 min").performScrollTo().performClick()
+        assertEquals(3, minutes.intValue)
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("3 min").assertIsDisplayed()
+    }
+
     @Test fun `custom low threshold offers Treated on HomeScreen above 3_9`() {
         val readings = listOf(app.steadmo.core.Reading(Samples.NOW, 4.2))
         show(GlucoseState(readings = readings, lowConfig = app.steadmo.core.LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.0)))

@@ -89,11 +89,12 @@ object VeryHigh {
         config: HighAlertConfig = HighAlertConfig(),
         now: Long = latest.timeMillis,
         snoozedAt: Long? = null,
+        quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
     ): Decision {
         if (!latest.aboveThreshold(config.stuckHighMmol) && !isVeryHigh(latest, config)) return Decision.CLEAR
         if (!isVeryHigh(latest, config)) return Decision.BELOW
         if (trend?.arrow?.isFalling == true) return Decision.FALLING
-        if (snoozedAt != null && now - snoozedAt in 0 until QUICK_SNOOZE_MILLIS) return Decision.SNOOZED
+        if (snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis) return Decision.SNOOZED
         if (acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
         if (lastAlertedAt != null && now - lastAlertedAt in 0 until config.snoozeMillis) return Decision.KEEP
         return Decision.ALERT
@@ -105,7 +106,7 @@ object VeryHigh {
  * glucose stays continuously above [HighAlertConfig.stuckHighMmol] for
  * [HighAlertConfig.stuckHighMinutes] without visibly falling. Boost snoozes
  * Stuck high for [HighAlertConfig.snoozeMillis] without blocking Very high;
- * Snooze 5 min (or swipe) quiets it for [QUICK_SNOOZE_MILLIS].
+ * swiping it away quiets it for the configured swipe snooze.
  */
 object HighAlert {
     const val SNOOZE_MILLIS = HighAlertConfig.DEFAULT_SNOOZE_MINUTES * 60_000L
@@ -133,11 +134,12 @@ object HighAlert {
         config: HighAlertConfig = HighAlertConfig(),
         now: Long = latest.timeMillis,
         snoozedAt: Long? = null,
+        quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
     ): Decision {
         if (!latest.aboveThreshold(config.stuckHighMmol)) return Decision.CLEAR
         if (VeryHigh.isVeryHigh(latest, config)) return Decision.SUPERSEDED
         if (trend?.arrow?.isFalling == true) return Decision.FALLING
-        if (snoozedAt != null && now - snoozedAt in 0 until QUICK_SNOOZE_MILLIS) return Decision.SNOOZED
+        if (snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis) return Decision.SNOOZED
         if (acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
         if (highSince == null || now - highSince < config.stuckHighMinutes * 60_000L) return Decision.WAITING
         if (lastAlertedAt != null && now - lastAlertedAt in 0 until config.snoozeMillis) return Decision.KEEP

@@ -6,8 +6,13 @@ import kotlin.math.abs
 const val LOW_MMOL = 3.9
 const val HIGH_MMOL = 10.0
 
-/** Short snooze when dismissing an alarm without acting (Snooze 5 min or swipe). */
-const val QUICK_SNOOZE_MILLIS = 5 * 60_000L
+/** Short snooze when dismissing an alarm without acting (0 = Off, re-alerts on next reading). */
+const val DEFAULT_SWIPE_SNOOZE_MINUTES = 5
+val SWIPE_SNOOZE_OPTIONS = listOf(0, 1, 2, 3, 4, 5)
+const val QUICK_SNOOZE_MILLIS = DEFAULT_SWIPE_SNOOZE_MINUTES * 60_000L
+
+fun normalizeSwipeSnoozeMinutes(minutes: Int): Int =
+    if (minutes in SWIPE_SNOOZE_OPTIONS) minutes else DEFAULT_SWIPE_SNOOZE_MINUTES
 
 enum class AlertKind { FALLING_FAST, RISING_FAST, LOW_SOON, HIGH_SOON }
 

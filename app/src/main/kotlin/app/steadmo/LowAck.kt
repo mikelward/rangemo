@@ -28,6 +28,9 @@ object LowAck {
     fun recordAlert(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
 
+    fun clearLastAlerted(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
+
     fun recordEaseOff(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_EASE_OFF, at).apply()
 
@@ -53,7 +56,12 @@ class LowAckReceiver : BroadcastReceiver() {
             SteadmoLog.event("low: timed out with its reading; not a snooze")
             return
         }
-        SteadmoLog.event("low: snoozed 5 min")
+        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
+            SteadmoLog.event("low: swipe snooze is off; keeping alert active")
+            context.repository.onSwipeDismissIgnored(StatusNotifier.ID_LOW)
+            return
+        }
+        SteadmoLog.event("low: snoozed by swipe")
         LowAck.snooze(context, System.currentTimeMillis())
         StatusNotifier(context).cancelLow()
     }

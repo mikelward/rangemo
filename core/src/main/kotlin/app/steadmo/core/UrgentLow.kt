@@ -63,9 +63,10 @@ object UrgentLow {
         now: Long = latest.timeMillis,
         config: LowAlertConfig = LowAlertConfig(),
         snoozedAt: Long? = null,
+        quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
     ): Decision = when {
         !isUrgent(latest, trend, config) -> Decision.CLEAR
-        snoozedAt != null && now - snoozedAt in 0 until QUICK_SNOOZE_MILLIS -> Decision.SNOOZED
+        snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis -> Decision.SNOOZED
         acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis -> Decision.SNOOZED
         treatedAt != null && now - treatedAt in 0 until config.snoozeMillis -> Decision.SNOOZED
         else -> Decision.ALERT
