@@ -50,6 +50,18 @@ data class ActiveCamapsMode(
     fun sameAs(other: ActiveCamapsMode?, toleranceMillis: Long = SHIFT_TOLERANCE_MILLIS): Boolean =
         other != null && mode == other.mode && kotlin.math.abs(endsAtMillis - other.endsAtMillis) < toleranceMillis
 
+    /**
+     * Whether observing this mode represents a newly started or extended Boost
+     * relative to [previous], meaning the user just acted on high glucose in
+     * CamAPS FX (SPEC.md §4.18).
+     */
+    fun isNewOrExtendedBoost(previous: ActiveCamapsMode?, now: Long): Boolean {
+        if (mode != CamapsMode.BOOST || !isActive(now)) return false
+        val prevBoost = previous?.takeIf { it.mode == CamapsMode.BOOST && it.isActive(now) }
+            ?: return true
+        return endsAtMillis >= prevBoost.endsAtMillis + SHIFT_TOLERANCE_MILLIS
+    }
+
     companion object {
         const val SHIFT_TOLERANCE_MILLIS = 60_000L
 

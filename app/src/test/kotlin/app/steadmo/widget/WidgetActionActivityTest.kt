@@ -114,6 +114,42 @@ class WidgetActionActivityTest {
         assertNotNull(HighAck.get(app))
     }
 
+    @Test fun `Bolus from Very high or Stuck high notification acknowledges the alert and opens CamAPS FX`() {
+        Disclaimer.accept(app)
+        VeryHighAck.clear(app)
+        HighAck.clear(app)
+        val veryHighBolus = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/meal"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_VERY_HIGH)
+        val vhActivity = Robolectric.buildActivity(WidgetActionActivity::class.java, veryHighBolus).create().get()
+        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+        assertEquals(CAMAPS, shadowOf(vhActivity).nextStartedActivity.component!!.packageName)
+
+        VeryHighAck.clear(app)
+        HighAck.clear(app)
+        val highBolus = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/meal"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_HIGH)
+        val highActivity = Robolectric.buildActivity(WidgetActionActivity::class.java, highBolus).create().get()
+        assertNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+        assertEquals(CAMAPS, shadowOf(highActivity).nextStartedActivity.component!!.packageName)
+    }
+
+    @Test fun `Bolus from high trend alert snoozes high trend alerts while other Bolus taps do not`() {
+        Disclaimer.accept(app)
+        tap("camaps/meal")
+        assertNull(HighAck.lastBoost(app))
+
+        val alertBolus = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/meal"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_ALERT)
+        val alertActivity = Robolectric.buildActivity(WidgetActionActivity::class.java, alertBolus).create().get()
+        assertNotNull(HighAck.lastBoost(app))
+        assertEquals(CAMAPS, shadowOf(alertActivity).nextStartedActivity.component!!.packageName)
+    }
+
     @Test fun `Boost from widget snoozes an active Very high alert`() {
         Disclaimer.accept(app)
         VeryHighAck.clear(app)

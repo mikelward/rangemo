@@ -58,7 +58,10 @@ class WidgetActionActivity : ComponentActivity() {
                 val grams = path.getOrNull(1)?.toIntOrNull()
                 if (grams != null) Camaps.openForMeal(this, seen, grams) else Camaps.openForMealEntry(this, seen)
             }
-            path == listOf("camaps", "meal") -> Camaps.openForMealEntry(this, seen)
+            path == listOf("camaps", "meal") -> {
+                if (cancelId == StatusNotifier.ID_ALERT) repository.onBoostTapped()
+                Camaps.openForMealEntry(this, seen)
+            }
             path == listOf("camaps", "boost") -> {
                 if (cancelId != StatusNotifier.ID_VERY_HIGH && cancelId != StatusNotifier.ID_HIGH) {
                     repository.onBoostTapped()
