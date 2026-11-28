@@ -40,15 +40,15 @@ class TreatedTest {
     @Test fun `low alerts and the urgent low alarm offer Treated`() {
         post("5.6", 0)
         post("4.9", 5 * MINUTE)
-        assertEquals("Treated", app.posted(2)!!.actions.single().title)
+        assertEquals(listOf("Treated", "Ease-off"), app.posted(2)!!.actions.map { it.title })
         post("2.8", 5 * MINUTE)
-        assertEquals(listOf("OK", "Treated"), app.posted(4)!!.actions.map { it.title })
+        assertEquals(listOf("OK", "Treated", "Ease-off"), app.posted(4)!!.actions.map { it.title })
     }
 
-    @Test fun `rise alerts don't offer Treated`() {
+    @Test fun `rise alerts offer Boost instead of Treated`() {
         post("8.0", 0)
         post("9.0", 5 * MINUTE)
-        assertNull(app.posted(2)!!.actions)
+        assertEquals(listOf("Boost"), app.posted(2)!!.actions.map { it.title })
     }
 
     @Test fun `Treated records it, clears the low alerts, holds off the rise and reminds to recheck`() {

@@ -6,8 +6,10 @@ import androidx.activity.ComponentActivity
 import app.steadmo.Camaps
 import app.steadmo.Disclaimer
 import app.steadmo.HighAck
+import app.steadmo.LowAck
 import app.steadmo.MainActivity
 import app.steadmo.StatusNotifier
+import app.steadmo.UrgentLowAck
 import app.steadmo.VeryHighAck
 import app.steadmo.core.CamapsGoal
 import app.steadmo.core.SteadmoLog
@@ -25,12 +27,15 @@ class WidgetActionActivity : ComponentActivity() {
             val notifier = StatusNotifier(this)
             notifier.cancel(id)
             val now = System.currentTimeMillis()
-            if (id == StatusNotifier.ID_VERY_HIGH) {
-                VeryHighAck.acknowledge(this, now)
-                HighAck.acknowledge(this, now)
-                notifier.cancelHigh()
-            } else if (id == StatusNotifier.ID_HIGH) {
-                HighAck.acknowledge(this, now)
+            when (id) {
+                StatusNotifier.ID_VERY_HIGH -> {
+                    VeryHighAck.acknowledge(this, now)
+                    HighAck.acknowledge(this, now)
+                    notifier.cancelHigh()
+                }
+                StatusNotifier.ID_HIGH -> HighAck.acknowledge(this, now)
+                StatusNotifier.ID_LOW -> LowAck.acknowledge(this, now)
+                StatusNotifier.ID_URGENT -> UrgentLowAck.acknowledge(this, now)
             }
         }
         val path = intent.data?.pathSegments.orEmpty()

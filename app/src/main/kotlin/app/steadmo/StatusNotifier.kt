@@ -159,7 +159,15 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             // A reading this old is no use; better gone than wrong.
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
-            .apply { if (latest.belowThreshold(state.lowConfig.lowMmol)) addAction(treatedAction()) }
+            .apply {
+                when {
+                    latest.belowThreshold(state.lowConfig.lowMmol) -> {
+                        addAction(treatedAction())
+                        addAction(easeOffAction(requestCode = 27))
+                    }
+                    side == RangeSide.HIGH -> addAction(boostAction(requestCode = 26))
+                }
+            }
         val promoted = promote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
         if (promoted) promote(builder, latest, unit)
         SteadmoLog.verbose("notify: status %s, arrow %s, live update %s (asked %s)", latest.display, arrow, promoted, promote)
@@ -211,7 +219,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOnlyAlertOnce(quiet)
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
-            .apply { if (alert.kind.isLow) addAction(treatedAction()) }
+            .apply {
+                if (alert.kind.isLow) {
+                    addAction(treatedAction())
+                    addAction(easeOffAction(requestCode = 29, cancelId = ID_ALERT))
+                } else {
+                    addAction(boostAction(requestCode = 28, cancelId = ID_ALERT))
+                }
+            }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_KIND, alert.kind.name) })
             .build()
         post(ID_ALERT, notification)
@@ -261,6 +276,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setDeleteIntent(dismissed)
             .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(treatedAction())
+            .addAction(easeOffAction(requestCode = 31, cancelId = ID_URGENT))
             .setOnlyAlertOnce(quiet)
             .apply {
                 // Ignored for a while: take over the screen, even when locked (SPEC.md §4.8).
@@ -356,6 +372,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setDeleteIntent(dismissed)
             .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(treatedAction())
+            .addAction(easeOffAction(requestCode = 30, cancelId = ID_LOW))
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -460,17 +477,24 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelHigh() = manager.cancel(ID_HIGH)
 
-    private fun boostAction(requestCode: Int, cancelId: Int): Notification.Action = Notification.Action.Builder(
-        null, "Boost",
-        PendingIntent.getActivity(
-            context, requestCode,
-            Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)
-                .setData(Uri.parse("${app.steadmo.widget.WidgetActionActivity.SCHEME}://widget/camaps/boost"))
-                .putExtra(app.steadmo.widget.WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, cancelId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        ),
-    ).build()
+    private fun boostAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
+        camapsModeAction("Boost", "boost", requestCode, cancelId)
+
+    private fun easeOffAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
+        camapsModeAction("Ease-off", "ease-off", requestCode, cancelId)
+
+    private fun camapsModeAction(label: String, modePath: String, requestCode: Int, cancelId: Int): Notification.Action =
+        Notification.Action.Builder(
+            null, label,
+            PendingIntent.getActivity(
+                context, requestCode,
+                Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)
+                    .setData(Uri.parse("${app.steadmo.widget.WidgetActionActivity.SCHEME}://widget/camaps/$modePath"))
+                    .apply { if (cancelId != 0) putExtra(app.steadmo.widget.WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, cancelId) }
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).build()
 
     /** The daily meal reminder: Bolus, or remind again in 30 or 60 minutes (SPEC.md §4.13). */
     fun showMealReminder(event: String? = null) {
@@ -674,9 +698,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         private const val EXTRA_CALENDAR = "app.steadmo.calendar_meal"
         const val CHANNEL_ALERTS = "trend_alerts"
         private const val ID_STATUS = 1
-        private const val ID_ALERT = 2
+        const val ID_ALERT = 2
         private const val ID_SIGNAL = 3
-        private const val ID_URGENT = 4
+        const val ID_URGENT = 4
         private const val ID_RECHECK = 5
         private const val ID_PRE_BOLUS = 6
         private const val ID_MEAL_REMINDER = 7

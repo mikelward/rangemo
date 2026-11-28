@@ -13,8 +13,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.steadmo.CAMAPS
 import app.steadmo.Disclaimer
 import app.steadmo.HighAck
+import app.steadmo.LowAck
 import app.steadmo.MainActivity
 import app.steadmo.StatusNotifier
+import app.steadmo.UrgentLowAck
 import app.steadmo.VeryHighAck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -106,5 +108,26 @@ class WidgetActionActivityTest {
         Robolectric.buildActivity(WidgetActionActivity::class.java, highIntent).create()
         assertNull(VeryHighAck.get(app))
         assertNotNull(HighAck.get(app))
+    }
+
+    @Test fun `Ease-off from Low or Urgent low notification acknowledges the alarm`() {
+        Disclaimer.accept(app)
+        LowAck.clear(app)
+        UrgentLowAck.clear(app)
+        val lowIntent = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/ease-off"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_LOW)
+        Robolectric.buildActivity(WidgetActionActivity::class.java, lowIntent).create()
+        assertNotNull(LowAck.get(app))
+        assertNull(UrgentLowAck.get(app))
+
+        LowAck.clear(app)
+        UrgentLowAck.clear(app)
+        val urgentIntent = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/ease-off"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_URGENT)
+        Robolectric.buildActivity(WidgetActionActivity::class.java, urgentIntent).create()
+        assertNull(LowAck.get(app))
+        assertNotNull(UrgentLowAck.get(app))
     }
 }
