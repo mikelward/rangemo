@@ -2,12 +2,15 @@ package app.steadmo
 
 import app.steadmo.core.SteadmoLog
 import android.content.Context
+import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.AlertKind
 import app.steadmo.core.AlertPolicy
+import app.steadmo.core.CamapsMode
 import app.steadmo.core.RangeSide
 import app.steadmo.core.side
 import app.steadmo.core.CamapsStatus
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.ModeObservation
 import app.steadmo.core.Reading
 import app.steadmo.core.ReadingLog
 import app.steadmo.core.HighAlert
@@ -50,6 +53,8 @@ data class GlucoseState(
     val lowConfig: LowAlertConfig = LowAlertConfig(),
     /** User-configurable high alert thresholds (SPEC.md §4.18). */
     val highConfig: HighAlertConfig = HighAlertConfig(),
+    /** Active Boost or Ease-off countdown observed on CamAPS FX's home screen (SPEC.md §4.6). */
+    val activeMode: ActiveCamapsMode? = null,
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
@@ -86,6 +91,7 @@ class GlucoseRepository(
             treatments = loadTreatments(),
             lowConfig = loadLowConfig(),
             highConfig = loadHighConfig(),
+            activeMode = loadActiveMode(),
         ),
     )
     val state: StateFlow<GlucoseState> = _state
@@ -512,6 +518,71 @@ class GlucoseRepository(
         return HighAlertConfig(stuck, minutes, veryHigh).normalized()
     }
 
+    private fun loadActiveMode(): ActiveCamapsMode? {
+        val name = settings.getString(KEY_ACTIVE_MODE, null) ?: return null
+        val endsAt = settings.getLong(KEY_ACTIVE_MODE_ENDS_AT, 0L)
+        val mode = CamapsMode.entries.firstOrNull { it.name == name }
+        if (mode == null || endsAt <= clock()) {
+            settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
+            return null
+        }
+        return ActiveCamapsMode(mode, endsAt)
+    }
+
+    /**
+     * Updates active Boost / Ease-off state observed on CamAPS FX's home screen
+     * (SPEC.md §4.6). Ignores sub-minute countdown jitter so ticking seconds do
+     * not spam disk writes, notifications or widgets.
+     */
+    @Synchronized
+    fun onCamapsModeObserved(observation: ModeObservation, now: Long = clock()) {
+        when (observation) {
+            ModeObservation.Unknown -> return
+            ModeObservation.Inactive -> {
+                if (_state.value.activeMode == null) return
+                SteadmoLog.event("mode: cleared")
+                settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
+                _state.update { it.copy(activeMode = null) }
+                ActiveModeExpiry.schedule(appContext, null, now)
+                notifier.showStatus(_state.value, promote())
+            }
+            is ModeObservation.Active -> {
+                val active = observation.active
+                if (!active.isActive(now)) return
+                val prev = _state.value.activeMode?.takeIf { it.isActive(now) }
+                if (active.sameAs(prev)) return
+                SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, active.remainingMinutes(now))
+                settings.edit()
+                    .putString(KEY_ACTIVE_MODE, active.mode.name)
+                    .putLong(KEY_ACTIVE_MODE_ENDS_AT, active.endsAtMillis)
+                    .apply()
+                _state.update { it.copy(activeMode = active) }
+                ActiveModeExpiry.schedule(appContext, active, now)
+                notifier.showStatus(_state.value, promote())
+            }
+        }
+    }
+
+    /** Clears [GlucoseState.activeMode] once its countdown has passed, redrawing status if asked. */
+    @Synchronized
+    fun pruneActiveMode(now: Long = clock(), redrawStatus: Boolean = false) {
+        val current = _state.value.activeMode ?: return
+        if (current.isActive(now)) return
+        SteadmoLog.event("mode: %s expired", current.mode.label)
+        settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
+        _state.update { it.copy(activeMode = null) }
+        ActiveModeExpiry.schedule(appContext, null, now)
+        if (redrawStatus) notifier.showStatus(_state.value, promote())
+    }
+
+    /** Runs when [ActiveModeExpiryReceiver] fires: prunes expired state and redraws status even across restarts. */
+    @Synchronized
+    fun onActiveModeExpired(now: Long = clock()) {
+        pruneActiveMode(now)
+        ActiveModeExpiry.schedule(appContext, _state.value.activeMode, now)
+        notifier.showStatus(_state.value, promote())
+    }
+
     /** A Live Update while out of range, or while a low is on the way. */
     private fun promote(): Boolean {
         val current = _state.value.latest
@@ -539,6 +610,7 @@ class GlucoseRepository(
             _state.update { it.copy(lastDump = dump, camapsPackage = dump.packageName) }
             return
         }
+        pruneActiveMode(clock())
         val mmol = status.mmol
         val added = mmol != null && log.add(Reading(dump.postTime, mmol, status.bound))
         val readings = log.all
@@ -614,6 +686,8 @@ class GlucoseRepository(
         private const val KEY_STUCK_HIGH_MMOL = "stuck_high_mmol"
         private const val KEY_STUCK_HIGH_MINUTES = "stuck_high_minutes"
         private const val KEY_VERY_HIGH_MMOL = "very_high_mmol"
+        private const val KEY_ACTIVE_MODE = "active_mode"
+        private const val KEY_ACTIVE_MODE_ENDS_AT = "active_mode_ends_at"
     }
 
     private fun load(): ReadingLog = try {

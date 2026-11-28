@@ -32,6 +32,8 @@ sealed interface WidgetModel {
         val rate: String?,
         /** e.g. "Auto mode on", or "Auto mode on at 18:20" once that report is stale. */
         val autoMode: String?,
+        /** e.g. "Boost until 15:30", when active on CamAPS FX's home screen. */
+        val activeMode: String? = null,
         val readings: List<Reading>,
         val unit: GlucoseUnit = GlucoseUnit.MMOL,
         val treatments: List<Long> = emptyList(),
@@ -62,6 +64,9 @@ sealed interface WidgetModel {
                     // An old report must not look like the loop is still running.
                     if (now - at > STALE_MILLIS) "Auto mode ${mode.lowercase()} at ${timeFormat.format(Date(at))}"
                     else "Auto mode ${mode.lowercase()}"
+                },
+                activeMode = state.activeMode?.takeIf { it.isActive(now) }?.let {
+                    it.untilText(timeFormat.format(Date(it.endsAtMillis)))
                 },
                 readings = state.readings,
                 unit = state.unit,

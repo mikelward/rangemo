@@ -65,6 +65,11 @@ class WidgetUpdatesTest {
         )
         assertEquals(null, WidgetUpdates.nextStaleRedraw(withLaterMode, Samples.NOW + 2 * 60_000 + stale))
         assertEquals(null, WidgetUpdates.nextStaleRedraw(app.steadmo.GlucoseState(), Samples.NOW))
+
+        // Active Boost expiring in 4 min schedules before the 10-min stale redraw.
+        val endsAt = Samples.NOW + 4 * 60_000L
+        val withBoost = reading.copy(activeMode = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, endsAt))
+        assertEquals(endsAt + 5_000, WidgetUpdates.nextStaleRedraw(withBoost, Samples.NOW))
     }
 
     @Test fun `the stale redraw receiver and helper succeed`() = runBlocking {

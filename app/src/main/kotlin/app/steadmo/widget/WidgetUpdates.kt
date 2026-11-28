@@ -59,8 +59,9 @@ object WidgetUpdates {
      * after [now]. The redraw re-arms for the other ([WidgetStaleReceiver]).
      */
     fun nextStaleRedraw(state: GlucoseState, now: Long): Long? =
-        listOfNotNull(state.latest?.timeMillis, state.statusTime)
-            .map { it + WidgetModel.STALE_MILLIS + 5_000 }
+        (listOfNotNull(state.latest?.timeMillis, state.statusTime)
+            .map { it + WidgetModel.STALE_MILLIS + 5_000 } +
+            listOfNotNull(state.activeMode?.endsAtMillis?.let { it + 5_000 }))
             .filter { it > now }
             .minOrNull()
 
@@ -91,9 +92,10 @@ object WidgetUpdates {
         SteadmoLog.verbose("widget: stale redraw at %s", at)
     }
 
-    /** Redraws placed widgets and re-arms for whatever expires next (reading or mode). */
+    /** Redraws placed widgets and re-arms for whatever expires next (reading, Auto mode or Boost/Ease-off). */
     suspend fun redrawStale(context: Context) {
         SteadmoLog.event("widget: something went stale; redrawing")
+        context.repository.pruneActiveMode(redrawStatus = true)
         bump()
         SteadmoWidget().updateAll(context)
         scheduleStale(context, context.repository.state.value)

@@ -108,7 +108,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         if (now - startedAt > TIMEOUT_MILLIS) return giveUp("not there within ${TIMEOUT_MILLIS / 1000} s")
         return when (goal) {
             is CamapsGoal.Meal -> meal(goal.grams, screen)
-            is CamapsGoal.Mode -> mode(goal.name, screen)
+            is CamapsGoal.Mode -> mode(goal.name, screen, now)
             CamapsGoal.MealEntry -> mealEntry(screen)
         }
     }
@@ -126,7 +126,20 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         )
     }
 
-    private fun mode(name: String, screen: ScreenNode): CamapsStep {
+    private fun mode(name: String, screen: ScreenNode, now: Long): CamapsStep {
+        // When Boost or Ease-off is already running, CamAPS FX's home screen shows its
+        // countdown and a clickable Cancel icon instead of the Boost/Ease-off buttons.
+        // Never tap Cancel; tell the user and leave CamAPS FX on its home screen.
+        val observed = CamapsModeReader.observe(screen, now)
+        if (observed is ModeObservation.Active) {
+            finished = true
+            val requested = CamapsMode.fromLabel(name)
+            return if (requested == observed.active.mode) {
+                CamapsStep.Done("$name is already on")
+            } else {
+                CamapsStep.Done("${observed.active.mode.label} is active — cancel it in CamAPS FX first")
+            }
+        }
         val wanted = Regex("""^\s*${name.replace("-", """[\s-]*""")}\s*$""", RegexOption.IGNORE_CASE)
         val found = mutableListOf<List<Int>>()
         walk(screen, emptyList(), null) { node, path, _ ->
@@ -147,7 +160,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             finished = true
             return CamapsStep.Tap(it, name)
         }
-        return tapOnce(listOfNotNull(tab(screen, 0)))
+        return tapOnce(listOfNotNull(homeTab(screen)))
     }
 
     private fun meal(grams: Int, screen: ScreenNode): CamapsStep {
@@ -294,6 +307,26 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             if (tabs.size != 3 || tabs.any { (_, tab) -> texts(tab).any { it.isNotBlank() } }) return null
             return tabs[index].first to "tab ${index + 1} of 3"
         }
+
+        /** The home tab, either as CamAPS FX's labeled "Home" tab next to Bolus/Calibration or unlabeled tab 1 of 3. */
+        fun homeTab(screen: ScreenNode): Pair<List<Int>, String>? {
+            tab(screen, 0)?.let { return it }
+            var found: Pair<List<Int>, String>? = null
+            walk(screen, emptyList(), null) { node, path, parent ->
+                if (found != null || !node.clickable || node.editable || parent == null) return@walk
+                if (CONTROLS.containsMatchIn(node.className.orEmpty())) return@walk
+                val label = texts(node).joinToString(" ").trim()
+                if (!HOME_TAB.matches(label)) return@walk
+                val hasSiblingTab = parent.children.any { sibling ->
+                    sibling !== node && SIBLING_TAB.containsMatchIn(texts(sibling).joinToString(" "))
+                }
+                if (hasSiblingTab) found = path to label
+            }
+            return found
+        }
+
+        private val HOME_TAB = Regex("""^\s*home\s*$""", RegexOption.IGNORE_CASE)
+        private val SIBLING_TAB = Regex("""bolus|calibration""", RegexOption.IGNORE_CASE)
 
         /** Only a value: digits, dashes, and at most a carbs unit ("---", "40", "40 g", "12.5g"). */
         private fun isValue(text: String): Boolean = text.replace(VALUE_UNIT, "").none { it.isLetter() }

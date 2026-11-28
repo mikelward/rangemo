@@ -62,4 +62,14 @@ class WidgetModelTest {
         val m = WidgetModel.of(Samples.fallingFast(), true, Samples.NOW, fmt) as WidgetModel.Showing
         assertTrue(m.rate!!, m.rate!!.startsWith("−"))
     }
+
+    @Test fun `active Boost or Ease-off shows end time and clears when expired`() {
+        val endsAt = Samples.NOW + 45 * MINUTE
+        val active = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, endsAt)
+        val m = WidgetModel.of(Samples.rising().copy(activeMode = active), true, Samples.NOW, fmt) as WidgetModel.Showing
+        assertEquals("Boost until ${fmt.format(endsAt)}", m.activeMode)
+
+        val expired = WidgetModel.of(Samples.rising().copy(activeMode = active), true, endsAt, fmt) as WidgetModel.Showing
+        assertNull(expired.activeMode)
+    }
 }

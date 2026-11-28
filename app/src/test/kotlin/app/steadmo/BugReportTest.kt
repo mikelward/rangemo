@@ -6,6 +6,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.ActiveCamapsMode
+import app.steadmo.core.CamapsMode
 import app.steadmo.core.SteadmoLog
 import com.mikelward.androidlog.DebugLog
 import com.mikelward.androidlog.android.ShareOutcome
@@ -42,6 +44,12 @@ class BugReportTest {
         assertTrue(text, text.contains("Auto mode: On"))
         assertTrue(text, text.contains("--- last CamAPS FX notification ---\npackage: $CAMAPS"))
         assertTrue(text, text.endsWith("--- log ---\nline one\nline two"))
+
+        val withBoost = BugReport.section(
+            facts(state.copy(activeMode = ActiveCamapsMode(CamapsMode.BOOST, Samples.NOW + 30_000 + 45 * MINUTE))),
+            emptyList(),
+        )
+        assertTrue(withBoost, withBoost.contains("Active mode: Boost (45 min left)"))
     }
 
     @Test fun `the disclaimer acceptance time is in the report`() {

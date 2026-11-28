@@ -62,6 +62,10 @@
         <receiver
             android:name=".widget.WidgetStaleReceiver"
             android:exported="false" />
+        <!-- Clears active Boost / Ease-off from the status notification and widgets when its timer ends (SPEC.md §4.6). -->
+        <receiver
+            android:name=".ActiveModeExpiryReceiver"
+            android:exported="false" />
 
         <!-- The no-glucose check (SPEC.md §4.7), set by Steadmo's own alarm. -->
         <receiver

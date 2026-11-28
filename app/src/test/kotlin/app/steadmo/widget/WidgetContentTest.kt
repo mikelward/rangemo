@@ -33,6 +33,16 @@ class WidgetContentTest {
         onNode(hasText("Other")).assertExists()
     }
 
+    @Test fun `shows active Boost with Auto mode`() = runGlanceAppWidgetUnitTest {
+        setContext(ApplicationProvider.getApplicationContext())
+        setAppWidgetSize(DpSize(320.dp, 240.dp))
+        val endsAt = Samples.NOW + 45 * 60_000L
+        val active = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, endsAt)
+        val model = WidgetModel.of(Samples.rising().copy(activeMode = active), true, Samples.NOW, fmt)
+        provideComposable { GlanceTheme { WidgetContent(model, Samples.NOW) } }
+        onNode(hasText("Boost until ${fmt.format(endsAt)} · Auto mode on")).assertExists()
+    }
+
     // Through WidgetRoot, as provideGlance renders it: Glance has no lifecycle owner,
     // so a lifecycle-aware collector would throw here.
     @Test fun `the real entry point renders`() = runGlanceAppWidgetUnitTest {

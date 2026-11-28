@@ -6,8 +6,12 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.CamapsGoal
+import app.steadmo.core.CamapsMode
+import app.steadmo.core.CamapsParser
 import app.steadmo.core.CamapsTask
+import app.steadmo.core.ModeObservation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,5 +255,157 @@ class CamapsShortcutsTest {
         service.onServiceConnected()
         service.onInterrupt()
         assertFalse(service.onUnbind(null))
+    }
+
+    @Test fun `passively observes active Boost and clears it when CamAPS FX returns to inactive home screen`() {
+        val cancel = node(clickable = true).apply { contentDescription = "Cancel" }
+        val activeHome = node(
+            null, null, false, false,
+            node(text = "Boost"),
+            node(text = "01:23:45"),
+            cancel,
+            node(text = "Auto mode"),
+            node(text = "On"),
+        )
+        showing(activeHome)
+        // No pending task: still observes and caches active Boost.
+        service.onAccessibilityEvent(event())
+        val active = app.repository.state.value.activeMode
+        assertEquals(CamapsMode.BOOST, active?.mode)
+        assertTrue(shadowOf(cancel).performedActions.isEmpty())
+
+        // Persisted across repository restarts.
+        val reloaded = GlucoseRepository(app, StatusNotifier(app), writer = { it.run() })
+        assertEquals(CamapsMode.BOOST, reloaded.state.value.activeMode?.mode)
+
+        // Returning to inactive home screen clears it.
+        val inactiveHome = node(
+            null, null, false, false,
+            node(text = "Boost", clickable = true),
+            node(text = "Ease-off", clickable = true),
+            node(text = "Auto mode"),
+            node(text = "On"),
+        )
+        showing(inactiveHome)
+        service.onAccessibilityEvent(event())
+        assertNull(app.repository.state.value.activeMode)
+    }
+
+    @Test fun `Boost and Ease-off stop cleanly when Boost is already active without tapping Cancel`() {
+        val cancel = node(clickable = true).apply { contentDescription = "Cancel" }
+        val activeHome = node(
+            null, null, false, false,
+            node(text = "Boost"),
+            node(text = "01:23:45"),
+            cancel,
+            node(text = "Auto mode"),
+            node(text = "On"),
+        )
+        showing(activeHome)
+
+        assertTrue(CamapsShortcuts.begin(app, CamapsGoal.BOOST))
+        service.onAccessibilityEvent(event())
+        assertNull(CamapsShortcuts.pending)
+        assertTrue(shadowOf(cancel).performedActions.isEmpty())
+        assertEquals("Boost is already on.", ShadowToast.getTextOfLatestToast())
+        // Nothing was tapped, so repeat guard is cleared to allow retry after cancelling.
+        assertTrue(CamapsShortcuts.begin(app, CamapsGoal.BOOST))
+        CamapsShortcuts.clear()
+
+        assertTrue(CamapsShortcuts.begin(app, CamapsGoal.EASE_OFF))
+        service.onAccessibilityEvent(event())
+        assertNull(CamapsShortcuts.pending)
+        assertTrue(shadowOf(cancel).performedActions.isEmpty())
+        assertEquals("Boost is active — cancel it in CamAPS FX first.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `repository deduplicates 1-second timer jitter and prunes expired active mode`() {
+        var now = 1_700_000_000_000L
+        val repo = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        val firstEndsAt = now + 60 * MINUTE
+        repo.onCamapsModeObserved(
+            ModeObservation.Active(ActiveCamapsMode(CamapsMode.EASE_OFF, firstEndsAt)),
+            now,
+        )
+        assertEquals(firstEndsAt, repo.state.value.activeMode?.endsAtMillis)
+
+        // Sub-minute tick jitter is ignored.
+        repo.onCamapsModeObserved(
+            ModeObservation.Active(ActiveCamapsMode(CamapsMode.EASE_OFF, firstEndsAt - 2_000L)),
+            now + 2_000L,
+        )
+        assertEquals(firstEndsAt, repo.state.value.activeMode?.endsAtMillis)
+
+        // Shift >= 60s updates endsAt.
+        val shiftedEndsAt = firstEndsAt + 5 * MINUTE
+        repo.onCamapsModeObserved(
+            ModeObservation.Active(ActiveCamapsMode(CamapsMode.EASE_OFF, shiftedEndsAt)),
+            now + 10_000L,
+        )
+        assertEquals(shiftedEndsAt, repo.state.value.activeMode?.endsAtMillis)
+
+        // Advancing past endsAt prunes it.
+        now = shiftedEndsAt
+        repo.pruneActiveMode(now, redrawStatus = true)
+        assertNull(repo.state.value.activeMode)
+
+        // Expired persisted mode is also pruned on reload.
+        repo.onCamapsModeObserved(
+            ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, now + MINUTE)),
+            now,
+        )
+        val expiredReload = GlucoseRepository(app, StatusNotifier(app, clock = { now + 2 * MINUTE }), writer = { it.run() }, clock = { now + 2 * MINUTE })
+        assertNull(expiredReload.state.value.activeMode)
+    }
+
+    @Test fun `ActiveModeExpiry schedules and cancels independently of widget placement and clears status on expiry`() {
+        app.allowNotifications()
+        val alarms = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+        val now = System.currentTimeMillis()
+        val endsAt = now + 30 * MINUTE
+        val mode = ActiveCamapsMode(CamapsMode.BOOST, endsAt)
+
+        // Schedules inexact non-idle RTC alarm when exact alarms are off.
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        ActiveModeExpiry.schedule(app, mode, now)
+        val inexact = alarms.scheduledAlarms.single {
+            shadowOf(it.operation).savedIntent.component?.className == ActiveModeExpiryReceiver::class.java.name
+        }
+        assertEquals(endsAt + ActiveModeExpiry.EXPIRY_BUFFER_MILLIS, inexact.triggerAtTime)
+        assertFalse(inexact.isAllowWhileIdle)
+
+        // Schedules exact non-idle RTC alarm when exact alarms are allowed.
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        try {
+            ActiveModeExpiry.schedule(app, mode, now)
+            val exact = alarms.scheduledAlarms.last {
+                shadowOf(it.operation).savedIntent.component?.className == ActiveModeExpiryReceiver::class.java.name
+            }
+            assertEquals(org.robolectric.shadows.ShadowAlarmManager.WINDOW_EXACT, exact.windowLengthMs)
+            assertFalse(exact.isAllowWhileIdle)
+        } finally {
+            org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        }
+
+        // Cancels when cleared or expired.
+        ActiveModeExpiry.schedule(app, null, now)
+        assertTrue(
+            alarms.scheduledAlarms.none {
+                shadowOf(it.operation).savedIntent.component?.className == ActiveModeExpiryReceiver::class.java.name
+            },
+        )
+
+        // Receiver clears expired activeMode and redraws the status notification even with no widget placed.
+        val dump = NotificationDump.of(app, camapsPost(app, "9.4", now))
+        app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+        app.repository.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, now + 30 * MINUTE)), now)
+        assertTrue(app.posted(1)!!.extras.getString(android.app.Notification.EXTRA_TEXT)!!.contains("Boost until"))
+
+        // Fire expiry handler after mode has expired -> clears activeMode and redraws status without Boost.
+        app.repository.onActiveModeExpired(now + 31 * MINUTE)
+        assertNull(app.repository.state.value.activeMode)
+        assertFalse(app.posted(1)!!.extras.getString(android.app.Notification.EXTRA_TEXT)!!.contains("Boost until"))
+
+        ActiveModeExpiryReceiver().onReceive(app, android.content.Intent(app, ActiveModeExpiryReceiver::class.java))
     }
 }

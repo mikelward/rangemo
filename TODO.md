@@ -14,7 +14,10 @@
 - [x] Try on a real phone: check the parsed text and the arrow against CamAPS FX's own.
 - [ ] Map CamAPS FX's arrow image (logged as a pixel hash) to `TrendArrow`, and show
       both if they disagree.
-- [ ] Read Boost and Ease-off state, if the notification shows it.
+- [x] Read Boost and Ease-off state: CamAPS FX's notification still says "Auto mode On",
+      so Steadmo reads the active mode and countdown from CamAPS FX's home screen when
+      CamAPS FX shortcuts are on, caches the end time locally, and displays it on the home
+      screen, status notification, widget and bug report.
 - [x] Persist alert repeat times across process restarts.
 
 ## Phase 2: glanceable surfaces
@@ -124,7 +127,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [ ] Glooko history (boluses, carbs) for the timeline.
 - [ ] Deep links into CamAPS FX's Boost and Ease-off screens, if it ever has them (v1.4
       exposes only its launcher).
-- [ ] Optional Accessibility reader for IOB and Boost/Ease-off time left.
+- [ ] Optional Accessibility reader for IOB (Boost/Ease-off time left is now read from
+      CamAPS FX's home screen).
 
 ## Not in the MVP
 

@@ -11,18 +11,21 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import app.steadmo.core.CamapsGoal
+import app.steadmo.core.CamapsModeReader
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.CamapsTask
 import app.steadmo.core.CamapsStep
+import app.steadmo.core.ModeObservation
 import app.steadmo.core.RepeatGuard
 import app.steadmo.core.ScreenNode
 import app.steadmo.core.SteadmoLog
 
 /**
  * CamAPS FX shortcuts (SPEC.md §4.6): after a meal, Boost or Ease-off button
- * opens CamAPS FX, taps through to that screen, and types a meal's grams. [CamapsTask] decides every
- * step; this service only reads CamAPS FX's screen and does what it says.
- * The service config limits it to CamAPS FX's packages.
+ * opens CamAPS FX, taps through to that screen, and types a meal's grams, and
+ * reads active Boost / Ease-off countdowns from CamAPS FX's home screen.
+ * [CamapsTask] decides every step; this service only reads CamAPS FX's screen
+ * and does what it says. The service config limits it to CamAPS FX's packages.
  */
 class CamapsShortcutsService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -42,21 +45,45 @@ class CamapsShortcutsService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.packageName?.toString()?.startsWith(CamapsParser.PACKAGE_PREFIX) != true) return
+        val now = System.currentTimeMillis()
+        val root = rootInActiveWindow
+        val screen = root?.takeIf { it.packageName?.toString()?.startsWith(CamapsParser.PACKAGE_PREFIX) == true }
+            ?.let(CamapsShortcuts::read)
+        if (screen != null) observeMode(screen, now)
         val task = CamapsShortcuts.pending ?: return
         if (timed !== task) {
             // Gives up on time even if CamAPS FX's screen never changes again.
             timed = task
             val late = task.startedAt + CamapsTask.TIMEOUT_MILLIS + 1
-            val due = late - System.currentTimeMillis()
+            val due = late - now
             handler.postDelayed({ step(task, newScreen = true, now = late) }, due.coerceAtLeast(0))
         }
-        step(task, newScreen = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        step(
+            task = task,
+            newScreen = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            now = now,
+            prefetchedRoot = root,
+            prefetchedScreen = screen,
+        )
+    }
+
+    private fun observeMode(screen: ScreenNode, now: Long) {
+        val observation = CamapsModeReader.observe(screen, now)
+        if (observation !is ModeObservation.Unknown) {
+            (applicationContext as? SteadmoApp)?.repository?.onCamapsModeObserved(observation, now)
+        }
     }
 
     private var timed: CamapsTask? = null
 
     /** Reads the screen and does what [task] says. [newScreen] logs the screen's structure. */
-    internal fun step(task: CamapsTask, newScreen: Boolean, now: Long = System.currentTimeMillis()) {
+    internal fun step(
+        task: CamapsTask,
+        newScreen: Boolean,
+        now: Long = System.currentTimeMillis(),
+        prefetchedRoot: AccessibilityNodeInfo? = null,
+        prefetchedScreen: ScreenNode? = null,
+    ) {
         if (CamapsShortcuts.pending !== task) return
         if (now - task.startedAt > CamapsTask.TIMEOUT_MILLIS) {
             finish(task, "gave up: not there within ${CamapsTask.TIMEOUT_MILLIS / 1000} s", fail = true)
@@ -64,12 +91,12 @@ class CamapsShortcutsService : AccessibilityService() {
         }
         // The service config limits events to CamAPS FX, not the active window:
         // if the user has left CamAPS FX, never read, log or tap what's there.
-        val root = rootInActiveWindow
+        val root = prefetchedRoot ?: rootInActiveWindow
         if (root?.packageName?.toString()?.startsWith(CamapsParser.PACKAGE_PREFIX) != true) {
             if (newScreen) SteadmoLog.event("shortcuts: waiting; CamAPS FX isn't in front")
             return
         }
-        val screen = CamapsShortcuts.read(root)
+        val screen = prefetchedScreen ?: CamapsShortcuts.read(root).also { observeMode(it, now) }
         val step = task.next(screen, now)
         if (newScreen || step !is CamapsStep.Wait) {
             SteadmoLog.event("shortcuts: screen\n%s", screen.describe().trimEnd())
@@ -110,7 +137,14 @@ class CamapsShortcutsService : AccessibilityService() {
             }
             is CamapsStep.Done -> {
                 finish(task, "done: ${step.reason}", fail = false)
-                toast("Enter the grams in CamAPS FX, then confirm.")
+                when (task.goal) {
+                    is CamapsGoal.Mode -> {
+                        // Nothing was tapped or changed; allow retrying once the user cancels it.
+                        CamapsShortcuts.forget(this, task)
+                        toast("${step.reason}.")
+                    }
+                    else -> toast("Enter the grams in CamAPS FX, then confirm.")
+                }
             }
             is CamapsStep.GiveUp -> finish(task, "gave up: ${step.reason}", fail = true)
         }

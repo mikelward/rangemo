@@ -107,6 +107,7 @@ object BugReport {
         appendLine("Units: ${s.unit.label}")
         appendLine("Trend: ${s.trend?.arrow ?: "none"}${s.trend?.let { ", ${AlertPolicy.fmt2(it.mmolPerMinute)} mmol/L/min" } ?: ""}")
         appendLine("Auto mode: ${s.status?.autoMode ?: "unknown"}")
+        s.activeMode?.statusText(facts.now)?.let { appendLine("Active mode: $it") }
         s.lastDump?.let {
             appendLine()
             appendLine("--- last CamAPS FX notification ---")

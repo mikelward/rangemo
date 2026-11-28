@@ -78,6 +78,7 @@ object Reliability {
         CalendarMealReminders.watch(context)
         WeeklyReports.schedule(context)
         Recheck.restore(context, context.repository.state.value.treatments)
+        ActiveModeExpiry.schedule(context, context.repository.state.value.activeMode)
         WidgetUpdates.scheduleStale(context, context.repository.state.value)
         SignalWatch.run(context)
     }
