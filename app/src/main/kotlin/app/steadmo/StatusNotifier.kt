@@ -120,19 +120,26 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val latest = state.latest ?: return
         // The notification lives only as long as its reading is fresh, however
         // late it was posted (a reconnect replay, a mode-only update).
-        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+        val now = clock()
+        val remaining = STALE_MILLIS - (now - latest.timeMillis)
         if (remaining <= 0) {
-            SteadmoLog.event("notify: reading %s ms old; status cleared", clock() - latest.timeMillis)
+            SteadmoLog.event("notify: reading %s ms old; status cleared", now - latest.timeMillis)
             manager.cancel(ID_STATUS)
             return
         }
         val unit = state.unit
         val arrow = state.trend?.arrow
         val rate = state.trend?.mmolPerMinute
+        val activeMode = state.activeMode?.takeIf { it.isActive(now) }
+        val activeModeText = activeMode?.let {
+            it.untilText(android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it.endsAtMillis)))
+        }
+        val autoMode = state.status?.autoMode?.takeUnless { activeMode != null && it.equals(activeMode.mode.label, ignoreCase = true) }
         val detail = listOfNotNull(
+            activeModeText,
             arrow?.label,
             rate?.let { "${unit.rate(it)}/min" },
-            state.status?.autoMode?.let { "Auto mode ${it.lowercase()}" },
+            autoMode?.let { "Auto mode ${it.lowercase()}" },
         ).joinToString(" · ")
         val color = rangeColor(latest.mmol).toArgb()
         val side = latest.side()

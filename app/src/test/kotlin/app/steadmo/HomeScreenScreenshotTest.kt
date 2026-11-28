@@ -28,6 +28,13 @@ class HomeScreenScreenshotTest {
     }
 
     @Test fun rising() = both("home-rising") { home(Samples.rising()) }
+    @Test fun boost() = both("home-boost") {
+        home(
+            Samples.rising().copy(
+                activeMode = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, Samples.NOW + 84 * MINUTE),
+            ),
+        )
+    }
     @Test fun risingMgdl() = both("home-rising-mgdl") { home(Samples.rising().copy(unit = GlucoseUnit.MGDL)) }
     @Test fun fallingFast() = both("home-falling-fast") { home(Samples.fallingFast()) }
     @Test fun stale() = both("home-stale") { home(Samples.rising(), now = Samples.NOW + 20 * MINUTE) }

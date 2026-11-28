@@ -129,7 +129,9 @@ showing. The status bar chip shows the value (without units, capped at 7 charact
 shows it in full) next to the arrow icon. The promoted card
 reads "Low: 3.6 mmol/L", says how long it has been out of range, and shows a progress bar
 on a 2–14 scale (red, green, amber) with the value marked. High status notifications offer
-Boost; low ones offer Treated and Ease-off. The notification is demoted
+Boost; low ones offer Treated and Ease-off. When an active Boost or Ease-off countdown has
+been observed on CamAPS FX's home screen (§4.6), the status notification shows its end time
+(e.g. "Boost until 15:30") until it expires or is cancelled. The notification is demoted
 once a reading is back in range and no low is on the way. It needs
 `POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On Android 15 the
 same notification posts unpromoted.
@@ -139,39 +141,53 @@ same notification posts unpromoted.
 A resizable widget, from 2x1 to a full page (4x5 by default):
 
 - At every size: the value, coloured by range, the trend arrow, the reading's time and
-  rate, and Auto mode. A reading over 10 minutes old greys out and says so.
+  rate, Auto mode, and any active Boost or Ease-off end time. A reading over 10 minutes
+  old greys out and says so.
 - From about 200 dp tall: the 3-hour graph, drawn to a bitmap.
 - From about 320 dp tall: Boost, Ease-off, 20 g, 40 g, 45 g and Other. They open CamAPS
   FX through a UI-less activity, which copies the meal amount first, as the app's buttons
   do.
 - Before the disclaimer is accepted, it only offers to open Steadmo.
 
-It redraws on each new reading, and once more 10 minutes later so a stale value greys out
-without waiting for the system's 30-minute refresh.
+It redraws on each new reading, and once more 10 minutes later (or when an active Boost or
+Ease-off timer ends) so stale values grey out and expired modes clear without waiting for
+the system's 30-minute refresh.
 
 ### 4.6 CamAPS FX shortcuts
 
 CamAPS FX opens only at its launch screen, so Steadmo's buttons can't open its meal,
 Boost or Ease-off screens directly. With CamAPS FX shortcuts on, an accessibility service
-does the navigation, from the app's buttons and the widget's:
+does the navigation, from the app's buttons and the widget's, and reads active Boost or
+Ease-off countdowns from CamAPS FX's home screen:
 
 - Off until the user turns on "Steadmo CamAPS FX shortcuts" in Android's Accessibility
   settings. Until then, or until they tap Not now, a home screen card suggests it. ⋮ → Settings → CamAPS FX shortcuts explains what they do and their risks first, and
   links there.
 - The service sees CamAPS FX's packages only (its config's `packageNames`), and can't
-  perform gestures. It acts only within 20 seconds of a Steadmo button, only while CamAPS
-  FX is the app in front (it never reads another app's screen), and only on views that are
-  on screen.
+  perform gestures. It taps or types only within 20 seconds of a Steadmo button, only while
+  CamAPS FX is the app in front (it never reads another app's screen), and only on views
+  that are on screen.
 - `CamapsTask` in `:core` decides each step from the screen's views. In CamAPS FX v1.4
   (from the maintainer's phone):
-  - Meal: the meal tab (the second of three unlabeled icon tabs), the Carbs "---" cell,
-    then it types the grams into the Carbohydrates dialog and stops: prefill only. The user
-    confirms the carbs, checks the bolus and taps Next in CamAPS FX. (It used to tap the
-    dialog's Confirm up to 60 g; the maintainer chose prefill only.)
+  - Meal: the meal tab (the second of three unlabeled icon tabs, or the labeled Bolus
+    calculator tab), the Carbs "---" cell, then it types the grams into the Carbohydrates
+    dialog and stops: prefill only. The user confirms the carbs, checks the bolus and taps
+    Next in CamAPS FX. (It used to tap the dialog's Confirm up to 60 g; the maintainer
+    chose prefill only.)
   - Other: the same way to the Carbohydrates dialog, then it stops with the field open
     for the user to type the grams. It types nothing, so no repeat guard applies.
   - Boost or Ease-off: the home tab if needed, then the button reading exactly "Boost" or
-    "Ease-off", which opens CamAPS FX's own dialog for the user to set and confirm.
+    "Ease-off", which opens CamAPS FX's own dialog for the user to set and confirm. If
+    Boost or Ease-off is already running on CamAPS FX's home screen (showing its countdown
+    and a Cancel button), Steadmo never taps Cancel; it leaves CamAPS FX open on its home
+    screen and tells the user in a toast.
+- Active Boost / Ease-off state: CamAPS FX's notification still says "Auto mode On" while
+  Boost or Ease-off is running. Whenever CamAPS FX's home screen is visible,
+  `CamapsModeReader` in `:core` reads the active mode and `HH:MM:SS` countdown once, caches
+  `(mode, endsAt)` on-device, and displays the live remaining time on Steadmo's home screen
+  and bug report, and the end time ("Boost until 15:30") on the status notification and
+  widget. It clears automatically when `endsAt` passes or as soon as CamAPS FX's home
+  screen shows the inactive Boost/Ease-off buttons again.
 - A carbs field is one marked as carbs by its hint or id, by the label beside it when it
   is that row's only field, or as the only field on a dialog about carbs. A field with
   anything about insulin, units, bolus or dose beside it, or on its dialog, is never one.
@@ -182,7 +198,8 @@ does the navigation, from the app's buttons and the widget's:
 - No repeats: within a minute of a meal shortcut (any grams), or of the same Boost or
   Ease-off shortcut, the button only opens CamAPS FX and says why, so a double tap or a
   second meal can't enter carbs twice. The time is kept across restarts. It is cleared
-  only when a shortcut fails before typing anything.
+  only when a shortcut fails before typing anything, or stops because the mode is already
+  active.
 - Unsure means stop: two candidate fields or buttons, a form with no carbs field, or not
   there within 3 taps or 20 seconds. It says so in a toast; a meal's grams are always
   copied to paste instead.

@@ -103,6 +103,21 @@ class HomeScreenTest {
         compose.onNodeWithText("Auto mode on").assertIsDisplayed()
     }
 
+    @Test fun `shows active Boost chip with remaining time`() {
+        val active = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, Samples.NOW + 84 * MINUTE)
+        show(Samples.rising().copy(activeMode = active))
+        compose.onNodeWithText("Auto mode on").assertIsDisplayed()
+        compose.onNodeWithText("Boost · 1 h 24 min left").assertIsDisplayed()
+    }
+
+    @Test fun `hides Boost chip once expired`() {
+        val expired = app.steadmo.core.ActiveCamapsMode(app.steadmo.core.CamapsMode.BOOST, Samples.NOW)
+        show(Samples.rising().copy(activeMode = expired), now = Samples.NOW)
+        compose.onNodeWithText("Auto mode on").assertIsDisplayed()
+        compose.onNodeWithText("Boost", substring = true).assertExists() // only the Boost action button
+        compose.onNodeWithText("Boost ·", substring = true).assertDoesNotExist()
+    }
+
     @Test fun `asks for access it lacks`() {
         show(GlucoseState(), listener = false, notifications = false)
         compose.onNodeWithText("Allow notification access").assertIsDisplayed()

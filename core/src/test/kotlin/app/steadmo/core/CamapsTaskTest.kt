@@ -279,6 +279,27 @@ class CamapsTaskTest {
         assertEquals(CamapsStep.GiveUp("a dialog, not the home screen"), CamapsTask(CamapsGoal.BOOST, 0).next(dialog, 0))
     }
 
+    @Test fun `Boost and Ease-off stop cleanly when Boost is already active and never tap Cancel`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Done("Boost is already on"), boost.next(realHome, 100))
+        assertTrue(boost.finished)
+
+        val easeOff = CamapsTask(CamapsGoal.EASE_OFF, startedAt = 0)
+        assertEquals(
+            CamapsStep.Done("Boost is active — cancel it in CamAPS FX first"),
+            easeOff.next(realHome, 100),
+        )
+        assertTrue(easeOff.finished)
+    }
+
+    @Test fun `Boost taps the labeled Home tab on CamAPS FX v1_4 when on Bolus calculator`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 0, 0), "Home"), boost.next(realMeal("---"), 0))
+        assertFalse(boost.finished)
+        assertEquals(CamapsStep.Done("Boost is already on"), boost.next(realHome, 100))
+        assertTrue(boost.finished)
+    }
+
     @Test fun `Other goes to the meal entry and stops, typing nothing`() {
         val entry = CamapsTask(CamapsGoal.MealEntry, startedAt = 0)
         assertEquals(CamapsStep.Tap(listOf(2, 1), "tab 2 of 3"), entry.next(camapsHome, 0))

@@ -3,8 +3,10 @@ package app.steadmo
 import android.app.Application
 import android.app.Notification
 import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.AlertKind
 import app.steadmo.core.Bound
+import app.steadmo.core.CamapsMode
 import app.steadmo.core.CamapsStatus
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.Reading
@@ -43,6 +45,35 @@ class StatusNotifierTest {
         assertEquals(StatusNotifier.STALE_MILLIS - 2 * MINUTE, n.timeoutAfter)
         assertEquals(StatusNotifier.CHANNEL_GLUCOSE, n.channelId)
         assertNull(n.actions)
+    }
+
+    @Test
+    fun `status shows active Boost or Ease-off end time and drops it once expired`() {
+        app.allowNotifications()
+        val endsAt = 7 * MINUTE + 84 * MINUTE
+        val until = android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date(endsAt))
+        val active = ActiveCamapsMode(CamapsMode.BOOST, endsAt)
+        notifier.showStatus(state.copy(activeMode = active))
+        val n = app.posted(1)!!
+        assertEquals(
+            "Boost until $until · Rising · +0.12/min · Auto mode on",
+            n.extras.getString(Notification.EXTRA_TEXT),
+        )
+
+        // Avoids duplicating if Auto mode text itself says "Boost".
+        notifier.showStatus(state.copy(status = state.status!!.copy(autoMode = "Boost"), activeMode = active))
+        assertEquals(
+            "Boost until $until · Rising · +0.12/min",
+            app.posted(1)!!.extras.getString(Notification.EXTRA_TEXT),
+        )
+
+        // Expired mode disappears from the notification.
+        val expired = ActiveCamapsMode(CamapsMode.EASE_OFF, 7 * MINUTE)
+        notifier.showStatus(state.copy(activeMode = expired))
+        assertEquals(
+            "Rising · +0.12/min · Auto mode on",
+            app.posted(1)!!.extras.getString(Notification.EXTRA_TEXT),
+        )
     }
 
     private val low = state.copy(

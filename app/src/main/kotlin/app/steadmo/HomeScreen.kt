@@ -500,7 +500,7 @@ private fun Reading(state: GlucoseState, now: Long, stale: Boolean) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    state.status?.autoMode?.let { mode ->
+    val autoModeLabel = state.status?.autoMode?.let { mode ->
         val statusTime = state.statusTime ?: latest.timeMillis
         val modeStale = now - statusTime > STALE_MILLIS
         // An old Auto mode report must not look like confirmation the loop is running.
@@ -510,7 +510,28 @@ private fun Reading(state: GlucoseState, now: Long, stale: Boolean) {
         } else {
             "Auto mode ${mode.lowercase()}"
         }
-        AssistChip(onClick = {}, enabled = !modeStale, label = { Text(label) })
+        label to modeStale
+    }
+    val activeModeLabel = state.activeMode?.chipText(now)
+    if (autoModeLabel != null || activeModeLabel != null) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            autoModeLabel?.let { (label, modeStale) ->
+                AssistChip(onClick = {}, enabled = !modeStale, label = { Text(label) })
+            }
+            activeModeLabel?.let { label ->
+                AssistChip(
+                    onClick = {},
+                    label = { Text(label) },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                        labelColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
     }
     if (stale) {
         Text("No new reading from CamAPS FX for over 10 minutes.", color = MaterialTheme.colorScheme.error)

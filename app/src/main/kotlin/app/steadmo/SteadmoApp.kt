@@ -43,6 +43,7 @@ open class SteadmoApp : Application() {
         CalendarMealReminders.watch(this)
         WeeklyReports.schedule(this)
         Recheck.restore(this, repository.state.value.treatments)
+        ActiveModeExpiry.schedule(this, repository.state.value.activeMode)
     }
 
     /** Checks GitHub Releases for a newer build on open (debug builds only; SPEC.md §5). */
@@ -68,7 +69,7 @@ open class SteadmoApp : Application() {
         appScope.launch {
             repository.state
                 // statusTime too: a mode-only repost moves when the mode goes stale.
-                .map { listOf(it.latest, it.trend, it.status?.autoMode, it.statusTime, it.unit, it.treatments) }
+                .map { listOf(it.latest, it.trend, it.status?.autoMode, it.statusTime, it.activeMode, it.unit, it.treatments) }
                 .distinctUntilChanged()
                 .collect { WidgetUpdates.onState(this@SteadmoApp, repository.state.value) }
         }
