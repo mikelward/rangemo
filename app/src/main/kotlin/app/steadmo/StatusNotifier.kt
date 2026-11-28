@@ -34,6 +34,9 @@ import app.steadmo.core.AlertKind
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.TrendArrow
 
+/** Alert tiers that can be test-fired from Settings → Test alerts (SPEC.md §4.17). */
+enum class TestAlert { URGENT_LOW, LOW, VERY_HIGH, HIGH }
+
 /**
  * Steadmo's own notifications. The status bar icon is the trend arrow, so the
  * direction shows without pulling the shade down.
@@ -290,31 +293,68 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelUrgentLow() = manager.cancel(ID_URGENT)
 
     /**
-     * Fires a test alarm on the urgent low channel so the user can check sound,
-     * vibration and Do Not Disturb without affecting real alarm state (SPEC.md §4.17).
+     * Fires a test notification for [kind] so the user can check sound,
+     * vibration and Do Not Disturb for each tier without touching real alarm
+     * acknowledgement state (SPEC.md §4.17).
      */
-    fun showUrgentLowTest() {
+    fun showTestAlert(kind: TestAlert) {
+        val (id, channel, requestCode, icon, color, category, insistent, title, text) = when (kind) {
+            TestAlert.URGENT_LOW -> TestSpec(
+                ID_URGENT_TEST, CHANNEL_URGENT, 9, R.drawable.ic_trend_double_down, LowColor.toArgb(),
+                Notification.CATEGORY_ALARM, true, "Test urgent low alarm",
+                "If you heard this, urgent low alarms can reach you. Tap OK or swipe to stop.",
+            )
+            TestAlert.LOW -> TestSpec(
+                ID_LOW_TEST, CHANNEL_LOW, 26, R.drawable.ic_trend_down, LowColor.toArgb(),
+                Notification.CATEGORY_ALARM, true, "Test low alarm",
+                "If you heard this, low alarms can reach you. Tap OK or swipe to stop.",
+            )
+            TestAlert.VERY_HIGH -> TestSpec(
+                ID_VERY_HIGH_TEST, CHANNEL_VERY_HIGH, 27, R.drawable.ic_trend_double_up, HighColor.toArgb(),
+                Notification.CATEGORY_ALARM, true, "Test very high alarm",
+                "If you heard this, very high alarms can reach you. Tap OK or swipe to stop.",
+            )
+            TestAlert.HIGH -> TestSpec(
+                ID_HIGH_TEST, CHANNEL_HIGH, 28, R.drawable.ic_trend_up, HighColor.toArgb(),
+                Notification.CATEGORY_REMINDER, false, "Test stuck high alert",
+                "Plays once and obeys Do Not Disturb. Tap OK or swipe to clear.",
+            )
+        }
         val ok = PendingIntent.getBroadcast(
-            context, 9,
-            Intent(context, UrgentLowAckReceiver::class.java).setAction(UrgentLowAckReceiver.ACTION_TEST_OK),
-            PendingIntent.FLAG_IMMUTABLE,
+            context, requestCode,
+            Intent(context, UrgentLowAckReceiver::class.java)
+                .setAction(UrgentLowAckReceiver.ACTION_TEST_OK)
+                .putExtra(UrgentLowAckReceiver.EXTRA_TEST_ID, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = Notification.Builder(context, CHANNEL_URGENT)
-            .setSmallIcon(R.drawable.ic_trend_double_down)
-            .setColor(LowColor.toArgb())
-            .setContentTitle("Test urgent low alarm")
-            .setContentText("If you heard this, urgent low alarms can reach you. Tap OK or swipe to stop.")
-            .setCategory(Notification.CATEGORY_ALARM)
+        val notification = Notification.Builder(context, channel)
+            .setSmallIcon(icon)
+            .setColor(color)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(category)
             .setAutoCancel(true)
             .setContentIntent(openApp())
             .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        SteadmoLog.event("notify: test urgent low alarm")
-        post(ID_URGENT_TEST, notification)
+        if (insistent) {
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        }
+        SteadmoLog.event("notify: test alert %s", kind)
+        post(id, notification)
     }
 
-    fun cancelUrgentLowTest() = manager.cancel(ID_URGENT_TEST)
+    private data class TestSpec(
+        val id: Int,
+        val channel: String,
+        val requestCode: Int,
+        val icon: Int,
+        val color: Int,
+        val category: String,
+        val insistent: Boolean,
+        val title: String,
+        val text: String,
+    )
 
     /**
      * The low alarm when not urgent (SPEC.md §4.8): loops on its own
@@ -685,6 +725,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_LOW = 10
         const val ID_VERY_HIGH = 11
         const val ID_HIGH = 12
+        const val ID_LOW_TEST = 13
+        const val ID_VERY_HIGH_TEST = 14
+        const val ID_HIGH_TEST = 15
         const val CHANNEL_REMINDERS = "reminders"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */

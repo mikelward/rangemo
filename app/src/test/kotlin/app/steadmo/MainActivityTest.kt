@@ -202,20 +202,28 @@ class MainActivityTest {
         }
     }
 
-    @Test fun `Test urgent low alarm in Settings posts a test notification or warns when notifications are off`() {
+    @Test fun `Test alerts in Settings posts test notifications or warns when notifications are off`() {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Test urgent low alarm").performScrollTo().performClick()
+        compose.onNodeWithText("Test alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Urgent low").performScrollTo().performClick()
         assertEquals(
-            "Allow notifications first to test the alarm.",
+            "Allow notifications first to test alerts.",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
 
         app.allowNotifications()
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        compose.onNodeWithText("Test urgent low alarm").performScrollTo().performClick()
+        compose.onNodeWithText("Urgent low").performScrollTo().performClick()
         assertEquals(StatusNotifier.CHANNEL_URGENT, app.posted(StatusNotifier.ID_URGENT_TEST)!!.channelId)
+        compose.onNodeWithText("Low").performScrollTo().performClick()
+        assertEquals(StatusNotifier.CHANNEL_LOW, app.posted(StatusNotifier.ID_LOW_TEST)!!.channelId)
+        compose.onNodeWithText("Very high").performScrollTo().performClick()
+        assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, app.posted(StatusNotifier.ID_VERY_HIGH_TEST)!!.channelId)
+        compose.onNodeWithText("Stuck high").performScrollTo().performClick()
+        assertEquals(StatusNotifier.CHANNEL_HIGH, app.posted(StatusNotifier.ID_HIGH_TEST)!!.channelId)
+        compose.onNodeWithText("Close").performClick()
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextFirst(text: String) =

@@ -143,6 +143,12 @@ class HomeScreenScreenshotTest {
             onDismiss = {},
         )
     }
+    @Test fun testAlertsDialogLight() = dialog("test-alerts-dialog", dark = false) {
+        TestAlertsDialog(onTest = {}, onDismiss = {})
+    }
+    @Test fun testAlertsDialogDark() = dialog("test-alerts-dialog", dark = true) {
+        TestAlertsDialog(onTest = {}, onDismiss = {})
+    }
     @Test fun weeklyReport() {
         val zone = java.time.ZoneId.of("UTC")
         val end = java.time.ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, zone).toInstant().toEpochMilli()

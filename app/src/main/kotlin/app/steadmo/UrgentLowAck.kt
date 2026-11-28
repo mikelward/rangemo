@@ -40,8 +40,9 @@ object UrgentLowAck {
 class UrgentLowAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TEST_OK) {
-            SteadmoLog.event("urgent low: test alarm stopped")
-            StatusNotifier(context).cancelUrgentLowTest()
+            val id = intent.getIntExtra(EXTRA_TEST_ID, StatusNotifier.ID_URGENT_TEST)
+            SteadmoLog.event("alerts: test alert %s stopped", id)
+            StatusNotifier(context).cancel(id)
             return
         }
         val expires = intent.getLongExtra(EXTRA_EXPIRES, Long.MAX_VALUE)
@@ -59,6 +60,7 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
         const val ACTION_DISMISSED = "app.steadmo.URGENT_LOW_DISMISSED"
         const val ACTION_TEST_OK = "app.steadmo.URGENT_LOW_TEST_OK"
         const val EXTRA_EXPIRES = "expires"
+        const val EXTRA_TEST_ID = "test_id"
 
         /** The timeout's broadcast can arrive a moment before the expiry Steadmo worked out. */
         private const val EXPIRY_SLACK_MILLIS = 5_000L
