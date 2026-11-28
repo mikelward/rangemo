@@ -286,4 +286,30 @@ class HighAlertTest {
             HighAlert.snoozeOnBoost(Reading(t0, 12.0), veryHighShowing = false, highShowing = true, now = t0 + stale, staleMillis = stale, config = config),
         )
     }
+
+    @Test fun `snoozeMinutes normalizes, summarizes, and controls Boost snooze while quick snooze stays 5 min`() {
+        assertEquals(60, HighAlertConfig(snoozeMinutes = 7).normalized().snoozeMinutes)
+        val custom = HighAlertConfig(snoozeMinutes = 30).normalized()
+        assertEquals("Above 10.0 for 60 min · Very high 15.0+ · 30 min snooze", custom.summary(GlucoseUnit.MMOL))
+        assertEquals("Above 10.0 for 60 min · Very high 15.0+", HighAlertConfig().summary(GlucoseUnit.MMOL))
+
+        val flat = Trend(0.0, TrendArrow.FLAT)
+        // Quick snooze lasts 5 min on VeryHigh and HighAlert.
+        assertEquals(VeryHigh.Decision.SNOOZED, VeryHigh.decide(Reading(t0 + 4 * min, 16.0), flat, null, config = custom, snoozedAt = t0))
+        assertEquals(VeryHigh.Decision.ALERT, VeryHigh.decide(Reading(t0 + 5 * min, 16.0), flat, null, config = custom, snoozedAt = t0))
+        assertEquals(HighAlert.Decision.SNOOZED, HighAlert.decide(Reading(t0 + hour + 4 * min, 12.0), flat, t0, null, null, config = custom, snoozedAt = t0 + hour))
+        assertEquals(HighAlert.Decision.ALERT, HighAlert.decide(Reading(t0 + hour + 5 * min, 12.0), flat, t0, null, null, config = custom, snoozedAt = t0 + hour))
+
+        // Boost snooze lasts configured 30 min.
+        assertEquals(VeryHigh.Decision.SNOOZED, VeryHigh.decide(Reading(t0 + 29 * min, 16.0), flat, acknowledgedAt = t0, config = custom))
+        assertEquals(VeryHigh.Decision.ALERT, VeryHigh.decide(Reading(t0 + 30 * min, 16.0), flat, acknowledgedAt = t0, config = custom))
+        assertEquals(HighAlert.Decision.SNOOZED, HighAlert.decide(Reading(t0 + hour + 29 * min, 12.0), flat, t0, acknowledgedAt = t0 + hour, lastAlertedAt = null, config = custom))
+        assertEquals(HighAlert.Decision.ALERT, HighAlert.decide(Reading(t0 + hour + 30 * min, 12.0), flat, t0, acknowledgedAt = t0 + hour, lastAlertedAt = null, config = custom))
+
+        // High trend alerts defer during Boost snooze window.
+        val policy = AlertPolicy()
+        val risingFast = Trend(0.20, TrendArrow.DOUBLE_UP)
+        assertNull(policy.evaluate(Reading(t0 + 20 * min, 6.5), risingFast, highConfig = custom, boostAt = t0))
+        assertEquals(AlertKind.RISING_FAST, policy.evaluate(Reading(t0 + 30 * min, 6.5), risingFast, highConfig = custom, boostAt = t0)?.kind)
+    }
 }

@@ -6,6 +6,9 @@ import kotlin.math.abs
 const val LOW_MMOL = 3.9
 const val HIGH_MMOL = 10.0
 
+/** Short snooze when dismissing an alarm without acting (Snooze 5 min or swipe). */
+const val QUICK_SNOOZE_MILLIS = 5 * 60_000L
+
 enum class AlertKind { FALLING_FAST, RISING_FAST, LOW_SOON, HIGH_SOON }
 
 /** A trend alert: what is happening, and when it will matter. */
@@ -18,7 +21,11 @@ data class TrendAlert(val kind: AlertKind, val arrow: TrendArrow, val title: Str
  */
 class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutableMapOf()) {
 
-    /** [treatedAt]: the latest "Treated", which holds off the rise it explains. */
+    /**
+     * [treatedAt]: the latest "Treated", which holds off the rise it explains and snoozes low alerts.
+     * [easeOffAt]: the latest Ease-off action, which snoozes low trend alerts for [LowAlertConfig.snoozeMillis].
+     * [boostAt]: the latest Boost action, which snoozes high trend alerts for [HighAlertConfig.snoozeMillis].
+     */
     fun evaluate(
         latest: Reading,
         trend: Trend?,
@@ -27,9 +34,17 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
         highConfig: HighAlertConfig = HighAlertConfig(),
         highSince: Long? = null,
         lowConfig: LowAlertConfig = LowAlertConfig(),
+        easeOffAt: Long? = null,
+        boostAt: Long? = null,
     ): TrendAlert? {
         val alert = applying(latest, trend, unit, highConfig, highSince, lowConfig) ?: return null
         if (Treatment.explains(alert.kind, treatedAt, latest.timeMillis)) return null
+        if (alert.kind.isLow) {
+            if (treatedAt != null && latest.timeMillis - treatedAt in 0 until lowConfig.snoozeMillis) return null
+            if (easeOffAt != null && latest.timeMillis - easeOffAt in 0 until lowConfig.snoozeMillis) return null
+        } else {
+            if (boostAt != null && latest.timeMillis - boostAt in 0 until highConfig.snoozeMillis) return null
+        }
         val last = lastAlerted[alert.kind]
         if (last != null && latest.timeMillis - last in 0 until REPEAT_MILLIS) return null
         lastAlerted[alert.kind] = latest.timeMillis

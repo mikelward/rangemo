@@ -5,19 +5,24 @@ import android.content.Context
 import android.content.Intent
 import app.steadmo.core.SteadmoLog
 
-/** When the user last acknowledged the urgent low alarm (OK, or swiping it away). */
+/** When the user last acted on or snoozed the urgent low alarm (SPEC.md §4.8). */
 object UrgentLowAck {
     private const val PREFS = "urgent_low"
     private const val KEY = "acknowledged_at"
+    private const val KEY_SNOOZED = "snoozed_at"
 
     fun get(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY, 0L).takeIf { it > 0 }
+
+    fun snoozedAt(context: Context): Long? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SNOOZED, 0L).takeIf { it > 0 }
 
     fun set(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY, at).apply()
 
     fun clear(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(KEY_SINCE).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY).remove(KEY_SNOOZED).remove(KEY_SINCE).apply()
 
     private const val KEY_SINCE = "alerting_since"
 
@@ -31,12 +36,16 @@ object UrgentLowAck {
         }
     }
 
-    /** OK or Treated: quiet for a while, and the next alarm starts a new count. */
+    /** Treated or Ease-off: quiet for the configured low snooze, and the next alarm starts a new count. */
     fun acknowledge(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY, at).remove(KEY_SINCE).apply()
+
+    /** Snooze 5 min or swipe: quiet for 5 minutes without acting. */
+    fun snooze(context: Context, at: Long) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_SINCE).apply()
 }
 
-/** OK on the urgent low alarm, or the alarm swiped away: quiet it for a while. */
+/** Snooze 5 min on the urgent low alarm, or the alarm swiped away: quiet it for 5 minutes. */
 class UrgentLowAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TEST_OK) {
@@ -48,11 +57,11 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
         val expires = intent.getLongExtra(EXTRA_EXPIRES, Long.MAX_VALUE)
         if (intent.action == ACTION_DISMISSED && System.currentTimeMillis() >= expires - EXPIRY_SLACK_MILLIS) {
             // Removed because its reading went stale, not by the user: the next reading may sound again.
-            SteadmoLog.event("urgent low: timed out with its reading; not an acknowledgement")
+            SteadmoLog.event("urgent low: timed out with its reading; not a snooze")
             return
         }
-        SteadmoLog.event("urgent low: acknowledged")
-        UrgentLowAck.acknowledge(context, System.currentTimeMillis())
+        SteadmoLog.event("urgent low: snoozed 5 min")
+        UrgentLowAck.snooze(context, System.currentTimeMillis())
         StatusNotifier(context).cancelUrgentLow()
     }
 

@@ -81,8 +81,8 @@ class UrgentLowActivity : ComponentActivity() {
                         finish()
                     },
                     onOk = {
-                        SteadmoLog.event("urgent low: OK from full screen")
-                        UrgentLowAck.acknowledge(this, System.currentTimeMillis())
+                        SteadmoLog.event("urgent low: Snooze 5 min from full screen")
+                        UrgentLowAck.snooze(this, System.currentTimeMillis())
                         StatusNotifier(this).cancelUrgentLow()
                         finish()
                     },
@@ -117,7 +117,7 @@ internal fun UrgentLowScreen(
         "Heading below $urgentThreshold in about $minutesUntilUrgent min. Treat it now."
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-      // Scrolls on short screens (landscape), so Treated and OK are always reachable.
+      // Scrolls on short screens (landscape), so Treated and Snooze 5 min are always reachable.
       BoxWithConstraints(modifier = Modifier.safeDrawingPadding()) {
         Column(
             modifier = Modifier
@@ -149,7 +149,7 @@ internal fun UrgentLowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
             ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) { Text("OK") }
+            OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) { Text("Snooze 5 min") }
         }
       }
     }

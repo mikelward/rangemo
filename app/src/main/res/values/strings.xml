@@ -4,11 +4,11 @@
     <string name="channel_glucose">Glucose</string>
     <string name="channel_glucose_description">Current glucose and trend</string>
     <string name="channel_urgent">Urgent low</string>
-    <string name="channel_urgent_description">Urgent low glucose (default below 3.0 mmol/L / 54 mg/dL), or low and heading there, as a looping alarm until you tap OK, Treated or Ease-off</string>
+    <string name="channel_urgent_description">Urgent low glucose (default below 3.0 mmol/L / 54 mg/dL), or low and heading there, as a looping alarm until you tap Treated, Ease-off or Snooze 5 min</string>
     <string name="channel_low">Low</string>
-    <string name="channel_low_description">Low glucose (default below 3.9 mmol/L / 70 mg/dL), as a looping alarm until you tap OK, Treated or Ease-off</string>
+    <string name="channel_low_description">Low glucose (default below 3.9 mmol/L / 70 mg/dL), as a looping alarm until you tap Treated, Ease-off or Snooze 5 min</string>
     <string name="channel_very_high">Very high</string>
-    <string name="channel_very_high_description">Very high glucose (default 15.0 mmol/L / 270 mg/dL or above), as a looping alarm until you tap OK or Boost</string>
+    <string name="channel_very_high_description">Very high glucose (default 15.0 mmol/L / 270 mg/dL or above), as a looping alarm until you tap Boost or Snooze 5 min</string>
     <string name="channel_high">High</string>
     <string name="channel_high_description">Sustained high glucose (default above 10.0 mmol/L / 180 mg/dL for 60 min), obeying Do Not Disturb</string>
     <string name="channel_reminders">Reminders</string>

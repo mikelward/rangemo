@@ -32,11 +32,21 @@ class WidgetActionActivity : ComponentActivity() {
                 StatusNotifier.ID_VERY_HIGH -> {
                     VeryHighAck.acknowledge(this, now)
                     HighAck.acknowledge(this, now)
+                    HighAck.recordBoost(this, now)
                     notifier.cancelHigh()
                 }
-                StatusNotifier.ID_HIGH -> HighAck.acknowledge(this, now)
-                StatusNotifier.ID_LOW -> LowAck.acknowledge(this, now)
-                StatusNotifier.ID_URGENT -> UrgentLowAck.acknowledge(this, now)
+                StatusNotifier.ID_HIGH -> {
+                    HighAck.acknowledge(this, now)
+                    HighAck.recordBoost(this, now)
+                }
+                StatusNotifier.ID_LOW -> {
+                    LowAck.acknowledge(this, now)
+                    LowAck.recordEaseOff(this, now)
+                }
+                StatusNotifier.ID_URGENT -> {
+                    UrgentLowAck.acknowledge(this, now)
+                    LowAck.recordEaseOff(this, now)
+                }
             }
         }
         val path = intent.data?.pathSegments.orEmpty()
@@ -55,7 +65,12 @@ class WidgetActionActivity : ComponentActivity() {
                 }
                 Camaps.openForMode(this, seen, CamapsGoal.BOOST)
             }
-            path == listOf("camaps", "ease-off") -> Camaps.openForMode(this, seen, CamapsGoal.EASE_OFF)
+            path == listOf("camaps", "ease-off") -> {
+                if (cancelId != StatusNotifier.ID_LOW && cancelId != StatusNotifier.ID_URGENT) {
+                    repository.onEaseOffTapped()
+                }
+                Camaps.openForMode(this, seen, CamapsGoal.EASE_OFF)
+            }
             path.firstOrNull() == "camaps" -> Camaps.open(this, seen)
             else -> startActivity(Intent(this, MainActivity::class.java))
         }

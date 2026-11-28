@@ -271,7 +271,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val shown = "${unit.reading(latest)} ${unit.label}"
         val title = if (minutesUntilUrgent == null) "Urgent low: $shown" else "Urgent low soon: $shown"
         val text = if (minutesUntilUrgent == null) {
-            "Treat it now. This repeats until you tap OK or Treated."
+            "Treat it now. Repeats until you tap Treated, Ease-off or Snooze 5 min."
         } else {
             "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. Treat it now."
         }
@@ -284,9 +284,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 31, cancelId = ID_URGENT))
+            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .apply {
                 // Ignored for a while: take over the screen, even when locked (SPEC.md §4.8).
@@ -417,9 +417,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 30, cancelId = ID_LOW))
+            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -450,7 +450,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val arrow = trend?.arrow
         val text = listOfNotNull(
             arrow?.label,
-            "Check your pump site and ketones. Tap Boost or OK.",
+            "Check your pump site and ketones. Tap Boost or Snooze 5 min.",
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_VERY_HIGH)
             .setSmallIcon(arrow.drawable())
@@ -462,8 +462,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(boostAction(requestCode = 22, cancelId = ID_VERY_HIGH))
+            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -514,8 +514,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .addAction(boostAction(requestCode = 25, cancelId = ID_HIGH))
+            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)

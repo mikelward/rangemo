@@ -228,6 +228,19 @@ internal fun LowAlertsDialog(
                         onIncrease = { onChange(config.stepUrgent(1)) },
                     )
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Snooze after acting", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Quiet low alerts after Treated or Ease-off while carbs take effect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MinuteChips(
+                        options = LowAlertConfig.SNOOZE_OPTIONS,
+                        selected = config.snoozeMinutes,
+                        onSelect = { onChange(config.copy(snoozeMinutes = it)) },
+                    )
+                }
             }
         },
         dismissButton = {
@@ -239,7 +252,7 @@ internal fun LowAlertsDialog(
     )
 }
 
-/** Configures Stuck high and Very high thresholds and duration (SPEC.md §4.18). */
+/** Configures Stuck high and Very high thresholds, duration and snooze (SPEC.md §4.18). */
 @Composable
 internal fun HighAlertsDialog(
     config: HighAlertConfig,
@@ -270,32 +283,11 @@ internal fun HighAlertsDialog(
                         onIncrease = { onChange(config.stepStuck(1)) },
                     )
                     Text("After", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        HighAlertConfig.DURATION_OPTIONS.forEach { minutes ->
-                            val selected = minutes == config.stuckHighMinutes
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 32.dp)
-                                    .selectable(selected = selected, role = Role.RadioButton, onClick = {
-                                        onChange(config.copy(stuckHighMinutes = minutes))
-                                    }),
-                            ) {
-                                Text(
-                                    "$minutes min",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
+                    MinuteChips(
+                        options = HighAlertConfig.DURATION_OPTIONS,
+                        selected = config.stuckHighMinutes,
+                        onSelect = { onChange(config.copy(stuckHighMinutes = it)) },
+                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Very high", style = MaterialTheme.typography.titleSmall)
@@ -314,6 +306,19 @@ internal fun HighAlertsDialog(
                         onIncrease = { onChange(config.stepVeryHigh(1)) },
                     )
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Snooze after acting", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Quiet high alerts after Boost while insulin takes effect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MinuteChips(
+                        options = HighAlertConfig.SNOOZE_OPTIONS,
+                        selected = config.snoozeMinutes,
+                        onSelect = { onChange(config.copy(snoozeMinutes = it)) },
+                    )
+                }
             }
         },
         dismissButton = {
@@ -323,6 +328,38 @@ internal fun HighAlertsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+}
+
+@Composable
+private fun MinuteChips(
+    options: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { minutes ->
+            val isSelected = minutes == selected
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 32.dp)
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(minutes) }),
+            ) {
+                Text(
+                    "$minutes min",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

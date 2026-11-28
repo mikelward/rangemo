@@ -58,8 +58,8 @@ class LowAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertNull(n.fullScreenIntent)
-        assertEquals(listOf("OK", "Treated", "Ease-off"), n.actions.map { it.title })
-        val easeOff = shadowOf(n.actions[2].actionIntent).savedIntent
+        assertEquals(listOf("Treated", "Ease-off", "Snooze 5 min"), n.actions.map { it.title })
+        val easeOff = shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_LOW, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
@@ -75,11 +75,19 @@ class LowAlertTest {
         assertEquals(0, repeated.flags and Notification.FLAG_ONLY_ALERT_ONCE)
     }
 
-    @Test fun `OK on Low snoozes Low for 15 min without blocking Urgent Low`() {
+    @Test fun `Snooze 5 min on Low snoozes for 5 min, and Ease-off snoozes for 15 min without blocking Urgent Low`() {
         post("3.5", 0)
         assertNotNull(app.posted(StatusNotifier.ID_LOW))
 
         LowAckReceiver().onReceive(app, Intent())
+        assertNull(app.posted(StatusNotifier.ID_LOW))
+        post("3.5", 4 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_LOW))
+        post("3.4", 4 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_LOW))
+
+        // Ease-off snoozes Low for 15 min without blocking Urgent Low.
+        repo.onEaseOffTapped()
         assertNull(app.posted(StatusNotifier.ID_LOW))
         post("3.5", 5 * MINUTE)
         assertNull(app.posted(StatusNotifier.ID_LOW))
@@ -101,15 +109,15 @@ class LowAlertTest {
         .setAction(LowAckReceiver.ACTION_DISMISSED)
         .putExtra(LowAckReceiver.EXTRA_EXPIRES, expires)
 
-    @Test fun `swiping Low away acknowledges it, but timeout expiry does not`() {
+    @Test fun `swiping Low away snoozes it for 5 min, but timeout expiry does not`() {
         post("3.4", 0)
         val n = app.posted(StatusNotifier.ID_LOW)!!
         assertEquals(LowAckReceiver.ACTION_DISMISSED, shadowOf(n.deleteIntent).savedIntent.action)
         LowAckReceiver().onReceive(app, dismissed(expires = System.currentTimeMillis() - MINUTE))
-        assertNull(LowAck.get(app))
+        assertNull(LowAck.snoozedAt(app))
 
         LowAckReceiver().onReceive(app, dismissed(expires = System.currentTimeMillis() + 10 * MINUTE))
-        assertNotNull(LowAck.get(app))
+        assertNotNull(LowAck.snoozedAt(app))
         assertNull(app.posted(StatusNotifier.ID_LOW))
     }
 
