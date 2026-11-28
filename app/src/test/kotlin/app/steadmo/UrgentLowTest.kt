@@ -56,7 +56,7 @@ class UrgentLowTest {
         assertEquals(StatusNotifier.CHANNEL_URGENT, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Treated", "Ease-off", "Snooze 5 min"), n.actions.map { it.title })
+        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
         val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_URGENT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
@@ -161,5 +161,29 @@ class UrgentLowTest {
         val dump = NotificationDump.of(app, camapsPost(app, "2.8", now - 20 * MINUTE))
         repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
         assertNull(app.posted(4))
+    }
+
+    @Test fun `swipe snooze Off marks alerts ongoing and ignores swipe dismiss`() {
+        app.repository.setSwipeSnoozeMinutes(0)
+        assertEquals(0, app.repository.state.value.swipeSnoozeMinutes)
+        val reloaded = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        assertEquals(0, reloaded.state.value.swipeSnoozeMinutes)
+
+        reloaded.onCamapsNotification(
+            NotificationDump.of(app, camapsPost(app, "2.8", now)),
+            CamapsParser.parse(NotificationDump.of(app, camapsPost(app, "2.8", now)).viewTexts),
+        )
+        val n = app.posted(4)!!
+        assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        UrgentLowAckReceiver().onReceive(app, dismissed(expires = System.currentTimeMillis() + 10 * MINUTE))
+        assertNull(UrgentLowAck.snoozedAt(app))
+
+        LowAckReceiver().onReceive(app, Intent(app, LowAckReceiver::class.java).setAction(LowAckReceiver.ACTION_DISMISSED).putExtra(LowAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE))
+        assertNull(LowAck.snoozedAt(app))
+
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED).putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE))
+        assertNull(VeryHighAck.snoozedAt(app))
+
+        app.repository.setSwipeSnoozeMinutes(5)
     }
 }

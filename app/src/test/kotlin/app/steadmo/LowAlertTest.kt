@@ -58,7 +58,7 @@ class LowAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertNull(n.fullScreenIntent)
-        assertEquals(listOf("Treated", "Ease-off", "Snooze 5 min"), n.actions.map { it.title })
+        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
         val easeOff = shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_LOW, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
@@ -291,5 +291,33 @@ class LowAlertTest {
         // Raising threshold above current 5.2 cancels LOW_SOON.
         repo.setLowAlertConfig(LowAlertConfig(lowMmol = 5.5, urgentLowMmol = 3.0))
         assertNull(app.posted(2))
+    }
+
+    @Test fun `swipe snooze Off marks low alerts ongoing, preserves it on redraw, and reposts on swipe dismiss`() {
+        post("3.7", 0)
+        assertEquals(0, app.posted(StatusNotifier.ID_LOW)!!.flags and Notification.FLAG_ONGOING_EVENT)
+
+        // Turning Swipe to snooze Off quietly redraws active Low as ongoing, and setUnit preserves it.
+        repo.setSwipeSnoozeMinutes(0)
+        assertTrue(app.posted(StatusNotifier.ID_LOW)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        repo.setUnit(GlucoseUnit.MGDL)
+        assertTrue(app.posted(StatusNotifier.ID_LOW)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        repo.setUnit(GlucoseUnit.MMOL)
+
+        // Simulating Android 14+ swipe removal of an ongoing notification: onSwipeDismissIgnored reposts immediately.
+        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_LOW)
+        assertNull(app.posted(StatusNotifier.ID_LOW))
+        repo.onSwipeDismissIgnored(StatusNotifier.ID_LOW)
+        val repostedLow = app.posted(StatusNotifier.ID_LOW)!!
+        assertTrue(repostedLow.flags and Notification.FLAG_ONGOING_EVENT != 0)
+
+        // Same for Urgent low.
+        post("2.8", 5 * MINUTE)
+        assertTrue(app.posted(StatusNotifier.ID_URGENT)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_URGENT)
+        assertNull(app.posted(StatusNotifier.ID_URGENT))
+        repo.onSwipeDismissIgnored(StatusNotifier.ID_URGENT)
+        val repostedUrgent = app.posted(StatusNotifier.ID_URGENT)!!
+        assertTrue(repostedUrgent.flags and Notification.FLAG_ONGOING_EVENT != 0)
     }
 }

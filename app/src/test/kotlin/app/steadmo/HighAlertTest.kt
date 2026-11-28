@@ -73,20 +73,25 @@ class HighAlertTest {
         assertTrue(StatusNotifier.veryHighSilenced(app))
     }
 
-    @Test fun `Very high loops until Boost or Snooze 5 min, with 5 min quick snooze and 60 min Boost snooze`() {
+    @Test fun `Very high loops until Boost or swipe, with 5 min swipe snooze and 60 min Boost snooze`() {
         post("15.4", 0)
         val n = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals("Very high: 15.4 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Boost", "Snooze 5 min"), n.actions.map { it.title })
+        assertEquals(listOf("Boost"), n.actions.map { it.title })
 
-        // Snooze 5 min snoozes both Very high and Stuck high for 5 min (not 60 min).
-        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        // Swiping away snoozes only Very high for 5 min (not Stuck high, and not 60 min).
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNotNull(VeryHighAck.snoozedAt(app))
-        assertNotNull(HighAck.snoozedAt(app))
+        assertNull(HighAck.snoozedAt(app))
         post("15.5", 4 * MINUTE)
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         post("15.6", 4 * MINUTE)
@@ -113,7 +118,12 @@ class HighAlertTest {
     @Test fun `Very high hides while falling and clears snooze only on recovery to or below stuck high`() {
         post("16.5", 0)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
-        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
 
         // Falling fast from 16.5 -> 15.2 over 5 min hides Very high without clearing snooze.
         post("15.2", 5 * MINUTE)
@@ -140,8 +150,8 @@ class HighAlertTest {
         assertNull(app.posted(2))
     }
 
-    @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and Snooze 5 min does not block Very high`() {
-        // Start 70 min in the past so wall-clock Snooze 5 min aligns with simulated time at +70 min.
+    @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and swipe does not block Very high`() {
+        // Start 70 min in the past so wall-clock swipe aligns with simulated time at +70 min.
         now = System.currentTimeMillis() - 70 * MINUTE
         // Stay continuously at 12.2 for 60 min (every 10 min keeps gap <= 15 min).
         post("12.2", 0)
@@ -157,7 +167,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_REMINDER, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT == 0)
-        assertEquals(listOf("Boost", "Snooze 5 min"), n.actions.map { it.title })
+        assertEquals(listOf("Boost"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
@@ -166,8 +176,13 @@ class HighAlertTest {
         assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h 10 min."))
         assertTrue(kept.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
-        // Snooze 5 min quiets Stuck high without blocking Very high.
-        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK))
+        // Swiping quiets Stuck high without blocking Very high.
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
         assertNull(app.posted(StatusNotifier.ID_HIGH))
         assertNotNull(HighAck.snoozedAt(app))
         assertNull(VeryHighAck.snoozedAt(app))
@@ -194,7 +209,7 @@ class HighAlertTest {
         assertNull(app.posted(StatusNotifier.ID_HIGH))
     }
 
-    @Test fun `swiping Very high or High away snoozes for 5 min, while timeout expiry does not`() {
+    @Test fun `swiping Very high or High away snoozes only that alert for 5 min, while timeout expiry does not`() {
         post("15.4", 0)
         val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED, shadowOf(vh.deleteIntent).savedIntent.action)
@@ -208,7 +223,7 @@ class HighAlertTest {
         )
         assertNull(VeryHighAck.snoozedAt(app))
 
-        // Swiping before expiry snoozes both for 5 min.
+        // Swiping before expiry snoozes only Very high for 5 min.
         HighAckReceiver().onReceive(
             app,
             Intent(app, HighAckReceiver::class.java)
@@ -216,7 +231,7 @@ class HighAlertTest {
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
         )
         assertNotNull(VeryHighAck.snoozedAt(app))
-        assertNotNull(HighAck.snoozedAt(app))
+        assertNull(HighAck.snoozedAt(app))
 
         // Same for High.
         HighAck.clear(app)
@@ -249,7 +264,12 @@ class HighAlertTest {
         assertTrue(vh.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // Now test Stuck high unit redraw.
-        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
         post("9.0", 5 * MINUTE) // clears acks
         repo.setUnit(GlucoseUnit.MMOL)
         post("12.0", 5 * MINUTE)
@@ -297,7 +317,12 @@ class HighAlertTest {
         val reloadedSnooze = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
         assertEquals(30, reloadedSnooze.state.value.highConfig.snoozeMinutes)
         post("16.0", 5 * MINUTE)
-        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
         post("14.8", 5 * MINUTE)
         assertNotNull(VeryHighAck.snoozedAt(app))
         repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 45, veryHighMmol = 15.0))
@@ -385,7 +410,7 @@ class HighAlertTest {
         post("16.2", 50 * MINUTE)
         val refired = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertTrue(refired.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
-        assertEquals(listOf("Bolus", "Snooze 5 min"), refired.actions.map { it.title })
+        assertEquals(listOf("Bolus"), refired.actions.map { it.title })
 
         // Extending Boost by 60 min auto-snoozes again and clears the alarm.
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt + 60 * MINUTE)), now)
@@ -415,13 +440,13 @@ class HighAlertTest {
         val endsAt = now + 120 * MINUTE
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt)), now)
         post("16.0", 5 * MINUTE)
-        assertEquals(listOf("Bolus", "Snooze 5 min"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
+        assertEquals(listOf("Bolus"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
         assertEquals(listOf("Bolus"), app.posted(1)!!.actions.map { it.title })
 
         // Cancelling Boost quietly redraws Very high and status back to Boost.
         repo.onCamapsModeObserved(ModeObservation.Inactive, now)
         val vhAfterCancel = app.posted(StatusNotifier.ID_VERY_HIGH)!!
-        assertEquals(listOf("Boost", "Snooze 5 min"), vhAfterCancel.actions.map { it.title })
+        assertEquals(listOf("Boost"), vhAfterCancel.actions.map { it.title })
         assertFalse(vhAfterCancel.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
         assertTrue(vhAfterCancel.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertEquals(listOf("Boost"), app.posted(1)!!.actions.map { it.title })
@@ -433,13 +458,13 @@ class HighAlertTest {
         post("12.2", 5 * MINUTE)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         val stuckBoost = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Bolus", "Snooze 5 min"), stuckBoost.actions.map { it.title })
+        assertEquals(listOf("Bolus"), stuckBoost.actions.map { it.title })
         assertTrue(stuckBoost.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("(Boost on until"))
 
         now = stuckBoostEnd + MINUTE
         repo.onActiveModeExpired(now)
         val stuckAfterExpiry = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Snooze 5 min"), stuckAfterExpiry.actions.map { it.title })
+        assertEquals(listOf("Boost"), stuckAfterExpiry.actions.map { it.title })
         assertTrue(stuckAfterExpiry.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it; when one fires
@@ -467,5 +492,32 @@ class HighAlertTest {
         repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNull(app.posted(StatusNotifier.ID_HIGH))
+    }
+
+    @Test fun `swipe snooze Off marks high alerts ongoing, preserves it on redraw, and reposts on swipe dismiss`() {
+        post("15.5", 0)
+        assertEquals(0, app.posted(StatusNotifier.ID_VERY_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT)
+
+        repo.setSwipeSnoozeMinutes(0)
+        assertTrue(app.posted(StatusNotifier.ID_VERY_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        repo.setUnit(GlucoseUnit.MGDL)
+        assertTrue(app.posted(StatusNotifier.ID_VERY_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        repo.setUnit(GlucoseUnit.MMOL)
+
+        // Simulating Android 14+ swipe removal of ongoing Very high -> reposts immediately instead of staying hidden.
+        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_VERY_HIGH)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        repo.onSwipeDismissIgnored(StatusNotifier.ID_VERY_HIGH)
+        assertTrue(app.posted(StatusNotifier.ID_VERY_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+
+        // Same for Stuck high.
+        post("9.0", 5 * MINUTE)
+        post("12.0", 5 * MINUTE)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        assertTrue(app.posted(StatusNotifier.ID_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_HIGH)
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        repo.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)
+        assertTrue(app.posted(StatusNotifier.ID_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
     }
 }

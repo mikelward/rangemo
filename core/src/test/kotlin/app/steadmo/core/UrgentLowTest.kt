@@ -74,5 +74,9 @@ class UrgentLowTest {
         assertEquals(Decision.ALERT, UrgentLow.decide(Reading(5 * min, 2.8), acknowledgedAt = null, config = custom, snoozedAt = 0))
         assertEquals(Decision.SNOOZED, UrgentLow.decide(Reading(19 * min, 2.8), acknowledgedAt = 0, config = custom))
         assertEquals(Decision.ALERT, UrgentLow.decide(Reading(20 * min, 2.8), acknowledgedAt = 0, config = custom))
+        assertEquals(Decision.ALERT, UrgentLow.decide(Reading(1 * min, 2.8), acknowledgedAt = null, config = custom, snoozedAt = 0, quickSnoozeMillis = 0L))
+        assertEquals(0, normalizeSwipeSnoozeMinutes(0))
+        assertEquals(3, normalizeSwipeSnoozeMinutes(3))
+        assertEquals(DEFAULT_SWIPE_SNOOZE_MINUTES, normalizeSwipeSnoozeMinutes(99))
     }
 }

@@ -24,6 +24,9 @@ object VeryHighAck {
     fun recordAlert(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
 
+    fun clearLastAlerted(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
+
     fun acknowledge(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ACK, at).remove(KEY_ALERTED).apply()
 
@@ -58,6 +61,9 @@ object HighAck {
     fun recordAlert(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
 
+    fun clearLastAlerted(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
+
     fun recordBoost(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_BOOST, at).apply()
 
@@ -74,7 +80,7 @@ object HighAck {
             .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).apply()
 }
 
-/** Snooze 5 min or swipe on the Very high or Stuck high notifications (SPEC.md §4.18). */
+/** Swiping away the Very high or Stuck high notification snoozes only that alert for 5 minutes (SPEC.md §4.18). */
 class HighAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -85,19 +91,23 @@ class HighAckReceiver : BroadcastReceiver() {
             SteadmoLog.event("high: %s timed out with its reading; not a snooze", action)
             return
         }
+        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
+            SteadmoLog.event("high: swipe snooze is off; keeping alert active")
+            when (action) {
+                ACTION_VERY_HIGH_DISMISSED -> context.repository.onSwipeDismissIgnored(StatusNotifier.ID_VERY_HIGH)
+                ACTION_HIGH_DISMISSED -> context.repository.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         when (action) {
-            ACTION_VERY_HIGH_OK, ACTION_VERY_HIGH_DISMISSED -> {
-                SteadmoLog.event("very high: snoozed 5 min")
+            ACTION_VERY_HIGH_DISMISSED -> {
+                SteadmoLog.event("very high: snoozed by swipe")
                 VeryHighAck.snooze(context, now)
-                HighAck.snooze(context, now)
-                StatusNotifier(context).apply {
-                    cancelVeryHigh()
-                    cancelHigh()
-                }
+                StatusNotifier(context).cancelVeryHigh()
             }
-            ACTION_HIGH_OK, ACTION_HIGH_DISMISSED -> {
-                SteadmoLog.event("high: snoozed 5 min")
+            ACTION_HIGH_DISMISSED -> {
+                SteadmoLog.event("high: snoozed by swipe")
                 HighAck.snooze(context, now)
                 StatusNotifier(context).cancelHigh()
             }
@@ -106,9 +116,7 @@ class HighAckReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_VERY_HIGH_OK = "app.steadmo.VERY_HIGH_OK"
         const val ACTION_VERY_HIGH_DISMISSED = "app.steadmo.VERY_HIGH_DISMISSED"
-        const val ACTION_HIGH_OK = "app.steadmo.HIGH_OK"
         const val ACTION_HIGH_DISMISSED = "app.steadmo.HIGH_DISMISSED"
         const val EXTRA_EXPIRES = "expires"
 

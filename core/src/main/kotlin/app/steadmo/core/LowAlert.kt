@@ -83,10 +83,11 @@ object LowAlert {
         now: Long = latest.timeMillis,
         config: LowAlertConfig = LowAlertConfig(),
         snoozedAt: Long? = null,
+        quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
     ): Decision {
         if (!latest.belowThreshold(config.lowMmol)) return Decision.CLEAR
         if (UrgentLow.isUrgent(latest, trend, config)) return Decision.SUPERSEDED
-        if (snoozedAt != null && now - snoozedAt in 0 until QUICK_SNOOZE_MILLIS) return Decision.SNOOZED
+        if (snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis) return Decision.SNOOZED
         if (acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
         if (treatedAt != null && now - treatedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
         if (Treatment.isRecovering(trend, treatedAt, now)) return Decision.RECOVERING

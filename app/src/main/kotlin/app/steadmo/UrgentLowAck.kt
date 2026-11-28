@@ -60,7 +60,12 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
             SteadmoLog.event("urgent low: timed out with its reading; not a snooze")
             return
         }
-        SteadmoLog.event("urgent low: snoozed 5 min")
+        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
+            SteadmoLog.event("urgent low: swipe snooze is off; keeping alert active")
+            context.repository.onSwipeDismissIgnored(StatusNotifier.ID_URGENT)
+            return
+        }
+        SteadmoLog.event("urgent low: snoozed by swipe")
         UrgentLowAck.snooze(context, System.currentTimeMillis())
         StatusNotifier(context).cancelUrgentLow()
     }

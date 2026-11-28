@@ -231,25 +231,27 @@ notifications are off.
   Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
-  so it loops until Treated, Ease-off or Snooze 5 min. Treated or Ease-off (when tapped on
-  the Urgent low alarm, opening CamAPS FX's Ease-off dialog to set and confirm manually)
-  quiets it for the configured low snooze (default 15 minutes; 10, 15, 20 or 30 min); Snooze
-  5 min (or swiping it away) quiets it for 5 minutes; recovery clears it and the snooze. The
-  channel asks to bypass Do Not Disturb, which Android honours only with notification policy
-  access. If it sounds for 5 minutes without Treated, Ease-off or Snooze 5 min, the next
-  reading makes it full screen, over the lock screen and turning the screen on, with Treated
-  and Snooze 5 min. That needs `USE_FULL_SCREEN_INTENT`; when Android hasn't granted it, the
-  home screen offers its settings page.
+  so it loops until Treated or Ease-off, or until swiped away. Treated or Ease-off (when
+  tapped on the Urgent low alarm, opening CamAPS FX's Ease-off dialog to set and confirm
+  manually) quiets it for the configured low snooze (default 15 minutes; 10, 15, 20 or 30
+  min); swiping it away snoozes only Urgent low for the configured Swipe to snooze duration
+  (default 5 min; 0–5 min, where Off keeps alerts ongoing and ignores swipes until you act);
+  recovery clears it and the snooze. The channel asks to bypass Do Not Disturb, which Android
+  honours only with notification policy access. If it sounds for 5 minutes without Treated,
+  Ease-off or a swipe snooze, the next reading makes it full screen, over the lock screen and
+  turning the screen on, with Treated and Snooze (or Dismiss when Swipe to snooze is Off).
+  That needs `USE_FULL_SCREEN_INTENT`; when Android hasn't granted it, the home screen offers
+  its settings page.
 - **Low**: below the configured threshold (default 3.9 mmol/L / 70 mg/dL, configurable from
   3.3 to 5.5 in 0.1 mmol/L steps, always at least 0.3 above Urgent low; lowering Low stops at
   the gap and never silently lowers Urgent low) when not urgently low (e.g. steady or no trend
   yet). Sounds on its own "Low" channel: a bundled three-note same-pitch chime (`C5 · C5 · C5`)
-  on the alarm stream with the alarm category and bypass-DND request, looping until Treated,
-  Ease-off or Snooze 5 min (no full-screen takeover). Ignored, it alerts again every configured
-  low snooze interval while still low. Ease-off (from the alarm, status notification, home
-  screen or widget) quiets Low for the configured low snooze and Snooze 5 min (or swiping it
-  away) quiets Low for 5 minutes, both without snoozing Urgent low, so a subsequent drop into
-  Urgent low breaks through immediately.
+  on the alarm stream with the alarm category and bypass-DND request, looping until Treated or
+  Ease-off, or until swiped away (no full-screen takeover). Ignored, it alerts again every
+  configured low snooze interval while still low. Ease-off (from the alarm, status
+  notification, home screen or widget) quiets Low for the configured low snooze and swiping it
+  away snoozes only Low for the configured Swipe to snooze duration (when not Off), both
+  without snoozing Urgent low, so a subsequent drop into Urgent low breaks through immediately.
 - ⋮ → Settings → Low alerts adjusts both thresholds (formatted in the chosen display unit)
   and Snooze after acting, with a Reset button to restore defaults. Low soon (§4.2) and
   Treated (§4.10) follow the configured thresholds and snooze.
@@ -374,26 +376,27 @@ stretches without opening Steadmo:
   or above the sensor's range, when not visibly falling (`↘`/`↓`/`⇊`). Sounds on its own
   "Very high" channel: a bundled three-note ascending C-major chime (`C5 → E5 → G5`) on the
   alarm stream with the alarm category and bypass-DND request, looping until Boost/Bolus or
-  Snooze 5 min (no full-screen takeover). Boost (from the alarm, status notification, home
-  screen or widget; opening CamAPS FX's Boost dialog to set and confirm manually), Bolus
+  until swiped away (no full-screen takeover). Boost (from the alarm, status notification,
+  home screen or widget; opening CamAPS FX's Boost dialog to set and confirm manually), Bolus
   (from the alarm when Boost is already active), or starting or extending Boost directly in
   CamAPS FX (§4.6) quiets both Very high and Stuck high for the configured high snooze
-  (default 60 minutes; 15, 30, 45, 60, 90 or 120 min); Snooze 5 min (or swiping it away)
-  quiets them for 5 minutes; ignored, Very high repeats every configured high snooze
+  (default 60 minutes; 15, 30, 45, 60, 90 or 120 min); swiping it away snoozes only Very high
+  for the configured Swipe to snooze duration (default 5 min; 0–5 min, where Off keeps alerts
+  ongoing and ignores swipes); ignored, Very high repeats every configured high snooze
   interval and quietly updates its text on intermediate readings. Jitter below the Very high
-  threshold or a falling arrow hides the alarm while keeping the snooze; recovery to or
-  below the Stuck high threshold clears it.
+  threshold or a falling arrow hides the alarm while keeping the snooze; recovery to or below
+  the Stuck high threshold clears it.
 - **Stuck high**: continuously above the configured threshold (default > 10.0 mmol/L /
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
   not visibly falling and not Very high. Sounds once (non-looping) on its own "High" channel:
   a bundled three-note high chime (`G5 · G5 · G5`) with normal notification usage that obeys
-  Do Not Disturb. Boost, Bolus (when Boost is already active), or starting or extending
-  Boost directly in CamAPS FX quiets Stuck high for the configured high snooze and Snooze 5
-  min (or swiping it away) quiets it for 5 minutes, both without blocking Very high if
-  glucose climbs past the Very high threshold; ignored, it repeats every configured high
-  snooze interval and quietly updates its text on intermediate readings. Recovery to or
-  below the Stuck high threshold clears the snooze.
+  Do Not Disturb. Boost, Bolus (when Boost is already active), or starting or extending Boost
+  directly in CamAPS FX quiets Stuck high for the configured high snooze and swiping it away
+  snoozes only Stuck high for the configured Swipe to snooze duration (when not Off), both
+  without blocking Very high if glucose climbs past the Very high threshold; ignored, it
+  repeats every configured high snooze interval and quietly updates its text on intermediate
+  readings. Recovery to or below the Stuck high threshold clears the snooze.
 - **When Boost is already active**: if Very high or Stuck high alerts while a Boost
   countdown is running (§4.6), the notification notes the Boost end time (e.g. "Boost is on
   until 15:30 — still very high. Check your pump site and ketones.") and offers **Bolus**

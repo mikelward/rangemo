@@ -265,14 +265,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         unit: GlucoseUnit,
         minutesUntilUrgent: Int? = null,
         urgentLowMmol: Double = URGENT_LOW_MMOL,
+        swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         fullScreen: Boolean = false,
     ) {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return
-        val ok = PendingIntent.getBroadcast(
-            context, 0, Intent(context, UrgentLowAckReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
         // Android also sends the delete intent when the alarm times out with its reading;
         // the expiry lets the receiver tell that from a swipe (SPEC.md §4.8).
         val dismissed = PendingIntent.getBroadcast(
@@ -284,7 +282,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val shown = "${unit.reading(latest)} ${unit.label}"
         val title = if (minutesUntilUrgent == null) "Urgent low: $shown" else "Urgent low soon: $shown"
         val text = if (minutesUntilUrgent == null) {
-            "Treat it now. Repeats until you tap Treated, Ease-off or Snooze 5 min."
+            if (swipeSnoozeMinutes > 0) {
+                "Treat it now. Repeats until you tap Treated or Ease-off, or swipe to snooze $swipeSnoozeMinutes min."
+            } else {
+                "Treat it now. Repeats until you tap Treated or Ease-off."
+            }
         } else {
             "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. Treat it now."
         }
@@ -295,11 +297,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentText(text)
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
+            .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 31, cancelId = ID_URGENT))
-            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .apply {
                 // Ignored for a while: take over the screen, even when locked (SPEC.md §4.8).
@@ -402,13 +404,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         trend: Trend?,
         unit: GlucoseUnit,
         lowMmol: Double = LOW_MMOL,
+        swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
     ): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return false
-        val ok = PendingIntent.getBroadcast(
-            context, 7, Intent(context, LowAckReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
         val dismissed = PendingIntent.getBroadcast(
             context, 8,
             Intent(context, LowAckReceiver::class.java).setAction(LowAckReceiver.ACTION_DISMISSED)
@@ -428,11 +428,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentText(text)
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
+            .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 30, cancelId = ID_LOW))
-            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -444,23 +444,19 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     /**
      * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
-     * channel until OK or Boost/Bolus, and lasts only while [latest] is fresh.
+     * channel until Boost/Bolus or swipe, and lasts only while [latest] is fresh.
      */
     fun showVeryHigh(
         latest: Reading,
         trend: Trend?,
         unit: GlucoseUnit,
+        swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
         if (remaining <= 0) return false
-        val ok = PendingIntent.getBroadcast(
-            context, 20,
-            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         val dismissed = PendingIntent.getBroadcast(
             context, 21,
             Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
@@ -471,13 +467,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
         }
         val arrow = trend?.arrow
+        val actionHint = when {
+            boostUntil != null -> "Boost is on until $boostUntil — still very high. Check your pump site and ketones."
+            swipeSnoozeMinutes > 0 -> "Check your pump site and ketones. Tap Boost, or swipe to snooze $swipeSnoozeMinutes min."
+            else -> "Check your pump site and ketones. Tap Boost."
+        }
         val text = listOfNotNull(
             arrow?.label,
-            if (boostUntil != null) {
-                "Boost is on until $boostUntil — still very high. Check your pump site and ketones."
-            } else {
-                "Check your pump site and ketones. Tap Boost or Snooze 5 min."
-            },
+            actionHint,
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_VERY_HIGH)
             .setSmallIcon(arrow.drawable())
@@ -488,6 +485,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
+            .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(
@@ -497,7 +495,6 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
                 },
             )
-            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -518,17 +515,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         unit: GlucoseUnit,
         thresholdMmol: Double,
         highMinutes: Long,
+        swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
         if (remaining <= 0) return false
-        val ok = PendingIntent.getBroadcast(
-            context, 23,
-            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         val dismissed = PendingIntent.getBroadcast(
             context, 24,
             Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
@@ -553,6 +546,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setTimeoutAfter(remaining)
+            .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(
@@ -562,7 +556,6 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 25, cancelId = ID_HIGH)
                 },
             )
-            .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)

@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
                         onSetLowAlertConfig = repository::setLowAlertConfig,
                         highAlertConfig = state.highConfig,
                         onSetHighAlertConfig = repository::setHighAlertConfig,
+                        swipeSnoozeMinutes = state.swipeSnoozeMinutes,
+                        onSetSwipeSnoozeMinutes = repository::setSwipeSnoozeMinutes,
                         mealReminderRules = mealReminderRules,
                         formatTime = ::formatTime,
                         onToggleMealRule = { rule, on ->
