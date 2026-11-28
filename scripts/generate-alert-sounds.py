@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesizes Steadmo's bundled low and urgent-low alert tones into app/src/main/res/raw/."""
+"""Synthesizes Steadmo's bundled alert tones into app/src/main/res/raw/."""
 
 import math
 import pathlib
@@ -91,6 +91,28 @@ def main() -> None:
         decay=0.72,
     )
     write_wav(raw_dir / "alert_urgent_low.wav", urgent)
+
+    # Very high (>= 15.0 mmol/L or above sensor range): three ascending C-major notes (C5 -> E5 -> G5).
+    very_high = render_tone(
+        notes=[523.25, 659.25, 783.99],
+        note_ms=175,
+        gap_ms=85,
+        loop_pause_ms=750,
+        harmonics=[1.0, 0.45, 0.20],
+        decay=0.72,
+    )
+    write_wav(raw_dir / "alert_very_high.wav", very_high)
+
+    # Stuck high (> 10.0 mmol/L for 60 min): three same-pitch G5 pulses, played once (no loop pause).
+    high = render_tone(
+        notes=[783.99, 783.99, 783.99],
+        note_ms=170,
+        gap_ms=110,
+        loop_pause_ms=0,
+        harmonics=[1.0, 0.45, 0.18],
+        decay=0.72,
+    )
+    write_wav(raw_dir / "alert_high.wav", high)
 
 
 if __name__ == "__main__":

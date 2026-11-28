@@ -11,11 +11,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,13 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.HighAlertConfig
 import app.steadmo.core.MealReminder
 import app.steadmo.core.MealReminderRule
 import app.steadmo.core.WeeklyReportSchedule
+import app.steadmo.core.value
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.TextStyle
@@ -42,6 +54,8 @@ fun SettingsScreen(
     unit: GlucoseUnit,
     onSetUnit: (GlucoseUnit) -> Unit,
     onBack: () -> Unit,
+    highAlertConfig: HighAlertConfig = HighAlertConfig(),
+    onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
     mealReminderRules: List<MealReminderRule> = listOf(MealReminder.defaultRule()),
     formatTime: (LocalTime) -> String = { String.format(Locale.US, "%02d:%02d", it.hour, it.minute) },
     onToggleMealRule: (MealReminderRule, Boolean) -> Unit = { _, _ -> },
@@ -80,6 +94,7 @@ fun SettingsScreen(
                 Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             }
             SettingRow("Units", unit.label) { showing = UNITS }
+            SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
             val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
             val scheduledSummary = when (activeRules.size) {
                 0 -> null
@@ -108,6 +123,12 @@ fun SettingsScreen(
     val close = { showing = null }
     when (showing) {
         UNITS -> UnitsDialog(unit = unit, onPick = { close(); onSetUnit(it) }, onDismiss = close)
+        HIGH_ALERTS -> HighAlertsDialog(
+            config = highAlertConfig,
+            unit = unit,
+            onChange = onSetHighAlertConfig,
+            onDismiss = close,
+        )
         MEAL_REMINDER -> MealReminderDialog(
             rules = mealReminderRules,
             formatTime = formatTime,
@@ -140,7 +161,130 @@ fun SettingsScreen(
     }
 }
 
+/** Configures Stuck high and Very high thresholds and duration (SPEC.md §4.18). */
+@Composable
+internal fun HighAlertsDialog(
+    config: HighAlertConfig,
+    unit: GlucoseUnit,
+    onChange: (HighAlertConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaults = HighAlertConfig()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("High alerts") },
+        text = {
+            DialogBody(spacing = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Stuck high", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Alerts once (obeying Do Not Disturb) when glucose stays high without falling.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = "${unit.value(config.stuckHighMmol)} ${unit.label}",
+                        decreaseLabel = "Lower stuck high threshold",
+                        increaseLabel = "Raise stuck high threshold",
+                        canDecrease = config.canDecreaseStuck(),
+                        canIncrease = config.canIncreaseStuck(),
+                        onDecrease = { onChange(config.stepStuck(-1)) },
+                        onIncrease = { onChange(config.stepStuck(1)) },
+                    )
+                    Text("After", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HighAlertConfig.DURATION_OPTIONS.forEach { minutes ->
+                            val selected = minutes == config.stuckHighMinutes
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 32.dp)
+                                    .selectable(selected = selected, role = Role.RadioButton, onClick = {
+                                        onChange(config.copy(stuckHighMinutes = minutes))
+                                    }),
+                            ) {
+                                Text(
+                                    "$minutes min",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Very high", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Loops on the alarm volume and bypasses Do Not Disturb when not falling.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = "${unit.value(config.veryHighMmol)} ${unit.label}",
+                        decreaseLabel = "Lower very high threshold",
+                        increaseLabel = "Raise very high threshold",
+                        canDecrease = config.canDecreaseVeryHigh(),
+                        canIncrease = config.canIncreaseVeryHigh(),
+                        onDecrease = { onChange(config.stepVeryHigh(-1)) },
+                        onIncrease = { onChange(config.stepVeryHigh(1)) },
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            if (config != defaults) {
+                TextButton(onClick = { onChange(defaults) }) { Text("Reset") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun ThresholdStepper(
+    valueText: String,
+    decreaseLabel: String,
+    increaseLabel: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onDecrease,
+            enabled = canDecrease,
+            modifier = Modifier.semantics { contentDescription = decreaseLabel },
+        ) { Text("−", maxLines = 1, softWrap = false) }
+        Text(
+            valueText,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+        OutlinedButton(
+            onClick = onIncrease,
+            enabled = canIncrease,
+            modifier = Modifier.semantics { contentDescription = increaseLabel },
+        ) { Text("+", maxLines = 1, softWrap = false) }
+    }
+}
+
 private const val UNITS = "units"
+private const val HIGH_ALERTS = "high_alerts"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
 private const val SHORTCUTS = "shortcuts"

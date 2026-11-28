@@ -37,6 +37,9 @@ enum class TrendArrow(val label: String) {
     /** Whether the arrow shows glucose visibly heading upward. */
     val isRising: Boolean get() = this == UP_SLIGHT || this == UP || this == DOUBLE_UP
 
+    /** Whether the arrow shows glucose visibly heading downward. */
+    val isFalling: Boolean get() = this == DOWN_SLIGHT || this == DOWN || this == DOUBLE_DOWN
+
     companion object {
         fun forRate(mmolPerMinute: Double): TrendArrow {
             val mgdl = mmolPerMinute * MGDL_PER_MMOL

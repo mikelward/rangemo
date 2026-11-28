@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private var alertsSilenced by mutableStateOf(false)
     private var lowSilenced by mutableStateOf(false)
     private var urgentLowSilenced by mutableStateOf(false)
+    private var veryHighSilenced by mutableStateOf(false)
     private var alarmVolumeMuted by mutableStateOf(false)
     private var dndBlocksAlarms by mutableStateOf(false)
     private var fullScreenAllowed by mutableStateOf(true)
@@ -122,6 +123,8 @@ class MainActivity : ComponentActivity() {
                         unit = state.unit,
                         onSetUnit = repository::setUnit,
                         onBack = { screen = Screen.HOME },
+                        highAlertConfig = state.highConfig,
+                        onSetHighAlertConfig = repository::setHighAlertConfig,
                         mealReminderRules = mealReminderRules,
                         formatTime = ::formatTime,
                         onToggleMealRule = { rule, on ->
@@ -186,6 +189,7 @@ class MainActivity : ComponentActivity() {
                     alertsSilenced = alertsSilenced,
                     lowSilenced = lowSilenced,
                     urgentLowSilenced = urgentLowSilenced,
+                    veryHighSilenced = veryHighSilenced,
                     alarmVolumeMuted = alarmVolumeMuted,
                     dndBlocksAlarms = dndBlocksAlarms,
                     fullScreenAllowed = fullScreenAllowed,
@@ -197,6 +201,7 @@ class MainActivity : ComponentActivity() {
                     onOpenAlertSettings = ::openAlertSettings,
                     onOpenLowSettings = ::openLowSettings,
                     onOpenUrgentLowSettings = ::openUrgentLowSettings,
+                    onOpenVeryHighSettings = ::openVeryHighSettings,
                     onOpenSoundSettings = ::openSoundSettings,
                     onOpenDndSettings = ::openDndSettings,
                     onAllowExactAlarms = ::openExactAlarmSettings,
@@ -234,6 +239,7 @@ class MainActivity : ComponentActivity() {
         alertsSilenced = StatusNotifier.alertsSilenced(this)
         lowSilenced = StatusNotifier.lowSilenced(this)
         urgentLowSilenced = StatusNotifier.urgentLowSilenced(this)
+        veryHighSilenced = StatusNotifier.veryHighSilenced(this)
         alarmVolumeMuted = Reliability.alarmVolumeMuted(this)
         dndBlocksAlarms = Reliability.dndBlocksAlarms(this)
         mealReminderRules = MealReminders.rules(this)
@@ -249,11 +255,11 @@ class MainActivity : ComponentActivity() {
         suggestShortcuts = !shortcutsOn && !getSharedPreferences(PREFS_UI, MODE_PRIVATE).getBoolean(KEY_SHORTCUTS_DISMISSED, false)
         SteadmoLog.event(
             "ui: resumed; notification access %s, notifications %s, CamAPS FX shortcuts %s, alerts silenced %s, " +
-                "low silenced %s, urgent low silenced %s, alarm muted %s, DND blocks alarms %s, exact alarms %s, battery unrestricted %s, " +
-                "unused restrictions off %s, live updates %s",
+                "low silenced %s, urgent low silenced %s, very high silenced %s, alarm muted %s, DND blocks alarms %s, " +
+                "exact alarms %s, battery unrestricted %s, unused restrictions off %s, live updates %s",
             listenerAllowed, notificationsAllowed, shortcutsOn, alertsSilenced,
-            lowSilenced, urgentLowSilenced, alarmVolumeMuted, dndBlocksAlarms, remindersOnTime, batteryUnrestricted,
-            unusedAppRestrictionsDisabled, liveUpdatesAllowed,
+            lowSilenced, urgentLowSilenced, veryHighSilenced, alarmVolumeMuted, dndBlocksAlarms,
+            remindersOnTime, batteryUnrestricted, unusedAppRestrictionsDisabled, liveUpdatesAllowed,
         )
     }
 
@@ -403,6 +409,18 @@ class MainActivity : ComponentActivity() {
             Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, StatusNotifier.CHANNEL_URGENT),
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        )
+    }
+
+    /** Steadmo's very high channel, where the user can raise its importance again. */
+    private fun openVeryHighSettings() {
+        SteadmoLog.event("ui: opening very high channel settings")
+        launch(
+            "very high settings",
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, StatusNotifier.CHANNEL_VERY_HIGH),
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
         )
     }

@@ -1,0 +1,130 @@
+package app.steadmo.core
+
+import kotlin.math.round
+
+/** Default threshold for a very high (site-failure / ketone risk) alarm (270 mg/dL). */
+const val VERY_HIGH_MMOL = 15.0
+
+/**
+ * User-configurable thresholds for high glucose alerts (SPEC.md §4.18).
+ * Stored in mmol/L whatever unit the user displays.
+ */
+data class HighAlertConfig(
+    val stuckHighMmol: Double = HIGH_MMOL,
+    val stuckHighMinutes: Int = DEFAULT_STUCK_MINUTES,
+    val veryHighMmol: Double = VERY_HIGH_MMOL,
+) {
+    /** Clamps values to safe bounds and guarantees [veryHighMmol] stays above [stuckHighMmol]. */
+    fun normalized(): HighAlertConfig {
+        val stuck = snap(stuckHighMmol).coerceIn(MIN_STUCK_MMOL, MAX_STUCK_MMOL)
+        val veryHigh = snap(veryHighMmol).coerceIn(maxOf(MIN_VERY_HIGH_MMOL, stuck + STEP_MMOL), MAX_VERY_HIGH_MMOL)
+        val minutes = if (stuckHighMinutes in DURATION_OPTIONS) stuckHighMinutes else DEFAULT_STUCK_MINUTES
+        return HighAlertConfig(stuck, minutes, veryHigh)
+    }
+
+    fun stepStuck(deltaSteps: Int): HighAlertConfig {
+        val next = snap(stuckHighMmol + deltaSteps * STEP_MMOL).coerceIn(MIN_STUCK_MMOL, MAX_STUCK_MMOL)
+        val adjustedVeryHigh = maxOf(veryHighMmol, next + STEP_MMOL)
+        return copy(stuckHighMmol = next, veryHighMmol = adjustedVeryHigh).normalized()
+    }
+
+    fun stepVeryHigh(deltaSteps: Int): HighAlertConfig {
+        val min = maxOf(MIN_VERY_HIGH_MMOL, stuckHighMmol + STEP_MMOL)
+        val next = snap(veryHighMmol + deltaSteps * STEP_MMOL).coerceIn(min, MAX_VERY_HIGH_MMOL)
+        return copy(veryHighMmol = next).normalized()
+    }
+
+    fun canDecreaseStuck(): Boolean = stuckHighMmol > MIN_STUCK_MMOL + EPSILON
+    fun canIncreaseStuck(): Boolean = stuckHighMmol < MAX_STUCK_MMOL - EPSILON
+    fun canDecreaseVeryHigh(): Boolean = veryHighMmol > maxOf(MIN_VERY_HIGH_MMOL, stuckHighMmol + STEP_MMOL) + EPSILON
+    fun canIncreaseVeryHigh(): Boolean = veryHighMmol < MAX_VERY_HIGH_MMOL - EPSILON
+
+    /** Compact summary for Settings, in the user's chosen [unit]. */
+    fun summary(unit: GlucoseUnit): String =
+        "Above ${unit.value(stuckHighMmol)} for $stuckHighMinutes min · Very high ${unit.value(veryHighMmol)}+"
+
+    companion object {
+        const val STEP_MMOL = 0.5
+        const val MIN_STUCK_MMOL = 8.0
+        const val MAX_STUCK_MMOL = 15.0
+        const val MIN_VERY_HIGH_MMOL = 12.0
+        const val MAX_VERY_HIGH_MMOL = 22.0
+        const val DEFAULT_STUCK_MINUTES = 60
+        val DURATION_OPTIONS = listOf(30, 45, 60, 90, 120)
+        private const val EPSILON = 1e-6
+
+        private fun snap(mmol: Double): Double = round(mmol / STEP_MMOL) * STEP_MMOL
+    }
+}
+
+/**
+ * Steadmo's very high alarm (SPEC.md §4.18): sounds as a looping alarm on its
+ * own alarm-stream channel when glucose reaches [HighAlertConfig.veryHighMmol]
+ * (or above sensor range) and is not visibly falling. OK or Boost snoozes both
+ * Very high and Stuck high for [SNOOZE_MILLIS].
+ */
+object VeryHigh {
+    const val SNOOZE_MILLIS = 60 * 60_000L
+
+    /** At or above [HighAlertConfig.veryHighMmol], or above the sensor's range. */
+    fun isVeryHigh(latest: Reading, config: HighAlertConfig = HighAlertConfig()): Boolean =
+        latest.bound == Bound.ABOVE || latest.mmol >= config.veryHighMmol - LINE_SLACK_MMOL
+
+    enum class Decision { ALERT, SNOOZED, FALLING, BELOW, CLEAR }
+
+    fun decide(
+        latest: Reading,
+        trend: Trend?,
+        acknowledgedAt: Long?,
+        config: HighAlertConfig = HighAlertConfig(),
+        now: Long = latest.timeMillis,
+    ): Decision {
+        if (!latest.aboveThreshold(config.stuckHighMmol) && !isVeryHigh(latest, config)) return Decision.CLEAR
+        if (!isVeryHigh(latest, config)) return Decision.BELOW
+        if (trend?.arrow?.isFalling == true) return Decision.FALLING
+        if (acknowledgedAt != null && now - acknowledgedAt in 0 until SNOOZE_MILLIS) return Decision.SNOOZED
+        return Decision.ALERT
+    }
+}
+
+/**
+ * Steadmo's stuck-high alert (SPEC.md §4.18): fires once (obeying DND) when
+ * glucose stays continuously above [HighAlertConfig.stuckHighMmol] for
+ * [HighAlertConfig.stuckHighMinutes] without visibly falling. OK or Boost
+ * snoozes Stuck high for [SNOOZE_MILLIS] without blocking Very high.
+ */
+object HighAlert {
+    const val SNOOZE_MILLIS = 60 * 60_000L
+
+    fun isStuckHigh(
+        latest: Reading,
+        trend: Trend?,
+        highSince: Long?,
+        config: HighAlertConfig = HighAlertConfig(),
+        now: Long = latest.timeMillis,
+    ): Boolean = latest.aboveThreshold(config.stuckHighMmol) &&
+        !VeryHigh.isVeryHigh(latest, config) &&
+        trend?.arrow?.isFalling != true &&
+        highSince != null &&
+        now - highSince >= config.stuckHighMinutes * 60_000L
+
+    enum class Decision { ALERT, KEEP, SNOOZED, FALLING, SUPERSEDED, WAITING, CLEAR }
+
+    fun decide(
+        latest: Reading,
+        trend: Trend?,
+        highSince: Long?,
+        acknowledgedAt: Long?,
+        lastAlertedAt: Long?,
+        config: HighAlertConfig = HighAlertConfig(),
+        now: Long = latest.timeMillis,
+    ): Decision {
+        if (!latest.aboveThreshold(config.stuckHighMmol)) return Decision.CLEAR
+        if (VeryHigh.isVeryHigh(latest, config)) return Decision.SUPERSEDED
+        if (trend?.arrow?.isFalling == true) return Decision.FALLING
+        if (acknowledgedAt != null && now - acknowledgedAt in 0 until SNOOZE_MILLIS) return Decision.SNOOZED
+        if (highSince == null || now - highSince < config.stuckHighMinutes * 60_000L) return Decision.WAITING
+        if (lastAlertedAt != null && now - lastAlertedAt in 0 until SNOOZE_MILLIS) return Decision.KEEP
+        return Decision.ALERT
+    }
+}

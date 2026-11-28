@@ -89,6 +89,13 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       through wherever it lets alarms through (SPEC.md §4.8).
 - [ ] Check on a real phone that the low and urgent low alarms sound in Do Not Disturb; if
       not, ask for notification policy access so their channels can bypass it.
+- [ ] Make Low and Urgent low thresholds configurable in Settings (matching High alerts).
+- [x] High and very high alerts with configurable thresholds in Settings: Stuck high
+      (> 10.0 mmol/L for 60 min by default, normal channel obeying DND, single-play G5×3
+      tone) and Very high (≥ 15.0 mmol/L by default, alarm-stream channel bypassing DND,
+      looping C5→E5→G5 tone), both with Boost and OK (60-min snooze) (SPEC.md §4.18).
+- [ ] Confirm the default high alert thresholds (15.0 mmol/L Very high, > 10.0 mmol/L for
+      60 min Stuck high, 60 min snooze) and check Very high in Do Not Disturb on a real phone.
 - [x] Full-screen urgent low after 5 ignored minutes, over the lock screen, with Treated
       and OK (maintainer's call; SPEC.md §4.8).
 - [ ] Play policy check for `USE_FULL_SCREEN_INTENT` before a Play release (Play grants it
@@ -140,6 +147,13 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
   and projected below 3.0 within 20 minutes; Low is below 3.9 when not urgent. Both loop
   bundled alarm-stream tones (descending C major for urgent, three C5 pulses for low) until
   OK or Treated; OK quiets its tier for 15 minutes (OK on Low does not snooze Urgent low).
+- Very high defaults to 15.0 mmol/L (270 mg/dL, configurable 12.0–22.0) or above the
+  sensor's range when not visibly falling, looping an ascending C-major chime on the alarm
+  stream (bypassing DND) until OK or Boost, snoozing both Very high and Stuck high for
+  60 minutes. Stuck high defaults to > 10.0 mmol/L (180 mg/dL, configurable 8.0–15.0) for
+  60 minutes (configurable 30–120 min) when not visibly falling, playing three G5 pulses once
+  on a normal channel (obeys DND), snoozing for 60 minutes on OK or Boost without blocking
+  Very high.
 - Launcher shortcuts are 20 g, 40 g, 45 g and Boost: launchers show about four, so Ease-off
   and Other stay on the widget and in the app.
 - About lists the licence once (Apache 2.0 covers Steadmo and all its libraries) rather

@@ -135,6 +135,10 @@ class MainActivityTest {
         manager.createNotificationChannel(
             android.app.NotificationChannel(StatusNotifier.CHANNEL_LOW, "Low", android.app.NotificationManager.IMPORTANCE_LOW),
         )
+        manager.deleteNotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH)
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH, "Very high", android.app.NotificationManager.IMPORTANCE_LOW),
+        )
         app.getSystemService(android.media.AudioManager::class.java)
             .setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
         shadowOf(app.getSystemService(android.os.PowerManager::class.java))
@@ -170,6 +174,11 @@ class MainActivityTest {
             assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, low.action)
             assertEquals(StatusNotifier.CHANNEL_LOW, low.getStringExtra(Settings.EXTRA_CHANNEL_ID))
 
+            compose.onNodeWithText("Very high settings").performScrollTo().performClick()
+            val veryHigh = shadowOf(app).nextStartedActivity
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, veryHigh.action)
+            assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, veryHigh.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
             compose.onNodeWithText("Sound settings").performScrollTo().performClick()
             assertEquals(Settings.ACTION_SOUND_SETTINGS, shadowOf(app).nextStartedActivity.action)
 
@@ -196,7 +205,7 @@ class MainActivityTest {
     @Test fun `Test urgent low alarm in Settings posts a test notification or warns when notifications are off`() {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Test urgent low alarm").performClick()
+        compose.onNodeWithText("Test urgent low alarm").performScrollTo().performClick()
         assertEquals(
             "Allow notifications first to test the alarm.",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
@@ -205,7 +214,7 @@ class MainActivityTest {
         app.allowNotifications()
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        compose.onNodeWithText("Test urgent low alarm").performClick()
+        compose.onNodeWithText("Test urgent low alarm").performScrollTo().performClick()
         assertEquals(StatusNotifier.CHANNEL_URGENT, app.posted(StatusNotifier.ID_URGENT_TEST)!!.channelId)
     }
 

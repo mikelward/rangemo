@@ -12,8 +12,13 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.CAMAPS
 import app.steadmo.Disclaimer
+import app.steadmo.HighAck
 import app.steadmo.MainActivity
+import app.steadmo.StatusNotifier
+import app.steadmo.VeryHighAck
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -82,5 +87,24 @@ class WidgetActionActivityTest {
         Disclaimer.accept(app)
         val activity = tap("nonsense")
         assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+    }
+
+    @Test fun `Boost from Very high or Stuck high notification acknowledges the alert`() {
+        Disclaimer.accept(app)
+        val veryHighIntent = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/boost"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_VERY_HIGH)
+        Robolectric.buildActivity(WidgetActionActivity::class.java, veryHighIntent).create()
+        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+
+        VeryHighAck.clear(app)
+        HighAck.clear(app)
+        val highIntent = Intent(app, WidgetActionActivity::class.java)
+            .setData(Uri.parse("steadmo://widget/camaps/boost"))
+            .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_HIGH)
+        Robolectric.buildActivity(WidgetActionActivity::class.java, highIntent).create()
+        assertNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
     }
 }

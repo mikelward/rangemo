@@ -242,4 +242,20 @@ class LargeFontTest {
         compose.onNodeWithText("Close").assertSingleLine("Close")
         compose.onNodeWithText("Open settings").assertSingleLine("Open settings")
     }
+
+    @Test fun highAlertsDialog() {
+        setLargeFontContent {
+            HighAlertsDialog(
+                config = app.steadmo.core.HighAlertConfig(),
+                unit = GlucoseUnit.MMOL,
+                onChange = {},
+                onDismiss = {},
+            )
+        }
+        compose.onNodeWithText("10.0 mmol/L").performScrollTo().assertSingleLine("10.0 mmol/L")
+        compose.onNodeWithText("15.0 mmol/L").performScrollTo().assertSingleLine("15.0 mmol/L")
+        listOf("30 min", "45 min", "60 min", "90 min", "120 min").forEach { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
+        }
+    }
 }

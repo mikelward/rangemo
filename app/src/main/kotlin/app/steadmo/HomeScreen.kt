@@ -113,6 +113,7 @@ fun HomeScreen(
     alertsSilenced: Boolean = false,
     lowSilenced: Boolean = false,
     urgentLowSilenced: Boolean = false,
+    veryHighSilenced: Boolean = false,
     alarmVolumeMuted: Boolean = false,
     dndBlocksAlarms: Boolean = false,
     fullScreenAllowed: Boolean = true,
@@ -124,6 +125,7 @@ fun HomeScreen(
     onOpenAlertSettings: () -> Unit = {},
     onOpenLowSettings: () -> Unit = {},
     onOpenUrgentLowSettings: () -> Unit = {},
+    onOpenVeryHighSettings: () -> Unit = {},
     onOpenSoundSettings: () -> Unit = {},
     onOpenDndSettings: () -> Unit = {},
     onAllowExactAlarms: () -> Unit = {},
@@ -257,11 +259,22 @@ fun HomeScreen(
                         ),
                     )
                 }
+                if (notificationsAllowed && veryHighSilenced) {
+                    add(
+                        ReliabilityIssue(
+                            title = "Very high alarm is silenced",
+                            body = "Steadmo's very high alarm won't sound. Set Very high to High.",
+                            action = "Very high settings",
+                            onAction = onOpenVeryHighSettings,
+                            urgent = true,
+                        ),
+                    )
+                }
                 if (notificationsAllowed && alarmVolumeMuted) {
                     add(
                         ReliabilityIssue(
                             title = "Alarm volume is muted",
-                            body = "Low and urgent low alarms use the alarm volume and won't be heard while it's at zero.",
+                            body = "Low, urgent low and very high alarms use the alarm volume and won't be heard while it's at zero.",
                             action = "Sound settings",
                             onAction = onOpenSoundSettings,
                             urgent = true,
