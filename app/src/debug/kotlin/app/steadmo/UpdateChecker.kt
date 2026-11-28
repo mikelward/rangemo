@@ -76,7 +76,7 @@ open class UpdateChecker(
         val available = UpdateCheck.isUpdateAvailable(currentVersionCode, location)
         _updateAvailable.value = available
         SteadmoLog.event(
-            "update: current v%d, latest v%d, available %s",
+            "update: current v%s, latest v%s, available %s",
             currentVersionCode,
             latest,
             available,
@@ -98,7 +98,7 @@ open class UpdateChecker(
                 connection.setRequestProperty("User-Agent", "Steadmo/${BuildConfig.VERSION_NAME}")
                 val status = connection.responseCode
                 if (status !in 300..399) {
-                    SteadmoLog.event("update: unexpected HTTP %d from release check", status)
+                    SteadmoLog.event("update: unexpected HTTP %s from release check", status)
                     return null
                 }
                 return connection.getHeaderField("Location")

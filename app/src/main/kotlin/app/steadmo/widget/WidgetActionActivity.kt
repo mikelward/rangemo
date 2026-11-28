@@ -23,7 +23,8 @@ import app.steadmo.repository
 class WidgetActionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0).takeIf { it != 0 }?.let { id ->
+        val cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        cancelId.takeIf { it != 0 }?.let { id ->
             val notifier = StatusNotifier(this)
             notifier.cancel(id)
             val now = System.currentTimeMillis()
@@ -48,7 +49,12 @@ class WidgetActionActivity : ComponentActivity() {
                 if (grams != null) Camaps.openForMeal(this, seen, grams) else Camaps.openForMealEntry(this, seen)
             }
             path == listOf("camaps", "meal") -> Camaps.openForMealEntry(this, seen)
-            path == listOf("camaps", "boost") -> Camaps.openForMode(this, seen, CamapsGoal.BOOST)
+            path == listOf("camaps", "boost") -> {
+                if (cancelId != StatusNotifier.ID_VERY_HIGH && cancelId != StatusNotifier.ID_HIGH) {
+                    repository.onBoostTapped()
+                }
+                Camaps.openForMode(this, seen, CamapsGoal.BOOST)
+            }
             path == listOf("camaps", "ease-off") -> Camaps.openForMode(this, seen, CamapsGoal.EASE_OFF)
             path.firstOrNull() == "camaps" -> Camaps.open(this, seen)
             else -> startActivity(Intent(this, MainActivity::class.java))

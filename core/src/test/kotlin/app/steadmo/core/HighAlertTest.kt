@@ -117,6 +117,18 @@ class HighAlertTest {
             VeryHigh.decide(Reading(t0, 16.0), falling, acknowledgedAt = null),
         )
         assertEquals(
+            VeryHigh.Decision.KEEP,
+            VeryHigh.decide(Reading(t0 + 5 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
+        )
+        assertEquals(
+            VeryHigh.Decision.KEEP,
+            VeryHigh.decide(Reading(t0 + 59 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
+        )
+        assertEquals(
+            VeryHigh.Decision.ALERT,
+            VeryHigh.decide(Reading(t0 + hour, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
+        )
+        assertEquals(
             VeryHigh.Decision.SNOOZED,
             VeryHigh.decide(Reading(t0 + 59 * min, 16.0), flat, acknowledgedAt = t0),
         )
@@ -232,6 +244,46 @@ class HighAlertTest {
         assertEquals(
             AlertKind.FALLING_FAST,
             policy.applying(Reading(t0, 16.0), fallingFast)?.kind,
+        )
+    }
+
+    @Test fun `snoozeOnBoost picks Very high, Stuck high, or None from showing alarms and fresh readings`() {
+        val stale = 15 * min
+        val config = HighAlertConfig(stuckHighMmol = 10.0, veryHighMmol = 15.0)
+
+        // No reading and no showing alarm -> NONE
+        assertEquals(
+            HighAlert.BoostSnooze.NONE,
+            HighAlert.snoozeOnBoost(null, veryHighShowing = false, highShowing = false, now = t0, staleMillis = stale, config = config),
+        )
+        // Fresh in-range reading -> NONE
+        assertEquals(
+            HighAlert.BoostSnooze.NONE,
+            HighAlert.snoozeOnBoost(Reading(t0, 7.5), false, false, now = t0 + 5 * min, staleMillis = stale, config = config),
+        )
+        // Fresh Stuck high reading -> HIGH
+        assertEquals(
+            HighAlert.BoostSnooze.HIGH,
+            HighAlert.snoozeOnBoost(Reading(t0, 12.0), false, false, now = t0 + 5 * min, staleMillis = stale, config = config),
+        )
+        // Fresh Very high reading -> VERY_HIGH
+        assertEquals(
+            HighAlert.BoostSnooze.VERY_HIGH,
+            HighAlert.snoozeOnBoost(Reading(t0, 15.5), false, false, now = t0 + 5 * min, staleMillis = stale, config = config),
+        )
+        // Stale high reading with no showing notification -> NONE
+        assertEquals(
+            HighAlert.BoostSnooze.NONE,
+            HighAlert.snoozeOnBoost(Reading(t0, 16.0), false, false, now = t0 + stale, staleMillis = stale, config = config),
+        )
+        // Showing alarm still snoozes even if reading is stale
+        assertEquals(
+            HighAlert.BoostSnooze.VERY_HIGH,
+            HighAlert.snoozeOnBoost(Reading(t0, 16.0), veryHighShowing = true, highShowing = false, now = t0 + stale, staleMillis = stale, config = config),
+        )
+        assertEquals(
+            HighAlert.BoostSnooze.HIGH,
+            HighAlert.snoozeOnBoost(Reading(t0, 12.0), veryHighShowing = false, highShowing = true, now = t0 + stale, staleMillis = stale, config = config),
         )
     }
 }
