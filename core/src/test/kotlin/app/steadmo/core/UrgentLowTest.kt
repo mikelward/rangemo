@@ -67,4 +67,12 @@ class UrgentLowTest {
         // A treatment timestamp in the future doesn't suppress alerts.
         assertEquals(Decision.ALERT, UrgentLow.decide(Reading(0, 2.8), acknowledgedAt = null, treatedAt = 5 * min))
     }
+
+    @Test fun `quick snooze lasts 5 min while acted snooze follows lowConfig`() {
+        val custom = LowAlertConfig(snoozeMinutes = 20)
+        assertEquals(Decision.SNOOZED, UrgentLow.decide(Reading(4 * min, 2.8), acknowledgedAt = null, config = custom, snoozedAt = 0))
+        assertEquals(Decision.ALERT, UrgentLow.decide(Reading(5 * min, 2.8), acknowledgedAt = null, config = custom, snoozedAt = 0))
+        assertEquals(Decision.SNOOZED, UrgentLow.decide(Reading(19 * min, 2.8), acknowledgedAt = 0, config = custom))
+        assertEquals(Decision.ALERT, UrgentLow.decide(Reading(20 * min, 2.8), acknowledgedAt = 0, config = custom))
+    }
 }

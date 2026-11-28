@@ -70,22 +70,31 @@ class HighAlertTest {
         assertTrue(StatusNotifier.veryHighSilenced(app))
     }
 
-    @Test fun `Very high loops until OK, snoozing both Very high and Stuck high for 60 min`() {
+    @Test fun `Very high loops until Boost or Snooze 5 min, with 5 min quick snooze and 60 min Boost snooze`() {
         post("15.4", 0)
         val n = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals("Very high: 15.4 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("OK", "Boost"), n.actions.map { it.title })
+        assertEquals(listOf("Boost", "Snooze 5 min"), n.actions.map { it.title })
 
-        // OK snoozes both Very high and Stuck high for 60 min.
+        // Snooze 5 min snoozes both Very high and Stuck high for 5 min (not 60 min).
         HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNotNull(VeryHighAck.snoozedAt(app))
+        assertNotNull(HighAck.snoozedAt(app))
+        post("15.5", 4 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        post("15.6", 4 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+
+        // Boost snoozes both Very high and Stuck high for 60 min (even across jitter below 15.0).
+        repo.onBoostTapped()
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNotNull(VeryHighAck.get(app))
         assertNotNull(HighAck.get(app))
 
-        // Quiet during 60 min, even if dipping below 15.0 (jitter preserves ack).
         post("14.6", 10 * MINUTE)
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNotNull(VeryHighAck.get(app))
@@ -98,20 +107,20 @@ class HighAlertTest {
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
     }
 
-    @Test fun `Very high hides while falling and clears ack only on recovery to or below stuck high`() {
+    @Test fun `Very high hides while falling and clears snooze only on recovery to or below stuck high`() {
         post("16.5", 0)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
 
-        // Falling fast from 16.5 -> 15.2 over 5 min hides Very high without clearing ack.
+        // Falling fast from 16.5 -> 15.2 over 5 min hides Very high without clearing snooze.
         post("15.2", 5 * MINUTE)
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
-        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(VeryHighAck.snoozedAt(app))
 
-        // Recovery to <= 10.0 clears the ack.
+        // Recovery to <= 10.0 clears the snooze.
         post("9.8", 5 * MINUTE)
-        assertNull(VeryHighAck.get(app))
-        assertNull(HighAck.get(app))
+        assertNull(VeryHighAck.snoozedAt(app))
+        assertNull(HighAck.snoozedAt(app))
     }
 
     @Test fun `Very high above sensor bound fires and suppresses RISING_FAST`() {
@@ -128,8 +137,8 @@ class HighAlertTest {
         assertNull(app.posted(2))
     }
 
-    @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and OK does not block Very high`() {
-        // Start 70 min in the past so wall-clock OK aligns with simulated time at +70 min.
+    @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and Snooze 5 min does not block Very high`() {
+        // Start 70 min in the past so wall-clock Snooze 5 min aligns with simulated time at +70 min.
         now = System.currentTimeMillis() - 70 * MINUTE
         // Stay continuously at 12.2 for 60 min (every 10 min keeps gap <= 15 min).
         post("12.2", 0)
@@ -145,7 +154,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_REMINDER, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT == 0)
-        assertEquals(listOf("OK", "Boost"), n.actions.map { it.title })
+        assertEquals(listOf("Boost", "Snooze 5 min"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
@@ -154,17 +163,17 @@ class HighAlertTest {
         assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h 10 min."))
         assertTrue(kept.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
-        // OK snoozes Stuck high for 60 min.
+        // Snooze 5 min quiets Stuck high without blocking Very high.
         HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK))
         assertNull(app.posted(StatusNotifier.ID_HIGH))
-        assertNotNull(HighAck.get(app))
-        assertNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.snoozedAt(app))
+        assertNull(VeryHighAck.snoozedAt(app))
 
         // Climbing past 15.0 breaks through to Very high immediately while preserving HighAck.
         post("15.4", 10 * MINUTE)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNull(app.posted(StatusNotifier.ID_HIGH))
-        assertNotNull(HighAck.get(app))
+        assertNotNull(HighAck.snoozedAt(app))
     }
 
     @Test fun `Stuck high hides when falling and repeats after 60 min if ignored`() {
@@ -182,29 +191,29 @@ class HighAlertTest {
         assertNull(app.posted(StatusNotifier.ID_HIGH))
     }
 
-    @Test fun `swiping Very high or High away acknowledges, while timeout expiry does not`() {
+    @Test fun `swiping Very high or High away snoozes for 5 min, while timeout expiry does not`() {
         post("15.4", 0)
         val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED, shadowOf(vh.deleteIntent).savedIntent.action)
 
-        // Expired timeout does not acknowledge.
+        // Expired timeout does not snooze.
         HighAckReceiver().onReceive(
             app,
             Intent(app, HighAckReceiver::class.java)
                 .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() - MINUTE),
         )
-        assertNull(VeryHighAck.get(app))
+        assertNull(VeryHighAck.snoozedAt(app))
 
-        // Swiping before expiry acknowledges both.
+        // Swiping before expiry snoozes both for 5 min.
         HighAckReceiver().onReceive(
             app,
             Intent(app, HighAckReceiver::class.java)
                 .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
         )
-        assertNotNull(VeryHighAck.get(app))
-        assertNotNull(HighAck.get(app))
+        assertNotNull(VeryHighAck.snoozedAt(app))
+        assertNotNull(HighAck.snoozedAt(app))
 
         // Same for High.
         HighAck.clear(app)
@@ -215,7 +224,7 @@ class HighAlertTest {
                 .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() - MINUTE),
         )
-        assertNull(HighAck.get(app))
+        assertNull(HighAck.snoozedAt(app))
 
         HighAckReceiver().onReceive(
             app,
@@ -223,7 +232,7 @@ class HighAlertTest {
                 .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
         )
-        assertNotNull(HighAck.get(app))
+        assertNotNull(HighAck.snoozedAt(app))
 
         // Unknown action is ignored safely.
         HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction("unknown"))
@@ -281,13 +290,15 @@ class HighAlertTest {
         assertNotNull(app.posted(StatusNotifier.ID_HIGH))
 
         // Changing unrelated Stuck high duration while glucose jittered below Very high preserves VeryHighAck.
-        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 60, veryHighMmol = 15.0))
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 60, veryHighMmol = 15.0, snoozeMinutes = 30))
+        val reloadedSnooze = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        assertEquals(30, reloadedSnooze.state.value.highConfig.snoozeMinutes)
         post("16.0", 5 * MINUTE)
         HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
         post("14.8", 5 * MINUTE)
-        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(VeryHighAck.snoozedAt(app))
         repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 45, veryHighMmol = 15.0))
-        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(VeryHighAck.snoozedAt(app))
     }
 
     @Test fun `Very high updates quietly every 5 min and repeats aloud after 60 min if ignored`() {

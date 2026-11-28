@@ -175,7 +175,10 @@ class MainActivity : ComponentActivity() {
                     onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
                     onMeal = { grams -> Camaps.openForMeal(this, state.camapsPackage, grams) },
                     onMode = { mode ->
-                        if (mode == app.steadmo.core.CamapsGoal.BOOST) repository.onBoostTapped()
+                        when (mode) {
+                            app.steadmo.core.CamapsGoal.BOOST -> repository.onBoostTapped()
+                            app.steadmo.core.CamapsGoal.EASE_OFF -> repository.onEaseOffTapped()
+                        }
                         Camaps.openForMode(this, state.camapsPackage, mode)
                     },
                     onOtherMeal = { Camaps.openForMealEntry(this, state.camapsPackage) },

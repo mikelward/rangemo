@@ -45,8 +45,8 @@ class UrgentLowActivityTest {
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = "w800dp-h360dp-land")
-    fun `on a short landscape screen, Treated and OK are still reachable`() {
-        compose.onNodeWithText("OK").performScrollTo().assertIsDisplayed()
+    fun `on a short landscape screen, Treated and Snooze 5 min are still reachable`() {
+        compose.onNodeWithText("Snooze 5 min").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Treated").performScrollTo().assertIsDisplayed()
     }
 
@@ -55,10 +55,10 @@ class UrgentLowActivityTest {
         assertEquals("12 min ago", UrgentLowActivity.age(12 * MINUTE))
     }
 
-    @Test fun `OK acknowledges and closes`() {
+    @Test fun `Snooze 5 min snoozes and closes`() {
         compose.onNodeWithText("Urgent low").assertExists()
-        compose.onNodeWithText("OK").performClick()
-        assertNotNull(UrgentLowAck.get(app))
+        compose.onNodeWithText("Snooze 5 min").performClick()
+        assertNotNull(UrgentLowAck.snoozedAt(app))
         assertTrue(compose.activity.isFinishing)
     }
 

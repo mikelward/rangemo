@@ -254,8 +254,11 @@ class LargeFontTest {
         }
         compose.onNodeWithText("10.0 mmol/L").performScrollTo().assertSingleLine("10.0 mmol/L")
         compose.onNodeWithText("15.0 mmol/L").performScrollTo().assertSingleLine("15.0 mmol/L")
-        listOf("30 min", "45 min", "60 min", "90 min", "120 min").forEach { label ->
-            compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
+        listOf("15 min", "30 min", "45 min", "60 min", "90 min", "120 min").forEach { label ->
+            val nodes = compose.onAllNodesWithText(label, useUnmergedTree = true)
+            for (i in 0 until nodes.fetchSemanticsNodes().size) {
+                nodes[i].performScrollTo().assertSingleLine(label)
+            }
         }
     }
 
@@ -270,5 +273,8 @@ class LargeFontTest {
         }
         compose.onNodeWithText("3.9 mmol/L").performScrollTo().assertSingleLine("3.9 mmol/L")
         compose.onNodeWithText("3.0 mmol/L").performScrollTo().assertSingleLine("3.0 mmol/L")
+        listOf("10 min", "15 min", "20 min", "30 min").forEach { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
+        }
     }
 }

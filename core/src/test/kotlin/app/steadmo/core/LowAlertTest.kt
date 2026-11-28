@@ -120,4 +120,42 @@ class LowAlertTest {
             Treatment.recheck(Reading(0, 4.5), trend(0.0), 15 * min, 0, 20 * min, custom),
         )
     }
+
+    @Test fun `snoozeMinutes normalizes, summarizes, and controls acted snooze while quick snooze stays 5 min`() {
+        assertEquals(15, LowAlertConfig(snoozeMinutes = 99).normalized().snoozeMinutes)
+        val custom = LowAlertConfig(snoozeMinutes = 20).normalized()
+        assertEquals("Below 3.9 · Urgent below 3.0 · 20 min snooze", custom.summary(GlucoseUnit.MMOL))
+        assertEquals("Below 3.9 · Urgent below 3.0", LowAlertConfig().summary(GlucoseUnit.MMOL))
+
+        // Quick snooze lasts 5 min regardless of configured acted snooze.
+        assertEquals(
+            LowAlert.Decision.SNOOZED,
+            LowAlert.decide(Reading(4 * min, 3.5), null, null, null, null, config = custom, snoozedAt = 0),
+        )
+        assertEquals(
+            LowAlert.Decision.ALERT,
+            LowAlert.decide(Reading(5 * min, 3.5), null, null, null, null, config = custom, snoozedAt = 0),
+        )
+        // Acted snooze (Ease-off or Treated) lasts configured 20 min.
+        assertEquals(
+            LowAlert.Decision.SNOOZED,
+            LowAlert.decide(Reading(19 * min, 3.5), null, acknowledgedAt = 0, lastAlertedAt = null, treatedAt = null, config = custom),
+        )
+        assertEquals(
+            LowAlert.Decision.ALERT,
+            LowAlert.decide(Reading(20 * min, 3.5), null, acknowledgedAt = 0, lastAlertedAt = null, treatedAt = null, config = custom),
+        )
+        // Trend alerts defer during Ease-off or Treated snooze window.
+        val policy = AlertPolicy()
+        assertNull(policy.evaluate(Reading(10 * min, 4.6), trend(-0.10), lowConfig = custom, easeOffAt = 0))
+        assertNull(policy.evaluate(Reading(10 * min, 4.6), trend(-0.10), lowConfig = custom, treatedAt = 0))
+        assertEquals(AlertKind.LOW_SOON, policy.evaluate(Reading(20 * min, 4.6), trend(-0.10), lowConfig = custom, easeOffAt = 0)?.kind)
+    }
+
+    @Test fun `snoozeOnEaseOff detects showing Low alarm or fresh low reading`() {
+        assertTrue(LowAlert.snoozeOnEaseOff(null, lowShowing = true, now = 10 * min, staleMillis = 15 * min))
+        assertTrue(LowAlert.snoozeOnEaseOff(Reading(5 * min, 3.5), lowShowing = false, now = 10 * min, staleMillis = 15 * min))
+        assertFalse(LowAlert.snoozeOnEaseOff(Reading(5 * min, 5.5), lowShowing = false, now = 10 * min, staleMillis = 15 * min))
+        assertFalse(LowAlert.snoozeOnEaseOff(Reading(0, 3.5), lowShowing = false, now = 20 * min, staleMillis = 15 * min))
+    }
 }

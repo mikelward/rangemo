@@ -585,8 +585,10 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Lower stuck high threshold").performScrollTo().performClick()
         assertEquals(10.0, config.value.stuckHighMmol, 1e-6)
 
-        compose.onNodeWithText("90 min").performScrollTo().performClick()
+        compose.onAllNodesWithText("90 min")[0].performScrollTo().performClick()
         assertEquals(90, config.value.stuckHighMinutes)
+        compose.onAllNodesWithText("30 min")[1].performScrollTo().performClick()
+        assertEquals(30, config.value.snoozeMinutes)
 
         compose.onNodeWithContentDescription("Raise very high threshold").performScrollTo().performClick()
         assertEquals(15.5, config.value.veryHighMmol, 1e-6)
@@ -629,6 +631,8 @@ class HomeScreenTest {
         assertEquals(3.0, config.value.urgentLowMmol, 1e-6)
         compose.onNodeWithContentDescription("Lower urgent low threshold").performScrollTo().performClick()
         assertEquals(2.9, config.value.urgentLowMmol, 1e-6)
+        compose.onNodeWithText("20 min").performScrollTo().performClick()
+        assertEquals(20, config.value.snoozeMinutes)
 
         compose.onNodeWithText("Reset").assertIsDisplayed().performClick()
         assertEquals(app.steadmo.core.LowAlertConfig(), config.value)

@@ -56,16 +56,16 @@ class UrgentLowTest {
         assertEquals(StatusNotifier.CHANNEL_URGENT, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("OK", "Treated", "Ease-off"), n.actions.map { it.title })
-        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[2].actionIntent).savedIntent
+        assertEquals(listOf("Treated", "Ease-off", "Snooze 5 min"), n.actions.map { it.title })
+        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_URGENT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
         UrgentLowAckReceiver().onReceive(app, Intent())
         assertNull(app.posted(4))
-        post("2.7", 5 * MINUTE)
+        post("2.7", 4 * MINUTE)
         assertNull(app.posted(4))
-        post("2.7", 15 * MINUTE)
+        post("2.6", 4 * MINUTE)
         assertNotNull(app.posted(4))
     }
 
@@ -94,9 +94,9 @@ class UrgentLowTest {
             UrgentLowActivity::class.java.name,
             org.robolectric.Shadows.shadowOf(n.fullScreenIntent).savedIntent.component!!.className,
         )
-        // OK starts the count again.
+        // Snooze 5 min starts the escalation count again.
         UrgentLowAckReceiver().onReceive(app, Intent())
-        post("2.7", 16 * MINUTE)
+        post("2.7", 6 * MINUTE)
         assertNull(app.posted(4)!!.fullScreenIntent)
     }
 
@@ -118,7 +118,7 @@ class UrgentLowTest {
         assertNull(app.posted(4))
     }
 
-    @Test fun `changing units redraws the alarm quietly, and not once acknowledged`() {
+    @Test fun `changing units redraws the alarm quietly, and not once snoozed`() {
         post("2.8", 0)
         repo.setUnit(GlucoseUnit.MGDL)
         val n = app.posted(4)!!
@@ -132,19 +132,19 @@ class UrgentLowTest {
     private fun dismissed(expires: Long) = Intent(app, UrgentLowAckReceiver::class.java)
         .setAction(UrgentLowAckReceiver.ACTION_DISMISSED).putExtra(UrgentLowAckReceiver.EXTRA_EXPIRES, expires)
 
-    @Test fun `timing out with its reading isn't an acknowledgement`() {
+    @Test fun `timing out with its reading isn't a snooze`() {
         post("2.8", 0)
         val n = app.posted(4)!!
         assertEquals(UrgentLowAckReceiver.ACTION_DISMISSED, org.robolectric.Shadows.shadowOf(n.deleteIntent).savedIntent.action)
         UrgentLowAckReceiver().onReceive(app, dismissed(expires = System.currentTimeMillis() - MINUTE))
-        assertNull(UrgentLowAck.get(app))
+        assertNull(UrgentLowAck.snoozedAt(app))
         assertNotNull(UrgentLowAck.alertingSince(app))
     }
 
-    @Test fun `swiping it away acknowledges it`() {
+    @Test fun `swiping it away snoozes it for 5 min`() {
         post("2.8", 0)
         UrgentLowAckReceiver().onReceive(app, dismissed(expires = System.currentTimeMillis() + 10 * MINUTE))
-        assertNotNull(UrgentLowAck.get(app))
+        assertNotNull(UrgentLowAck.snoozedAt(app))
         assertNull(app.posted(4))
     }
 
