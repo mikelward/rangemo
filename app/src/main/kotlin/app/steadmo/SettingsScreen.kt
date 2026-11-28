@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.HighAlertConfig
+import app.steadmo.core.LowAlertConfig
 import app.steadmo.core.MealReminder
 import app.steadmo.core.MealReminderRule
 import app.steadmo.core.WeeklyReportSchedule
@@ -54,6 +55,8 @@ fun SettingsScreen(
     unit: GlucoseUnit,
     onSetUnit: (GlucoseUnit) -> Unit,
     onBack: () -> Unit,
+    lowAlertConfig: LowAlertConfig = LowAlertConfig(),
+    onSetLowAlertConfig: (LowAlertConfig) -> Unit = {},
     highAlertConfig: HighAlertConfig = HighAlertConfig(),
     onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
     mealReminderRules: List<MealReminderRule> = listOf(MealReminder.defaultRule()),
@@ -94,6 +97,7 @@ fun SettingsScreen(
                 Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             }
             SettingRow("Units", unit.label) { showing = UNITS }
+            SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
             SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
             val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
             val scheduledSummary = when (activeRules.size) {
@@ -123,6 +127,12 @@ fun SettingsScreen(
     val close = { showing = null }
     when (showing) {
         UNITS -> UnitsDialog(unit = unit, onPick = { close(); onSetUnit(it) }, onDismiss = close)
+        LOW_ALERTS -> LowAlertsDialog(
+            config = lowAlertConfig,
+            unit = unit,
+            onChange = onSetLowAlertConfig,
+            onDismiss = close,
+        )
         HIGH_ALERTS -> HighAlertsDialog(
             config = highAlertConfig,
             unit = unit,
@@ -159,6 +169,65 @@ fun SettingsScreen(
             onDismiss = close,
         )
     }
+}
+
+/** Configures Low and Urgent low thresholds (SPEC.md §4.8). */
+@Composable
+internal fun LowAlertsDialog(
+    config: LowAlertConfig,
+    unit: GlucoseUnit,
+    onChange: (LowAlertConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaults = LowAlertConfig()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Low alerts") },
+        text = {
+            DialogBody(spacing = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Low", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Loops on the alarm volume below this level (and warns when heading there within 20 min).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = "${unit.value(config.lowMmol)} ${unit.label}",
+                        decreaseLabel = "Lower low threshold",
+                        increaseLabel = "Raise low threshold",
+                        canDecrease = config.canDecreaseLow(),
+                        canIncrease = config.canIncreaseLow(),
+                        onDecrease = { onChange(config.stepLow(-1)) },
+                        onIncrease = { onChange(config.stepLow(1)) },
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Urgent low", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Loops on the alarm volume below this level, or when low and heading below it within 20 min.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = "${unit.value(config.urgentLowMmol)} ${unit.label}",
+                        decreaseLabel = "Lower urgent low threshold",
+                        increaseLabel = "Raise urgent low threshold",
+                        canDecrease = config.canDecreaseUrgent(),
+                        canIncrease = config.canIncreaseUrgent(),
+                        onDecrease = { onChange(config.stepUrgent(-1)) },
+                        onIncrease = { onChange(config.stepUrgent(1)) },
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            if (config != defaults) {
+                TextButton(onClick = { onChange(defaults) }) { Text("Reset") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 /** Configures Stuck high and Very high thresholds and duration (SPEC.md §4.18). */
@@ -284,6 +353,7 @@ private fun ThresholdStepper(
 }
 
 private const val UNITS = "units"
+private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"

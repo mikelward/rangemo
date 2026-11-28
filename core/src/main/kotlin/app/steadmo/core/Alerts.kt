@@ -26,8 +26,9 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
         treatedAt: Long? = null,
         highConfig: HighAlertConfig = HighAlertConfig(),
         highSince: Long? = null,
+        lowConfig: LowAlertConfig = LowAlertConfig(),
     ): TrendAlert? {
-        val alert = applying(latest, trend, unit, highConfig, highSince) ?: return null
+        val alert = applying(latest, trend, unit, highConfig, highSince, lowConfig) ?: return null
         if (Treatment.explains(alert.kind, treatedAt, latest.timeMillis)) return null
         val last = lastAlerted[alert.kind]
         if (last != null && latest.timeMillis - last in 0 until REPEAT_MILLIS) return null
@@ -45,25 +46,26 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
         unit: GlucoseUnit = GlucoseUnit.MMOL,
         highConfig: HighAlertConfig = HighAlertConfig(),
         highSince: Long? = null,
+        lowConfig: LowAlertConfig = LowAlertConfig(),
     ): TrendAlert? {
         trend ?: return null
         if (latest.bound != null) return null
-        if (UrgentLow.isUrgent(latest, trend)) return null
+        if (UrgentLow.isUrgent(latest, trend, lowConfig)) return null
         if (VeryHigh.isVeryHigh(latest, highConfig) && !trend.arrow.isFalling) return null
         if (HighAlert.isStuckHigh(latest, trend, highSince, highConfig)) return null
-        return candidate(latest, trend, unit)
+        return candidate(latest, trend, unit, lowConfig)
     }
 
-    private fun candidate(latest: Reading, trend: Trend, unit: GlucoseUnit): TrendAlert? {
+    private fun candidate(latest: Reading, trend: Trend, unit: GlucoseUnit, lowConfig: LowAlertConfig): TrendAlert? {
         val rate = trend.mmolPerMinute
         val value = unit.reading(latest)
         val rateText = "${unit.rate(rate)}/min"
 
-        // From the line itself too (3.9, or 70 mg/dL), heading below it now.
-        if (rate < 0 && !belowLow(latest.mmol)) {
-            TrendCalculator.minutesUntil(maxOf(latest.mmol, LOW_MMOL), LOW_MMOL, rate, horizonMinutes = 20)?.coerceAtLeast(1)?.let { minutes ->
+        // From the line itself too (e.g. 3.9, or 70 mg/dL), heading below it now.
+        if (rate < 0 && !latest.belowThreshold(lowConfig.lowMmol)) {
+            TrendCalculator.minutesUntil(maxOf(latest.mmol, lowConfig.lowMmol), lowConfig.lowMmol, rate, horizonMinutes = 20)?.coerceAtLeast(1)?.let { minutes ->
                 return TrendAlert(AlertKind.LOW_SOON, trend.arrow, "Low in about $minutes min",
-                    "$value, $rateText. Heading below ${unit.value(LOW_MMOL)}.")
+                    "$value, $rateText. Heading below ${unit.value(lowConfig.lowMmol)}.")
             }
         }
         if (trend.arrow == TrendArrow.DOUBLE_DOWN) {

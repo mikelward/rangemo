@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
-import app.steadmo.core.URGENT_LOW_MMOL
 import app.steadmo.core.UrgentLow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,9 +60,10 @@ class UrgentLowActivity : ComponentActivity() {
                 }
                 val latest = state.latest
                 val trend = state.trend
+                val lowConfig = state.lowConfig
                 // Recovered (or nothing to show): this alarm no longer applies.
-                LaunchedEffect(latest, trend) {
-                    if (latest == null || !UrgentLow.isUrgent(latest, trend)) {
+                LaunchedEffect(latest, trend, lowConfig) {
+                    if (latest == null || !UrgentLow.isUrgent(latest, trend, lowConfig)) {
                         SteadmoLog.event("urgent low: full screen closed; no longer urgent")
                         finish()
                     }
@@ -73,8 +73,8 @@ class UrgentLowActivity : ComponentActivity() {
                     value = "${state.unit.reading(latest)} ${state.unit.label}",
                     age = age(now - latest.timeMillis),
                     stale = now - latest.timeMillis > STALE_MILLIS,
-                    minutesUntilUrgent = UrgentLow.minutesUntil(latest, trend),
-                    urgentThreshold = state.unit.value(URGENT_LOW_MMOL),
+                    minutesUntilUrgent = UrgentLow.minutesUntil(latest, trend, lowConfig),
+                    urgentThreshold = state.unit.value(lowConfig.urgentLowMmol),
                     onTreated = {
                         SteadmoLog.event("urgent low: Treated from full screen")
                         repository.recordTreatment(System.currentTimeMillis())

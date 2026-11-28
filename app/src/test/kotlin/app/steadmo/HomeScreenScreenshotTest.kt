@@ -111,6 +111,22 @@ class HomeScreenScreenshotTest {
     @Test fun unitsDark() = dialog("units", dark = true) {
         UnitsDialog(GlucoseUnit.MMOL, onPick = {}, onDismiss = {})
     }
+    @Test fun lowAlertsDialogLight() = dialog("low-alerts-dialog", dark = false) {
+        LowAlertsDialog(
+            config = app.steadmo.core.LowAlertConfig(),
+            unit = GlucoseUnit.MMOL,
+            onChange = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun lowAlertsDialogDark() = dialog("low-alerts-dialog", dark = true) {
+        LowAlertsDialog(
+            config = app.steadmo.core.LowAlertConfig(),
+            unit = GlucoseUnit.MMOL,
+            onChange = {},
+            onDismiss = {},
+        )
+    }
     @Test fun highAlertsDialogLight() = dialog("high-alerts-dialog", dark = false) {
         HighAlertsDialog(
             config = app.steadmo.core.HighAlertConfig(),

@@ -87,12 +87,13 @@ class NavigationTest {
         menu("Settings")
         for ((item, title) in listOf(
             "Units" to "mg/dL",
+            "Low alerts" to "Urgent low",
             "High alerts" to "Stuck high",
             "Meal reminder" to "Add reminder",
             "Weekly report" to "Weekly notification",
             "CamAPS FX shortcuts" to "Open settings",
         )) {
-            compose.onNodeWithText(item).performClick()
+            compose.onNodeWithText(item).performScrollTo().performClick()
             compose.onNodeWithText(title).assertExists()
             back()
             compose.onNodeWithText(title).assertDoesNotExist()

@@ -203,8 +203,9 @@ notifications are off.
 
 ### 4.8 Low and urgent low
 
-- **Urgent low**: below 3.0 mmol/L (54 mg/dL), under the sensor's range, or at or below
-  3.9 mmol/L (70 mg/dL) and projected below 3.0 within 20 minutes (e.g. 3.5 trending down).
+- **Urgent low**: below the configured threshold (default 3.0 mmol/L / 54 mg/dL, configurable
+  from 2.8 to 4.0 in 0.1 mmol/L steps), under the sensor's range, or at or below the Low
+  threshold and projected below Urgent low within 20 minutes (e.g. 3.5 trending down).
   Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
@@ -214,12 +215,17 @@ notifications are off.
   Treated, the next reading makes it full screen, over the lock screen and turning the screen
   on, with Treated and OK. That needs `USE_FULL_SCREEN_INTENT`; when Android hasn't granted
   it, the home screen offers its settings page.
-- **Low**: below 3.9 mmol/L (70 mg/dL) when not urgently low (e.g. steady or no trend yet).
-  Sounds on its own "Low" channel: a bundled three-note same-pitch chime (`C5 · C5 · C5`) on
-  the alarm stream with the alarm category and bypass-DND request, looping until OK or
+- **Low**: below the configured threshold (default 3.9 mmol/L / 70 mg/dL, configurable from
+  3.3 to 5.5 in 0.1 mmol/L steps, always at least 0.3 above Urgent low; lowering Low stops at
+  the gap and never silently lowers Urgent low) when not urgently low (e.g. steady or no trend
+  yet). Sounds on its own "Low" channel: a bundled three-note same-pitch chime (`C5 · C5 · C5`)
+  on the alarm stream with the alarm category and bypass-DND request, looping until OK or
   Treated (no full-screen takeover). Ignored, it alerts again every 15 minutes while still
   low. OK (or swiping it away) quiets Low for 15 minutes without snoozing Urgent low, so a
   subsequent drop into Urgent low breaks through immediately.
+- ⋮ → Settings → Low alerts adjusts both thresholds (formatted in the chosen display unit),
+  with a Reset button to restore defaults. Low soon (§4.2) and Treated (§4.10) follow the
+  configured thresholds.
 - Both add to CamAPS FX's and the sensor's own low alarms and never replace them.
 
 ### 4.9 Launcher shortcuts
@@ -233,17 +239,18 @@ on start, so they follow the debug build's package.
 ### 4.10 Treated
 
 Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status notification
-and the home screen (whenever glucose is fresh and below 3.9) offer "Treated". It records a
-hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept for 14 days:
+and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
+"Treated". It records a hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept
+for 14 days:
 - a low-coloured mark on the app's and widget's graphs;
 - low trend alerts are cleared, and both Low and Urgent low are cancelled and snoozed for
   15 minutes so the expected CGM lag while fast-acting carbs absorb does not re-alarm;
 - rise alerts (rising fast, high soon) hold off for 45 minutes, since the treatment
   explains the rise;
 - 15 minutes later, Steadmo rechecks: if glucose is still urgently low, Urgent low fires
-  again; if still below 3.9 without visibly rising, Low fires again; if back at or above 3.9
-  or visibly rising (`↗`/`↑`/`⇈`), it stays quiet; if readings are stale or missing, it posts
-  "Recheck your glucose".
+  again; if still below the Low threshold without visibly rising, Low fires again; if back at
+  or above it or visibly rising (`↗`/`↑`/`⇈`), it stays quiet; if readings are stale or
+  missing, it posts "Recheck your glucose".
 
 ### 4.11 Quick Settings tiles
 
@@ -271,7 +278,7 @@ kept in memory for a bug report the user sends.
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
-Settings lists Units, High alerts, Meal reminder, Weekly report and CamAPS FX shortcuts, each with its current value, and each opens its dialog (plus Test urgent low alarm, §4.17).
+Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report and CamAPS FX shortcuts, each with its current value, and each opens its dialog (plus Test urgent low alarm, §4.17).
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
 Dialog content scrolls when it doesn't fit.

@@ -89,7 +89,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       through wherever it lets alarms through (SPEC.md §4.8).
 - [ ] Check on a real phone that the low and urgent low alarms sound in Do Not Disturb; if
       not, ask for notification policy access so their channels can bypass it.
-- [ ] Make Low and Urgent low thresholds configurable in Settings (matching High alerts).
+- [x] Make Low and Urgent low thresholds configurable in Settings (matching High alerts;
+      Low 3.3–5.5 mmol/L, Urgent low 2.8–4.0 mmol/L in 0.1 steps with ≥ 0.3 gap).
 - [x] High and very high alerts with configurable thresholds in Settings: Stuck high
       (> 10.0 mmol/L for 60 min by default, normal channel obeying DND, single-play G5×3
       tone) and Very high (≥ 15.0 mmol/L by default, alarm-stream channel bypassing DND,
@@ -143,10 +144,12 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - Signal loss warns after 15 minutes without a reading, repeats every 30 minutes, and stops
   after 2 hours (CamAPS FX is likely off on purpose by then; the app still says so). The
   check is exact once "Alarms & reminders" is allowed, else inexact and possibly late.
-- Urgent low is below 3.0 mmol/L (54 mg/dL), under the sensor's range, or at or below 3.9
-  and projected below 3.0 within 20 minutes; Low is below 3.9 when not urgent. Both loop
-  bundled alarm-stream tones (descending C major for urgent, three C5 pulses for low) until
-  OK or Treated; OK quiets its tier for 15 minutes (OK on Low does not snooze Urgent low).
+- Urgent low defaults to below 3.0 mmol/L (54 mg/dL, configurable 2.8–4.0 in 0.1 steps),
+  under the sensor's range, or at or below the Low threshold and projected below Urgent low
+  within 20 minutes; Low defaults to below 3.9 mmol/L (70 mg/dL, configurable 3.3–5.5 in
+  0.1 steps, always ≥ Urgent low + 0.3) when not urgent. Both loop bundled alarm-stream tones
+  (descending C major for urgent, three C5 pulses for low) until OK or Treated; OK quiets
+  its tier for 15 minutes (OK on Low does not snooze Urgent low).
 - Very high defaults to 15.0 mmol/L (270 mg/dL, configurable 12.0–22.0) or above the
   sensor's range when not visibly falling, looping an ascending C-major chime on the alarm
   stream (bypassing DND) until OK or Boost, snoozing both Very high and Stuck high for

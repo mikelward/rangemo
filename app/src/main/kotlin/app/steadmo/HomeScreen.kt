@@ -70,6 +70,7 @@ import app.steadmo.core.MealReminder
 import app.steadmo.core.MealReminderRule
 import app.steadmo.core.RangeSide
 import app.steadmo.core.Treatment
+import app.steadmo.core.belowThreshold
 import app.steadmo.core.rate
 import app.steadmo.core.rateLabel
 import app.steadmo.core.reading
@@ -357,7 +358,7 @@ fun HomeScreen(
             } else {
                 val stale = now - latest.timeMillis > STALE_MILLIS
                 Reading(state, now, stale)
-                if (!stale && latest.side() == RangeSide.LOW) {
+                if (!stale && latest.belowThreshold(state.lowConfig.lowMmol)) {
                     val recentTreatment = state.treatments.lastOrNull()?.takeIf { now - it in 0 until Treatment.RECHECK_MILLIS }
                     if (recentTreatment == null) {
                         Button(
