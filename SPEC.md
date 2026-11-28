@@ -281,7 +281,7 @@ kept in memory for a bug report the user sends.
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
-Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts and Test alerts, each with its current value, and each opens its dialog.
+Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts, CamAPS FX alerts (§1) and Test alerts (§4.17), each with its current value, and each opens its dialog.
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
 Dialog content scrolls when it doesn't fit.

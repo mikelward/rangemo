@@ -79,6 +79,8 @@ fun SettingsScreen(
     shortcutsOn: Boolean = false,
     onOpenShortcutsSettings: () -> Unit = {},
     onOpenAppInfo: () -> Unit = {},
+    onOpenCamapsNotifications: () -> Unit = {},
+    onOpenCamaps: () -> Unit = {},
     onTestAlert: (TestAlert) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
@@ -121,6 +123,7 @@ fun SettingsScreen(
             }
             SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
             SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
+            SettingRow("CamAPS FX alerts", "Keep on, or open CamAPS FX's settings") { showing = CAMAPS_ALERTS }
             SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
         }
     }
@@ -166,6 +169,11 @@ fun SettingsScreen(
             on = shortcutsOn,
             onOpenSettings = { close(); onOpenShortcutsSettings() },
             onOpenAppInfo = { close(); onOpenAppInfo() },
+            onDismiss = close,
+        )
+        CAMAPS_ALERTS -> CamapsAlertsDialog(
+            onOpenNotificationSettings = onOpenCamapsNotifications,
+            onOpenCamaps = onOpenCamaps,
             onDismiss = close,
         )
         TEST_ALERTS -> TestAlertsDialog(onTest = onTestAlert, onDismiss = close)
@@ -353,6 +361,63 @@ private fun ThresholdStepper(
     }
 }
 
+/**
+ * Explicit safety warning and direct links to CamAPS FX's notification and app
+ * settings, so adjusting or re-enabling CamAPS FX alerts happens in the same
+ * place (SPEC.md §1).
+ */
+@Composable
+internal fun CamapsAlertsDialog(
+    onOpenNotificationSettings: () -> Unit,
+    onOpenCamaps: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("CamAPS FX alerts") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Keep CamAPS FX and sensor alarms on — they are your authoritative alarms.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Silencing any CamAPS FX alert is potentially unsafe. Do not change CamAPS FX's alerts unless " +
+                        "you have confirmed Steadmo's thresholds fit you, tested CamAPS FX and Steadmo side by side, " +
+                        "and verified all low and high alerts work in Steadmo alone (including in Do Not Disturb).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "It is your responsibility to regularly retest alerts and update thresholds and settings as your " +
+                        "needs, treatment, or body change, and to report any bugs or issues to the developer.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Remember to restore settings and turn CamAPS FX's alerts back on before disabling or uninstalling " +
+                        "Steadmo — Android cannot remind you on uninstall. Leave \"My diabetes info\" enabled so " +
+                        "Steadmo can still read glucose.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DialogActionButton(
+                    "CamAPS FX notification settings",
+                    "Review or re-enable Android notification channels",
+                    onOpenNotificationSettings,
+                )
+                DialogActionButton(
+                    "Open CamAPS FX",
+                    "Review or restore CamAPS FX's in-app alert settings",
+                    onOpenCamaps,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 /** Fires a test notification for each alert tier without touching real alarm state (SPEC.md §4.17). */
 @Composable
 internal fun TestAlertsDialog(
@@ -369,10 +434,10 @@ internal fun TestAlertsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TestAlertButton("Urgent low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.URGENT_LOW) }
-                TestAlertButton("Low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.LOW) }
-                TestAlertButton("Very high", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.VERY_HIGH) }
-                TestAlertButton("Stuck high", "Plays once · obeys Do Not Disturb") { onTest(TestAlert.HIGH) }
+                DialogActionButton("Urgent low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.URGENT_LOW) }
+                DialogActionButton("Low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.LOW) }
+                DialogActionButton("Very high", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.VERY_HIGH) }
+                DialogActionButton("Stuck high", "Plays once · obeys Do Not Disturb") { onTest(TestAlert.HIGH) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
@@ -380,7 +445,7 @@ internal fun TestAlertsDialog(
 }
 
 @Composable
-private fun TestAlertButton(title: String, detail: String, onClick: () -> Unit) {
+private fun DialogActionButton(title: String, detail: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -399,6 +464,7 @@ private const val HIGH_ALERTS = "high_alerts"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
 private const val SHORTCUTS = "shortcuts"
+private const val CAMAPS_ALERTS = "camaps_alerts"
 private const val TEST_ALERTS = "test_alerts"
 
 /** A setting's name and its current value; tapping opens its dialog. */

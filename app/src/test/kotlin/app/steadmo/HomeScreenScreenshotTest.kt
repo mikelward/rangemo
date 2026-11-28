@@ -143,6 +143,12 @@ class HomeScreenScreenshotTest {
             onDismiss = {},
         )
     }
+    @Test fun camapsAlertsDialogLight() = dialog("camaps-alerts-dialog", dark = false) {
+        CamapsAlertsDialog(onOpenNotificationSettings = {}, onOpenCamaps = {}, onDismiss = {})
+    }
+    @Test fun camapsAlertsDialogDark() = dialog("camaps-alerts-dialog", dark = true) {
+        CamapsAlertsDialog(onOpenNotificationSettings = {}, onOpenCamaps = {}, onDismiss = {})
+    }
     @Test fun testAlertsDialogLight() = dialog("test-alerts-dialog", dark = false) {
         TestAlertsDialog(onTest = {}, onDismiss = {})
     }

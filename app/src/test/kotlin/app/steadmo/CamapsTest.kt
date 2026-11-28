@@ -75,6 +75,22 @@ class CamapsTest {
         assertEquals(CAMAPS, intent.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
     }
 
+    @Test fun `openNotificationSettings prefers seen or installed package and handles missing settings`() {
+        installCamaps("com.camdiab.fx_alert.mgdl")
+        Camaps.openNotificationSettings(app, null)
+        val installed = shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, installed.action)
+        assertEquals("com.camdiab.fx_alert.mgdl", installed.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+
+        Camaps.openNotificationSettings(app, "com.camdiab.fx_alert.hx.mmoll")
+        val seen = shadowOf(app).nextStartedActivity
+        assertEquals("com.camdiab.fx_alert.hx.mmoll", seen.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+
+        shadowOf(app).checkActivities(true)
+        Camaps.openNotificationSettings(app, CAMAPS)
+        assertEquals("Couldn't open CamAPS FX's notification settings.", ShadowToast.getTextOfLatestToast())
+    }
+
     @Test fun `meal copies the grams then opens CamAPS FX`() {
         installCamaps()
         Camaps.openForMeal(app, null, 45)

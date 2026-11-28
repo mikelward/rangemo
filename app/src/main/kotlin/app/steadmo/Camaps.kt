@@ -35,12 +35,36 @@ object Camaps {
         return true
     }
 
+    private fun resolvedPackage(context: Context, seenPackage: String?): String =
+        seenPackage
+            ?: packages.firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null }
+            ?: packages.first()
+
+    /**
+     * Opens CamAPS FX's app-level Android notification settings (where all its
+     * channels can be silenced or re-enabled; SPEC.md §1).
+     */
+    fun openNotificationSettings(context: Context, seenPackage: String?) {
+        val target = resolvedPackage(context, seenPackage)
+        SteadmoLog.event("camaps: opening app notification settings for %s", target)
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, target)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: ActivityNotFoundException) {
+            SteadmoLog.failure(e, "camaps: no app notification settings page")
+            Toast.makeText(context, "Couldn't open CamAPS FX's notification settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     /**
      * Opens the settings for CamAPS FX's notification channel [channelId], or
      * its app notification settings if the channel page won't open.
      */
     fun openChannelSettings(context: Context, pkg: String?, channelId: String?) {
-        val target = pkg ?: packages.first()
+        val target = resolvedPackage(context, pkg)
         SteadmoLog.event("camaps: opening channel settings for %s channel %s", target, channelId)
         val channel = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, target)
@@ -50,16 +74,7 @@ object Camaps {
             context.startActivity(channel)
         } catch (e: ActivityNotFoundException) {
             SteadmoLog.failure(e, "camaps: no channel settings page; opening app notification settings")
-            try {
-                context.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, target)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } catch (e: ActivityNotFoundException) {
-                SteadmoLog.failure(e, "camaps: no app notification settings page either")
-                Toast.makeText(context, "Couldn't open CamAPS FX's notification settings.", Toast.LENGTH_LONG).show()
-            }
+            openNotificationSettings(context, target)
         }
     }
 
