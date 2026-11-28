@@ -64,6 +64,8 @@ class TrendTest {
         assertEquals("8.9", Reading(0, 8.9).display)
         assertEquals("<2.2", Reading(0, 2.2, Bound.BELOW).display)
         assertEquals(">22.2", Reading(0, 22.2, Bound.ABOVE).display)
+        assertEquals("≤2.1", Reading(0, 2.1, Bound.AT_MOST).display)
+        assertEquals("≥22.3", Reading(0, 22.3, Bound.AT_LEAST).display)
     }
 
     @Test fun flatReadingsHaveNoSlopeProblem() {

@@ -14,6 +14,9 @@ class UrgentLowTest {
         assertFalse(Reading(0, 3.0).urgentLow())
         assertTrue(Reading(0, 2.2, Bound.BELOW).urgentLow())
         assertFalse(Reading(0, 22.2, Bound.ABOVE).urgentLow())
+        assertTrue(Reading(0, 2.1, Bound.AT_MOST).urgentLow())
+        assertTrue(Reading(0, 5.0, Bound.AT_MOST).urgentLow())
+        assertFalse(Reading(0, 22.3, Bound.AT_LEAST).urgentLow())
     }
 
     @Test fun `alerts on every urgent reading until acknowledged`() {

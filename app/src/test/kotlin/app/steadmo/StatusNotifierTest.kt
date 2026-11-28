@@ -130,6 +130,8 @@ class StatusNotifierTest {
             Reading(6 * MINUTE, 12.0) to GlucoseUnit.MMOL to "12.0",
             Reading(6 * MINUTE, 2.2, Bound.BELOW) to GlucoseUnit.MMOL to "<2.2",
             Reading(6 * MINUTE, 22.2, Bound.ABOVE) to GlucoseUnit.MMOL to ">22.2",
+            Reading(6 * MINUTE, 2.1, Bound.AT_MOST) to GlucoseUnit.MMOL to "≤2.1",
+            Reading(6 * MINUTE, 22.3, Bound.AT_LEAST) to GlucoseUnit.MMOL to "≥22.3",
             Reading(6 * MINUTE, 35.0, Bound.ABOVE) to GlucoseUnit.MMOL to ">35.0",
             Reading(6 * MINUTE, 3.6) to GlucoseUnit.MGDL to "65",
             Reading(6 * MINUTE, 2.2, Bound.BELOW) to GlucoseUnit.MGDL to "<40",

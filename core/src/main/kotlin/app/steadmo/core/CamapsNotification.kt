@@ -24,7 +24,7 @@ object CamapsParser {
     /** CamAPS FX ships one package per unit and market; all share this prefix. */
     const val PACKAGE_PREFIX = "com.camdiab.fx_alert"
 
-    private val value = Regex("""^\s*([<>])?\s*(\d{1,3}(?:[.,]\d)?)\s*(mmol/L|mg/dL)?\s*$""", RegexOption.IGNORE_CASE)
+    private val value = Regex("""^\s*(<=|>=|[<>≤≥])?\s*(\d{1,3}(?:[.,]\d)?)\s*(mmol/L|mg/dL)?\s*$""", RegexOption.IGNORE_CASE)
     private val autoModeInline = Regex("""^\s*auto\s*mode\s*[:\-]?\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
 
     fun parse(texts: List<String>): CamapsStatus? {
@@ -52,6 +52,8 @@ object CamapsParser {
             bound = when (match.groupValues[1]) {
                 "<" -> Bound.BELOW
                 ">" -> Bound.ABOVE
+                "≤", "<=" -> Bound.AT_MOST
+                "≥", ">=" -> Bound.AT_LEAST
                 else -> null
             }
             break

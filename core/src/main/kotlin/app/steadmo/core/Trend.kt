@@ -5,8 +5,17 @@ import kotlin.math.abs
 /** mg/dL per mmol/L. */
 const val MGDL_PER_MMOL = 18.0182
 
-/** A sensor limit CamAPS FX shows in place of a value, e.g. "<2.2". */
-enum class Bound(val symbol: String) { BELOW("<"), ABOVE(">") }
+/** A sensor limit CamAPS FX shows in place of a value, e.g. "<2.2" or "≥22.3". */
+enum class Bound(val symbol: String) {
+    BELOW("<"),
+    ABOVE(">"),
+    AT_MOST("≤"),
+    AT_LEAST("≥"),
+    ;
+
+    val isLow: Boolean get() = this == BELOW || this == AT_MOST
+    val isHigh: Boolean get() = this == ABOVE || this == AT_LEAST
+}
 
 /**
  * One CGM value. [mmol] is in mmol/L whatever unit the source shows. With a

@@ -5,7 +5,7 @@ const val URGENT_LOW_MMOL = 3.0
 
 /** Below [thresholdMmol] (default 3.0 mmol/L / 54 mg/dL), or under the sensor's lowest reading. */
 fun Reading.urgentLow(thresholdMmol: Double = URGENT_LOW_MMOL): Boolean =
-    bound == Bound.BELOW || mmol < thresholdMmol - LINE_SLACK_MMOL
+    bound?.isLow == true || mmol < thresholdMmol - LINE_SLACK_MMOL
 
 /**
  * Steadmo's urgent low alert (SPEC.md §4.8): sounds as a looping alarm on every

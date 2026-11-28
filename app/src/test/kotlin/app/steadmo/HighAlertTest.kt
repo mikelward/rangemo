@@ -121,6 +121,13 @@ class HighAlertTest {
         assertNull(app.posted(2))
     }
 
+    @Test fun `Very high at-or-above sensor bound fires with the same symbol`() {
+        post("≥22.3", 0)
+        val n = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: ≥22.3 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
+        assertNull(app.posted(2))
+    }
+
     @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and OK does not block Very high`() {
         // Start 70 min in the past so wall-clock OK aligns with simulated time at +70 min.
         now = System.currentTimeMillis() - 70 * MINUTE

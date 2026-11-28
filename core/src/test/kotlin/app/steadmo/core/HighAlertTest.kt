@@ -105,6 +105,14 @@ class HighAlertTest {
             VeryHigh.decide(Reading(t0, 22.2, Bound.ABOVE), null, acknowledgedAt = null),
         )
         assertEquals(
+            VeryHigh.Decision.ALERT,
+            VeryHigh.decide(Reading(t0, 22.3, Bound.AT_LEAST), null, acknowledgedAt = null),
+        )
+        assertEquals(
+            VeryHigh.Decision.ALERT,
+            VeryHigh.decide(Reading(t0, 5.0, Bound.AT_LEAST), null, acknowledgedAt = null),
+        )
+        assertEquals(
             VeryHigh.Decision.FALLING,
             VeryHigh.decide(Reading(t0, 16.0), falling, acknowledgedAt = null),
         )

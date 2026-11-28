@@ -54,6 +54,7 @@ class ReadingLogTest {
         log.add(Reading(0, 6.0))
         log.add(Reading(5 * min, 6.4))
         log.add(Reading(10 * min, 2.2, Bound.BELOW))
+        log.add(Reading(15 * min, 22.3, Bound.AT_LEAST))
         assertEquals(log.all, ReadingLog.decode(log.encode() + "\ngarbage\n").all)
     }
 }

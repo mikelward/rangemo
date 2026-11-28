@@ -81,7 +81,7 @@ The app follows the system light or dark setting, with Material You colors. Rang
   extras are a fallback. On a Pixel the views read
   `CamAPS FX | Auto mode | On | 11.2 | mmol/L`.
 - The value is the first text that is a number with one decimal (mmol/L) or an integer
-  next to `mg/dL`, from 1 to 35 mmol/L. A leading `<` or `>` marks a bound.
+  next to `mg/dL`, from 1 to 35 mmol/L. A leading `<`, `>`, `≤` or `≥` marks a bound.
 - A post within 4 minutes of the last reading is the same reading: dropped if unchanged,
   replacing it if changed. 14 days of readings are kept in `files/readings.csv`.
 - The app shows what it read ("Show CamAPS FX notification") so parsing can be checked on

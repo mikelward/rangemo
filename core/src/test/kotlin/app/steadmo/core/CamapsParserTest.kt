@@ -36,6 +36,18 @@ class CamapsParserTest {
         assertEquals(Bound.ABOVE, CamapsParser.parse(listOf("Auto mode", "On", ">22.2", "mmol/L"))!!.bound)
     }
 
+    @Test fun inclusiveBoundsKeepTheirDirection() {
+        val high = CamapsParser.parse(listOf("CamAPS FX", "Auto mode", "On", "≥22.3", "mmol/L"))!!
+        assertEquals(22.3, high.mmol!!, 1e-9)
+        assertEquals(Bound.AT_LEAST, high.bound)
+        assertEquals("On", high.autoMode)
+        val low = CamapsParser.parse(listOf("Auto mode", "On", "≤2.1", "mmol/L"))!!
+        assertEquals(2.1, low.mmol!!, 1e-9)
+        assertEquals(Bound.AT_MOST, low.bound)
+        assertEquals(Bound.AT_LEAST, CamapsParser.parse(listOf("Auto mode", "On", ">=22.3", "mmol/L"))!!.bound)
+        assertEquals(Bound.AT_MOST, CamapsParser.parse(listOf("Auto mode", "On", "<=2.1", "mmol/L"))!!.bound)
+    }
+
     @Test fun bareIntegersAreNotMmolValues() {
         val status = CamapsParser.parse(listOf("CamAPS FX", "Auto mode", "Off", "12"))!!
         assertNull(status.mmol)
