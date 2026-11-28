@@ -107,7 +107,7 @@ class CamapsShortcutsService : AccessibilityService() {
                 val ok = CamapsShortcuts.find(root, step.path, screen)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                 SteadmoLog.event("shortcuts: tapped \"%s\" at %s: %s", step.label, step.path, if (ok) "done" else "failed")
                 when {
-                    !ok -> finish(task, "gave up: couldn't tap \"${step.label}\"", fail = true)
+                    !ok -> retryOrGiveUp(task, step, now, "gave up: couldn't tap \"${step.label}\"")
                     task.finished -> {
                         finish(task, "tapped ${step.label}, done", fail = false)
                         toast(
@@ -128,7 +128,7 @@ class CamapsShortcutsService : AccessibilityService() {
                 field?.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 val ok = field?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) == true
                 if (!ok) {
-                    finish(task, "gave up: couldn't type into the field at ${step.path}", fail = true, entered = false)
+                    retryOrGiveUp(task, step, now, "gave up: couldn't type into the field at ${step.path}")
                 } else {
                     // Prefill only: Confirm stays with the user.
                     finish(task, "typed ${step.text} g at ${step.path}; done, the user confirms", fail = false)
@@ -147,6 +147,19 @@ class CamapsShortcutsService : AccessibilityService() {
                 }
             }
             is CamapsStep.GiveUp -> finish(task, "gave up: ${step.reason}", fail = true)
+        }
+    }
+
+    private fun retryOrGiveUp(task: CamapsTask, step: CamapsStep, now: Long, giveUpOutcome: String) {
+        if (task.onActionFailed(step, now)) {
+            val retryAt = now + CamapsTask.RETRY_DELAY_MILLIS
+            SteadmoLog.event("shortcuts: retrying in %s ms", CamapsTask.RETRY_DELAY_MILLIS)
+            handler.postDelayed(
+                { step(task, newScreen = false, now = maxOf(System.currentTimeMillis(), retryAt)) },
+                CamapsTask.RETRY_DELAY_MILLIS,
+            )
+        } else {
+            finish(task, giveUpOutcome, fail = true, entered = task.entered)
         }
     }
 
@@ -241,7 +254,10 @@ object CamapsShortcuts {
      */
     fun find(root: AccessibilityNodeInfo, path: List<Int>, screen: ScreenNode): AccessibilityNodeInfo? {
         val node = path.fold(root as AccessibilityNodeInfo?) { node, i -> node?.let { visibleChildren(it).getOrNull(i) } }
-            ?: return null
+        if (node == null) {
+            SteadmoLog.warning("shortcuts: the view at %s disappeared before acting on it", path)
+            return null
+        }
         val expected = path.fold(screen as ScreenNode?) { s, i -> s?.children?.getOrNull(i) } ?: return null
         val now = read(node)
         val same = now.copy(children = emptyList()) == expected.copy(children = emptyList())

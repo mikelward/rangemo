@@ -312,4 +312,59 @@ class CamapsTaskTest {
         )
         assertEquals("meal-entry", RepeatGuard.key(CamapsGoal.MealEntry))
     }
+
+    @Test fun `retries a failed tap after backoff and gives up once retries are exhausted`() {
+        val meal = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val first = meal.next(realHome, now = 350) as CamapsStep.Tap
+        assertEquals("Bolus calculator", first.label)
+        assertTrue(meal.onActionFailed(first, now = 350))
+        // Bursts of content-changed events during the backoff window wait instead of burning retries.
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = 351))
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = 350 + CamapsTask.RETRY_DELAY_MILLIS - 1))
+        // Once backoff elapses, the same button is offered again.
+        val retry = meal.next(realHome, now = 350 + CamapsTask.RETRY_DELAY_MILLIS) as CamapsStep.Tap
+        assertEquals("Bolus calculator", retry.label)
+        assertFalse(meal.finished)
+
+        // Exhausting all retries marks the task finished.
+        var t = 350 + CamapsTask.RETRY_DELAY_MILLIS
+        repeat(CamapsTask.MAX_ACTION_RETRIES - 1) {
+            assertTrue(meal.onActionFailed(retry, now = t))
+            t += CamapsTask.RETRY_DELAY_MILLIS
+            assertEquals(retry, meal.next(realHome, now = t))
+        }
+        assertFalse(meal.onActionFailed(retry, now = t))
+        assertTrue(meal.finished)
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = t + CamapsTask.RETRY_DELAY_MILLIS))
+    }
+
+    @Test fun `retries a failed mode tap and a failed fill, resetting retries per step`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        val tapBoost = boost.next(camapsHome, now = 100) as CamapsStep.Tap
+        assertTrue(boost.finished)
+        assertTrue(boost.onActionFailed(tapBoost, now = 100))
+        assertFalse(boost.finished)
+        assertEquals(tapBoost, boost.next(camapsHome, now = 100 + CamapsTask.RETRY_DELAY_MILLIS))
+        assertTrue(boost.finished)
+
+        val meal = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val tapTab = meal.next(realHome, now = 100) as CamapsStep.Tap
+        // Fail the tab tap 3 times, then succeed on the 4th attempt.
+        var t = 100L
+        repeat(CamapsTask.MAX_ACTION_RETRIES) {
+            assertTrue(meal.onActionFailed(tapTab, now = t))
+            t += CamapsTask.RETRY_DELAY_MILLIS
+            assertEquals(tapTab, meal.next(realHome, now = t))
+        }
+        // Typing on the dialog still gets its own retries, and entered stays false while failing.
+        val fill = meal.next(camapsDialog, now = t + 100) as CamapsStep.Fill
+        assertTrue(meal.entered)
+        assertTrue(meal.onActionFailed(fill, now = t + 100))
+        assertFalse(meal.entered)
+        assertFalse(meal.finished)
+        val retryFill = meal.next(camapsDialog, now = t + 100 + CamapsTask.RETRY_DELAY_MILLIS) as CamapsStep.Fill
+        assertEquals(fill, retryFill)
+        assertTrue(meal.entered)
+        assertFalse(meal.onActionFailed(CamapsStep.Wait, now = t + 100))
+    }
 }

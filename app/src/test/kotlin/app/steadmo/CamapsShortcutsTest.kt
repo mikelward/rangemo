@@ -107,6 +107,9 @@ class CamapsShortcutsTest {
         showing(node(null, null, false, false, carbs))
         assertTrue(CamapsShortcuts.begin(app, CamapsGoal.Meal(20)))
         service.onAccessibilityEvent(event())
+        repeat(CamapsTask.MAX_ACTION_RETRIES) {
+            ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         assertNull(CamapsShortcuts.pending)
         assertTrue(CamapsShortcuts.begin(app, CamapsGoal.Meal(20)))
     }
@@ -200,6 +203,10 @@ class CamapsShortcutsTest {
         showing(node(null, null, false, false, meal))
         CamapsShortcuts.start(CamapsGoal.Meal(20))
         service.onAccessibilityEvent(event())
+        assertTrue(CamapsShortcuts.pending != null)
+        repeat(CamapsTask.MAX_ACTION_RETRIES) {
+            ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         assertNull(CamapsShortcuts.pending)
 
         val carbs = node(hint = "Carbs", editable = true)
@@ -207,8 +214,62 @@ class CamapsShortcutsTest {
         showing(node(null, null, false, false, carbs))
         CamapsShortcuts.start(CamapsGoal.Meal(20))
         service.onAccessibilityEvent(event())
+        assertTrue(CamapsShortcuts.pending != null)
+        repeat(CamapsTask.MAX_ACTION_RETRIES) {
+            ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         assertNull(CamapsShortcuts.pending)
         assertEquals("Couldn't find CamAPS FX's meal entry. 20 g is copied to paste.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `retries a transient failed tap while CamAPS FX is settling and completes the meal`() {
+        var tapAttempts = 0
+        val bolusTab = node(clickable = true).apply { contentDescription = "Bolus calculator" }
+        shadowOf(bolusTab).setOnPerformActionListener { _, _ -> ++tapAttempts >= 2 }
+        showing(node(null, null, false, false, bolusTab))
+        CamapsShortcuts.start(CamapsGoal.Meal(20))
+        service.onAccessibilityEvent(event())
+        assertEquals(1, tapAttempts)
+        assertTrue(CamapsShortcuts.pending != null)
+
+        // Immediate content-changed events during layout don't burn retries early.
+        service.onAccessibilityEvent(event(type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))
+        assertEquals(1, tapAttempts)
+
+        ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, tapAttempts)
+        assertTrue(CamapsShortcuts.pending != null)
+
+        var fillAttempts = 0
+        val carbs = node(hint = "Carbs (g)", editable = true)
+        shadowOf(carbs).setOnPerformActionListener { action, _ ->
+            action != AccessibilityNodeInfo.ACTION_SET_TEXT || ++fillAttempts >= 2
+        }
+        showing(node(null, null, false, false, carbs))
+        service.onAccessibilityEvent(event())
+        assertEquals(1, fillAttempts)
+        assertTrue(CamapsShortcuts.pending != null)
+
+        ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, fillAttempts)
+        assertNull(CamapsShortcuts.pending)
+        assertEquals("20 g entered. Check it, then confirm in CamAPS FX.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `retries a transient failed Boost tap and finishes`() {
+        var attempts = 0
+        val boost = node(text = "Boost", clickable = true)
+        shadowOf(boost).setOnPerformActionListener { _, _ -> ++attempts >= 2 }
+        showing(node(null, null, false, false, boost, node(text = "Ease-off", clickable = true)))
+        CamapsShortcuts.start(CamapsGoal.BOOST)
+        service.onAccessibilityEvent(event())
+        assertEquals(1, attempts)
+        assertTrue(CamapsShortcuts.pending != null)
+
+        ShadowLooper.idleMainLooper(CamapsTask.RETRY_DELAY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, attempts)
+        assertNull(CamapsShortcuts.pending)
+        assertEquals("Set Boost in CamAPS FX, then confirm.", ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `a newer meal replaces an older one`() {
