@@ -36,6 +36,10 @@ class SignalWatchTest {
     private fun allowListener() = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
         .setNotificationListenerAccessGranted(android.content.ComponentName(app, CamapsListener::class.java), true)
 
+    private fun signalAlarm() = alarms.scheduledAlarms.single {
+        shadowOf(it.operation).savedIntent.component?.className == SignalWatchReceiver::class.java.name
+    }
+
     @Test fun `nothing to watch before the first reading`() {
         SignalWatch.run(app, now = 0)
         assertNull(app.posted(3))
@@ -44,7 +48,7 @@ class SignalWatchTest {
     @Test fun `a reading sets the check for 15 minutes later`() {
         val now = System.currentTimeMillis()
         reading(now)
-        assertEquals(now + Heartbeat.QUIET_MILLIS, alarms.peekNextScheduledAlarm()!!.triggerAtTime)
+        assertEquals(now + Heartbeat.QUIET_MILLIS, signalAlarm().triggerAtTime)
         SignalWatch.run(app, now = now + 5 * MINUTE)
         assertNull(app.posted(3))
     }
@@ -58,7 +62,7 @@ class SignalWatchTest {
         assertEquals("No glucose for 15 min", n.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("The sensor, Bluetooth or CamAPS FX may be down"))
         assertEquals(StatusNotifier.CHANNEL_ALERTS, n.channelId)
-        assertEquals(start + 45 * MINUTE, alarms.peekNextScheduledAlarm()!!.triggerAtTime)
+        assertEquals(start + 45 * MINUTE, signalAlarm().triggerAtTime)
 
         reading(start + 20 * MINUTE)
         assertNull(app.posted(3))
