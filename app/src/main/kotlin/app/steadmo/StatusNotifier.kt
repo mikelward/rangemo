@@ -25,6 +25,7 @@ import app.steadmo.core.RangeSide
 import app.steadmo.core.Reading
 import app.steadmo.core.Trend
 import app.steadmo.core.URGENT_LOW_MMOL
+import app.steadmo.core.belowThreshold
 import app.steadmo.core.outOfRangeSince
 import app.steadmo.core.side
 import app.steadmo.core.TrendAlert
@@ -158,7 +159,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             // A reading this old is no use; better gone than wrong.
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
-            .apply { if (side == RangeSide.LOW) addAction(treatedAction()) }
+            .apply { if (latest.belowThreshold(state.lowConfig.lowMmol)) addAction(treatedAction()) }
         val promoted = promote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
         if (promoted) promote(builder, latest, unit)
         SteadmoLog.verbose("notify: status %s, arrow %s, live update %s (asked %s)", latest.display, arrow, promoted, promote)
@@ -225,6 +226,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         latest: Reading,
         unit: GlucoseUnit,
         minutesUntilUrgent: Int? = null,
+        urgentLowMmol: Double = URGENT_LOW_MMOL,
         quiet: Boolean = false,
         fullScreen: Boolean = false,
     ) {
@@ -246,7 +248,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val text = if (minutesUntilUrgent == null) {
             "Treat it now. This repeats until you tap OK or Treated."
         } else {
-            "Heading below ${unit.value(URGENT_LOW_MMOL)} in about $minutesUntilUrgent min. Treat it now."
+            "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. Treat it now."
         }
         val notification = Notification.Builder(context, CHANNEL_URGENT)
             .setSmallIcon(R.drawable.ic_trend_double_down)
@@ -315,11 +317,17 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelUrgentLowTest() = manager.cancel(ID_URGENT_TEST)
 
     /**
-     * The low (< 3.9 mmol/L) alarm when not urgent (SPEC.md §4.8): loops on its
-     * own alarm-stream channel until OK or Treated, and lasts only while
+     * The low alarm when not urgent (SPEC.md §4.8): loops on its own
+     * alarm-stream channel until OK or Treated, and lasts only while
      * [latest] is fresh.
      */
-    fun showLow(latest: Reading, trend: Trend?, unit: GlucoseUnit, quiet: Boolean = false) {
+    fun showLow(
+        latest: Reading,
+        trend: Trend?,
+        unit: GlucoseUnit,
+        lowMmol: Double = LOW_MMOL,
+        quiet: Boolean = false,
+    ) {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return
         val ok = PendingIntent.getBroadcast(
@@ -334,7 +342,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val arrow = trend?.arrow
         val text = listOfNotNull(
             arrow?.label,
-            "Below ${unit.value(LOW_MMOL)}. Tap Treated once you've had carbs.",
+            "Below ${unit.value(lowMmol)}. Tap Treated once you've had carbs.",
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_LOW)
             .setSmallIcon(arrow.drawable())

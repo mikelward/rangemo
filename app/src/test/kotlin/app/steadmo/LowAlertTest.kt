@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.LowAlertConfig
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -213,5 +214,70 @@ class LowAlertTest {
             android.app.NotificationChannel(StatusNotifier.CHANNEL_LOW, "Low", NotificationManager.IMPORTANCE_LOW),
         )
         assertTrue(StatusNotifier.lowSilenced(app))
+    }
+
+    @Test fun `setLowAlertConfig persists thresholds and updates or cancels active low alerts`() {
+        val custom = LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.4)
+        repo.setLowAlertConfig(custom)
+        assertEquals(custom, repo.state.value.lowConfig)
+
+        val reloaded = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        assertEquals(custom, reloaded.state.value.lowConfig)
+
+        // 4.2 triggers Low under custom 4.5 threshold (and status notification offers Treated).
+        post("4.2", 0)
+        val low = app.posted(StatusNotifier.ID_LOW)!!
+        assertTrue(low.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Below 4.5"))
+        assertEquals(listOf("Treated"), app.posted(1)!!.actions.map { it.title })
+
+        // Lowering threshold to 4.3 quietly redraws Low with new threshold text; lowering to 4.0 cancels it.
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.3, urgentLowMmol = 3.4))
+        val redrawn = app.posted(StatusNotifier.ID_LOW)!!
+        assertTrue(redrawn.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Below 4.3"))
+        assertTrue(redrawn.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.0, urgentLowMmol = 3.0))
+        assertNull(app.posted(StatusNotifier.ID_LOW))
+        assertNull(LowAck.lastAlerted(app))
+        assertNull(app.posted(1)!!.actions)
+
+        // Restoring 4.5 alerts again on the next fresh 4.2 reading instead of staying silent for 15 min.
+        repo.setLowAlertConfig(custom)
+        post("4.2", 5 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_LOW))
+
+        // Falling 4.2 -> 3.2 (-0.20/min): lowering urgent threshold from 3.4 to 2.8 switches to Urgent low soon (heading below 2.8).
+        post("3.2", 5 * MINUTE)
+        assertNotNull(app.posted(4))
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 2.8))
+        val urgentSoon = app.posted(4)!!
+        assertTrue(urgentSoon.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Heading below 2.8"))
+        assertTrue(urgentSoon.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // Steady 3.2 (outside 20-min trend window) is urgent under 3.4, then cancels and clears bookkeeping when lowered to 2.8.
+        repo.setLowAlertConfig(custom)
+        post("3.2", 25 * MINUTE)
+        assertNotNull(app.posted(4))
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 2.8))
+        assertNull(app.posted(4))
+        assertNull(UrgentLowAck.alertingSince(app))
+    }
+
+    @Test fun `setLowAlertConfig updates or cancels a shown LOW_SOON alert`() {
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.0))
+        post("6.0", 0)
+        post("5.2", 5 * MINUTE) // -0.16/min -> Low in about 4 min (heading below 4.5)
+        val alert = app.posted(2)!!
+        assertTrue(alert.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Heading below 4.5"))
+
+        // Adjusting threshold slightly keeps LOW_SOON updated quietly.
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.4, urgentLowMmol = 3.0))
+        val updated = app.posted(2)!!
+        assertTrue(updated.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Heading below 4.4"))
+        assertTrue(updated.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // Raising threshold above current 5.2 cancels LOW_SOON.
+        repo.setLowAlertConfig(LowAlertConfig(lowMmol = 5.5, urgentLowMmol = 3.0))
+        assertNull(app.posted(2))
     }
 }

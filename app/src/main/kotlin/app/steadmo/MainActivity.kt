@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
                         unit = state.unit,
                         onSetUnit = repository::setUnit,
                         onBack = { screen = Screen.HOME },
+                        lowAlertConfig = state.lowConfig,
+                        onSetLowAlertConfig = repository::setLowAlertConfig,
                         highAlertConfig = state.highConfig,
                         onSetHighAlertConfig = repository::setHighAlertConfig,
                         mealReminderRules = mealReminderRules,

@@ -174,14 +174,14 @@ class HomeScreenTest {
 
     @Test fun `CamAPS FX shortcuts explains itself before opening settings`() {
         settings()
-        compose.onNodeWithText("Off").assertIsDisplayed()
-        compose.onNodeWithText("CamAPS FX shortcuts").performClick()
+        compose.onNodeWithText("Off").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
         compose.onNodeWithText("Steadmo never delivers insulin", substring = true).assertIsDisplayed()
         compose.onNodeWithText("They're off", substring = true).assertIsDisplayed()
         compose.onNodeWithText("App info").performClick()
         assertEquals(1, appInfo)
 
-        compose.onNodeWithText("CamAPS FX shortcuts").performClick()
+        compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
         compose.onNodeWithText("Open settings").performClick()
         assertEquals(1, shortcutsSettings)
         compose.onNodeWithText("Open settings").assertDoesNotExist()
@@ -189,8 +189,8 @@ class HomeScreenTest {
 
     @Test fun `CamAPS FX shortcuts says when it's on`() {
         settings(shortcuts = true)
-        compose.onNodeWithText("On").assertIsDisplayed()
-        compose.onNodeWithText("CamAPS FX shortcuts").performClick()
+        compose.onNodeWithText("On").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
         compose.onNodeWithText("They're on.").assertIsDisplayed()
         compose.onNodeWithText("App info").assertDoesNotExist()
         compose.onNodeWithText("Close").performClick()
@@ -584,5 +584,48 @@ class HomeScreenTest {
 
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Stuck high").assertDoesNotExist()
+    }
+
+    @Test fun `Low alerts dialog adjusts thresholds and resets to defaults`() {
+        val config = androidx.compose.runtime.mutableStateOf(app.steadmo.core.LowAlertConfig())
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    lowAlertConfig = config.value,
+                    onSetLowAlertConfig = { config.value = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Below 3.9 · Urgent below 3.0").assertIsDisplayed()
+        compose.onNodeWithText("Low alerts").performClick()
+        compose.onNodeWithText("Reset").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Raise low threshold").performScrollTo().performClick()
+        assertEquals(4.0, config.value.lowMmol, 1e-6)
+        compose.onNodeWithContentDescription("Lower low threshold").performScrollTo().performClick()
+        assertEquals(3.9, config.value.lowMmol, 1e-6)
+
+        compose.onNodeWithContentDescription("Raise urgent low threshold").performScrollTo().performClick()
+        assertEquals(3.1, config.value.urgentLowMmol, 1e-6)
+        compose.onNodeWithContentDescription("Lower urgent low threshold").performScrollTo().performClick()
+        assertEquals(3.0, config.value.urgentLowMmol, 1e-6)
+        compose.onNodeWithContentDescription("Lower urgent low threshold").performScrollTo().performClick()
+        assertEquals(2.9, config.value.urgentLowMmol, 1e-6)
+
+        compose.onNodeWithText("Reset").assertIsDisplayed().performClick()
+        assertEquals(app.steadmo.core.LowAlertConfig(), config.value)
+        compose.onNodeWithText("Reset").assertDoesNotExist()
+
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Urgent low").assertDoesNotExist()
+    }
+
+    @Test fun `custom low threshold offers Treated on HomeScreen above 3_9`() {
+        val readings = listOf(app.steadmo.core.Reading(Samples.NOW, 4.2))
+        show(GlucoseState(readings = readings, lowConfig = app.steadmo.core.LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.0)))
+        compose.onNodeWithText("Treated").assertIsDisplayed()
     }
 }

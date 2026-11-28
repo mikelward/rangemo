@@ -42,10 +42,11 @@ object Treatment {
         now: Long,
         treatedAt: Long?,
         staleMillis: Long,
+        lowConfig: LowAlertConfig = LowAlertConfig(),
     ): RecheckOutcome {
         if (latest == null || now - latest.timeMillis >= staleMillis) return RecheckOutcome.STALE
-        if (UrgentLow.isUrgent(latest, trend)) return RecheckOutcome.URGENT_LOW
-        if (latest.side() != RangeSide.LOW) return RecheckOutcome.RECOVERED
+        if (UrgentLow.isUrgent(latest, trend, lowConfig)) return RecheckOutcome.URGENT_LOW
+        if (!latest.belowThreshold(lowConfig.lowMmol)) return RecheckOutcome.RECOVERED
         if (isRecovering(trend, treatedAt, now)) return RecheckOutcome.RECOVERING
         return RecheckOutcome.LOW
     }

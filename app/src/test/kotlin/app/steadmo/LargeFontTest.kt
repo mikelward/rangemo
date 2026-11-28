@@ -258,4 +258,17 @@ class LargeFontTest {
             compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
         }
     }
+
+    @Test fun lowAlertsDialog() {
+        setLargeFontContent {
+            LowAlertsDialog(
+                config = app.steadmo.core.LowAlertConfig(),
+                unit = GlucoseUnit.MMOL,
+                onChange = {},
+                onDismiss = {},
+            )
+        }
+        compose.onNodeWithText("3.9 mmol/L").performScrollTo().assertSingleLine("3.9 mmol/L")
+        compose.onNodeWithText("3.0 mmol/L").performScrollTo().assertSingleLine("3.0 mmol/L")
+    }
 }

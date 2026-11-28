@@ -24,6 +24,10 @@ fun Reading.side(): RangeSide = when {
 /** Readings further apart than this leave glucose unknown between them. */
 const val MAX_READING_GAP_MILLIS = 15 * 60_000L
 
+/** Below [thresholdMmol] (within [LINE_SLACK_MMOL] so mg/dL lines match). */
+fun Reading.belowThreshold(thresholdMmol: Double): Boolean =
+    bound == Bound.BELOW || mmol < thresholdMmol - LINE_SLACK_MMOL
+
 /** Above [thresholdMmol] (within [LINE_SLACK_MMOL] so mg/dL lines match). */
 fun Reading.aboveThreshold(thresholdMmol: Double): Boolean =
     bound == Bound.ABOVE || mmol > thresholdMmol + LINE_SLACK_MMOL

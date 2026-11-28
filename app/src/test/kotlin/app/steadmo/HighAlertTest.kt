@@ -265,6 +265,12 @@ class HighAlertTest {
 
         repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 13.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
         assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertNull(HighAck.lastAlerted(app))
+
+        // Restoring 11.0 alerts again on the next reading instead of staying silent for 60 min.
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 11.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
+        post("12.0", 5 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
     }
 
     @Test fun `old replayed readings do not sound Very high or Stuck high`() {
