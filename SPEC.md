@@ -281,7 +281,7 @@ kept in memory for a bug report the user sends.
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
-Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report and CamAPS FX shortcuts, each with its current value, and each opens its dialog (plus Test urgent low alarm, §4.17).
+Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts and Test alerts, each with its current value, and each opens its dialog.
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
 Dialog content scrolls when it doesn't fit.
@@ -319,8 +319,9 @@ stretches without opening Steadmo:
 - **Listener auto-rebind**: when the 15-minute signal-loss check fires and notification
   access is still granted but `CamapsListener` is disconnected, Steadmo requests a rebind
   before posting the warning.
-- **Test urgent low alarm**: ⋮ → Settings → Test urgent low alarm posts a test alarm on the
-  Urgent low channel (its own notification ID, without touching real alarm acknowledgement
+- **Test alerts**: ⋮ → Settings → Test alerts opens a dialog to fire a test notification for
+  each alert tier — Urgent low, Low, Very high, and Stuck high — on its real channel and
+  sound using its own test notification ID (without touching real alarm acknowledgement
   state) so sound, vibration and Do Not Disturb can be verified on a real phone.
 - **Home screen checks**: Steadmo surfaces cards at the top of the home screen with an
   amber warning border and exclamation triangle when something could silence or delay

@@ -11,7 +11,7 @@
 - [x] Unit tests for `:core` and `:app` (Robolectric), Roborazzi screenshots in light and
       dark, and a 95% line-coverage gate (Kover), all in CI.
 - [x] Follow the system light or dark setting.
-- [ ] Try on a real phone: check the parsed text and the arrow against CamAPS FX's own.
+- [x] Try on a real phone: check the parsed text and the arrow against CamAPS FX's own.
 - [ ] Map CamAPS FX's arrow image (logged as a pixel hash) to `TrendArrow`, and show
       both if they disagree.
 - [ ] Read Boost and Ease-off state, if the notification shows it.
@@ -42,8 +42,8 @@
 - [x] CamAPS FX shortcuts: an accessibility service, limited to CamAPS FX, that takes the
       meal, Boost and Ease-off buttons (app and widget) to their CamAPS FX screens and types
       a meal's carbs, never delivering (SPEC.md §4.6). Mapped from v1.4 screenshots.
-- [ ] Check the shortcuts on a real phone against the logged screens (tab class names, the
-      Carbs cell, the dialog field), and what Boost does when it's already on.
+- [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
+      device; still check Boost when already on and Ease-off).
 - [ ] Play policy check for the AccessibilityService API (declaration form, prominent
       disclosure) before a Play release (maintainer's call).
 
@@ -80,7 +80,7 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       `MY_PACKAGE_REPLACED`) and auto-rebind the listener on signal loss (SPEC.md §4.17).
 - [x] Doze-proof stale widget redraws (`WidgetStaleReceiver`), disconnected listener
       reconnect banner, Do Not Disturb alarm-blocking check, Android 16 Live Update
-      permission check, and Settings → Test urgent low alarm (SPEC.md §4.17).
+      permission check, and Settings → Test alerts (SPEC.md §4.17).
 - [ ] Pump connection: find what CamAPS FX's notifications say when it loses the pump
       (bug report while disconnected), then warn, and say so on the Boost and meal buttons.
 - [x] Urgent low alarm below 3.0 mmol/L (or at/below 3.9 heading below 3.0 within 20 min)
@@ -101,8 +101,9 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       and OK (maintainer's call; SPEC.md §4.8).
 - [ ] Play policy check for `USE_FULL_SCREEN_INTENT` before a Play release (Play grants it
       by default only to alarm and calling apps).
-- [ ] Tests for each alert path, including DND on and off, before any CamAPS FX alert is
-      silenced.
+- [x] In-app Settings → Test alerts for each tier (Urgent low, Low, Very high, Stuck high)
+      so every alert path can be verified on a phone with Do Not Disturb on and off before
+      silencing any CamAPS FX alert.
 
 ## Phase 3: more sources
 

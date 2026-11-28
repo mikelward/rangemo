@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                         shortcutsOn = shortcutsOn,
                         onOpenShortcutsSettings = ::openAccessibilitySettings,
                         onOpenAppInfo = ::openAppInfo,
-                        onTestUrgentLow = ::testUrgentLow,
+                        onTestAlert = ::testAlert,
                     )
                     return@SteadmoTheme
                 }
@@ -485,14 +485,14 @@ class MainActivity : ComponentActivity() {
         android.widget.Toast.makeText(this, "Reconnecting to CamAPS FX…", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** Fires a test alarm on the urgent low channel from Settings (SPEC.md §4.17). */
-    private fun testUrgentLow() {
-        SteadmoLog.event("ui: testing urgent low alarm")
+    /** Fires a test notification for [kind] from Settings → Test alerts (SPEC.md §4.17). */
+    private fun testAlert(kind: TestAlert) {
+        SteadmoLog.event("ui: testing alert %s", kind)
         if (!notificationsAllowed) {
-            android.widget.Toast.makeText(this, "Allow notifications first to test the alarm.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Allow notifications first to test alerts.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        StatusNotifier(this).showUrgentLowTest()
+        StatusNotifier(this).showTestAlert(kind)
     }
 
     /** Accessibility settings, where the user turns CamAPS FX shortcuts on or off. */

@@ -145,16 +145,35 @@ class ReliabilityTest {
         assertFalse(Reliability.liveUpdatesAllowed(app))
     }
 
-    @Test fun `test urgent low alarm posts on its own id and OK stops it without acknowledging real lows`() {
+    @Test fun `test alerts post on their own ids and OK stops each without acknowledging real alerts`() {
         app.allowNotifications()
         UrgentLowAck.clear(app)
-        StatusNotifier(app).showUrgentLowTest()
-        val posted = app.posted(StatusNotifier.ID_URGENT_TEST)
-        assertTrue(posted != null)
-        assertEquals(StatusNotifier.CHANNEL_URGENT, posted!!.channelId)
+        LowAck.clear(app)
+        VeryHighAck.clear(app)
+        HighAck.clear(app)
 
-        UrgentLowAckReceiver().onReceive(app, Intent(UrgentLowAckReceiver.ACTION_TEST_OK))
-        assertEquals(null, app.posted(StatusNotifier.ID_URGENT_TEST))
+        val cases = listOf(
+            Triple(TestAlert.URGENT_LOW, StatusNotifier.ID_URGENT_TEST, StatusNotifier.CHANNEL_URGENT to true),
+            Triple(TestAlert.LOW, StatusNotifier.ID_LOW_TEST, StatusNotifier.CHANNEL_LOW to true),
+            Triple(TestAlert.VERY_HIGH, StatusNotifier.ID_VERY_HIGH_TEST, StatusNotifier.CHANNEL_VERY_HIGH to true),
+            Triple(TestAlert.HIGH, StatusNotifier.ID_HIGH_TEST, StatusNotifier.CHANNEL_HIGH to false),
+        )
+        for ((kind, id, expected) in cases) {
+            val (channel, insistent) = expected
+            StatusNotifier(app).showTestAlert(kind)
+            val posted = app.posted(id)!!
+            assertEquals(channel, posted.channelId)
+            assertEquals(insistent, posted.flags and android.app.Notification.FLAG_INSISTENT != 0)
+
+            UrgentLowAckReceiver().onReceive(
+                app,
+                Intent(UrgentLowAckReceiver.ACTION_TEST_OK).putExtra(UrgentLowAckReceiver.EXTRA_TEST_ID, id),
+            )
+            assertEquals(null, app.posted(id))
+        }
         assertEquals(null, UrgentLowAck.get(app))
+        assertEquals(null, LowAck.get(app))
+        assertEquals(null, VeryHighAck.get(app))
+        assertEquals(null, HighAck.get(app))
     }
 }

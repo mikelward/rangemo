@@ -79,7 +79,7 @@ fun SettingsScreen(
     shortcutsOn: Boolean = false,
     onOpenShortcutsSettings: () -> Unit = {},
     onOpenAppInfo: () -> Unit = {},
-    onTestUrgentLow: () -> Unit = {},
+    onTestAlert: (TestAlert) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     // Saved, so a dialog stays open across rotation; back closes it.
@@ -121,7 +121,7 @@ fun SettingsScreen(
             }
             SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
             SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
-            SettingRow("Test urgent low alarm", "Check sound, vibration and Do Not Disturb") { onTestUrgentLow() }
+            SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
         }
     }
     val close = { showing = null }
@@ -168,6 +168,7 @@ fun SettingsScreen(
             onOpenAppInfo = { close(); onOpenAppInfo() },
             onDismiss = close,
         )
+        TEST_ALERTS -> TestAlertsDialog(onTest = onTestAlert, onDismiss = close)
     }
 }
 
@@ -352,12 +353,53 @@ private fun ThresholdStepper(
     }
 }
 
+/** Fires a test notification for each alert tier without touching real alarm state (SPEC.md §4.17). */
+@Composable
+internal fun TestAlertsDialog(
+    onTest: (TestAlert) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Test alerts") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Try each alert tone without changing real alarms. Test with Do Not Disturb on and off, and keep CamAPS FX and sensor alarms on.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TestAlertButton("Urgent low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.URGENT_LOW) }
+                TestAlertButton("Low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.LOW) }
+                TestAlertButton("Very high", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.VERY_HIGH) }
+                TestAlertButton("Stuck high", "Plays once · obeys Do Not Disturb") { onTest(TestAlert.HIGH) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun TestAlertButton(title: String, detail: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 private const val UNITS = "units"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
 private const val SHORTCUTS = "shortcuts"
+private const val TEST_ALERTS = "test_alerts"
 
 /** A setting's name and its current value; tapping opens its dialog. */
 @Composable
