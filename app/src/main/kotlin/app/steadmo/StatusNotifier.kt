@@ -31,6 +31,7 @@ import app.steadmo.core.side
 import app.steadmo.core.TrendAlert
 import app.steadmo.core.isLow
 import app.steadmo.core.AlertKind
+import app.steadmo.core.CamapsMode
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.TrendArrow
 
@@ -175,7 +176,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                         addAction(treatedAction())
                         addAction(easeOffAction(requestCode = 27))
                     }
-                    side == RangeSide.HIGH -> addAction(boostAction(requestCode = 26))
+                    side == RangeSide.HIGH -> addAction(
+                        if (activeMode?.mode == CamapsMode.BOOST) {
+                            bolusAction(requestCode = 34)
+                        } else {
+                            boostAction(requestCode = 26)
+                        },
+                    )
                 }
             }
         val promoted = promote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
@@ -211,7 +218,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
      * Shows [alert] until its reading, taken at [readingTime], is stale. [quiet]
      * updates one already showing (e.g. in a new unit) without sounding again.
      */
-    fun showAlert(alert: TrendAlert, readingTime: Long, quiet: Boolean = false) {
+    fun showAlert(alert: TrendAlert, readingTime: Long, quiet: Boolean = false, boostActive: Boolean = false) {
         val remaining = STALE_MILLIS - (clock() - readingTime)
         if (remaining <= 0) {
             SteadmoLog.event("notify: alert %s for a stale reading not shown", alert.kind)
@@ -234,7 +241,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     addAction(treatedAction())
                     addAction(easeOffAction(requestCode = 29, cancelId = ID_ALERT))
                 } else {
-                    addAction(boostAction(requestCode = 28, cancelId = ID_ALERT))
+                    addAction(
+                        if (boostActive) {
+                            bolusAction(requestCode = 35, cancelId = ID_ALERT)
+                        } else {
+                            boostAction(requestCode = 28, cancelId = ID_ALERT)
+                        },
+                    )
                 }
             }
             .addExtras(android.os.Bundle().apply { putString(EXTRA_KIND, alert.kind.name) })
@@ -431,10 +444,17 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     /**
      * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
-     * channel until OK or Boost, and lasts only while [latest] is fresh.
+     * channel until OK or Boost/Bolus, and lasts only while [latest] is fresh.
      */
-    fun showVeryHigh(latest: Reading, trend: Trend?, unit: GlucoseUnit, quiet: Boolean = false): Boolean {
-        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+    fun showVeryHigh(
+        latest: Reading,
+        trend: Trend?,
+        unit: GlucoseUnit,
+        quiet: Boolean = false,
+        boostEndsAt: Long? = null,
+    ): Boolean {
+        val now = clock()
+        val remaining = STALE_MILLIS - (now - latest.timeMillis)
         if (remaining <= 0) return false
         val ok = PendingIntent.getBroadcast(
             context, 20,
@@ -447,10 +467,17 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, latest.timeMillis + STALE_MILLIS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val boostUntil = boostEndsAt?.takeIf { it > now }?.let {
+            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
+        }
         val arrow = trend?.arrow
         val text = listOfNotNull(
             arrow?.label,
-            "Check your pump site and ketones. Tap Boost or Snooze 5 min.",
+            if (boostUntil != null) {
+                "Boost is on until $boostUntil — still very high. Check your pump site and ketones."
+            } else {
+                "Check your pump site and ketones. Tap Boost or Snooze 5 min."
+            },
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_VERY_HIGH)
             .setSmallIcon(arrow.drawable())
@@ -458,11 +485,18 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setColor(HighColor.toArgb())
             .setContentTitle("Very high: ${unit.reading(latest)} ${unit.label}")
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(boostAction(requestCode = 22, cancelId = ID_VERY_HIGH))
+            .addAction(
+                if (boostUntil != null) {
+                    bolusAction(requestCode = 32, cancelId = ID_VERY_HIGH)
+                } else {
+                    boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
+                },
+            )
             .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
@@ -485,8 +519,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         thresholdMmol: Double,
         highMinutes: Long,
         quiet: Boolean = false,
+        boostEndsAt: Long? = null,
     ): Boolean {
-        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+        val now = clock()
+        val remaining = STALE_MILLIS - (now - latest.timeMillis)
         if (remaining <= 0) return false
         val ok = PendingIntent.getBroadcast(
             context, 23,
@@ -499,10 +535,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .putExtra(HighAckReceiver.EXTRA_EXPIRES, latest.timeMillis + STALE_MILLIS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val boostUntil = boostEndsAt?.takeIf { it > now }?.let {
+            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
+        }
         val arrow = trend?.arrow
+        val detail = "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}"
         val text = listOfNotNull(
             arrow?.label,
-            "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}.",
+            if (boostUntil != null) "$detail (Boost on until $boostUntil)." else "$detail.",
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_HIGH)
             .setSmallIcon(arrow.drawable())
@@ -510,11 +550,18 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setColor(HighColor.toArgb())
             .setContentTitle("High: ${unit.reading(latest)} ${unit.label}")
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(boostAction(requestCode = 25, cancelId = ID_HIGH))
+            .addAction(
+                if (boostUntil != null) {
+                    bolusAction(requestCode = 33, cancelId = ID_HIGH)
+                } else {
+                    boostAction(requestCode = 25, cancelId = ID_HIGH)
+                },
+            )
             .addAction(Notification.Action.Builder(null, "Snooze 5 min", ok).build())
             .setOnlyAlertOnce(quiet)
             .build()
@@ -529,6 +576,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     private fun easeOffAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
         camapsModeAction("Ease-off", "ease-off", requestCode, cancelId)
+
+    private fun bolusAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
+        camapsModeAction("Bolus", "meal", requestCode, cancelId)
 
     private fun camapsModeAction(label: String, modePath: String, requestCode: Int, cancelId: Int): Notification.Action =
         Notification.Action.Builder(

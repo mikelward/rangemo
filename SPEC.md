@@ -118,10 +118,11 @@ reading, or sooner when a newer reading no longer calls for it. In priority orde
 4. **Rising fast**: a double up arrow.
 
 High soon and Rising fast offer Boost (opening CamAPS FX's Boost dialog to set and confirm
-manually, and snoozing high trend alerts for the configured high snooze), defer when Stuck
-high or Very high (§4.18) already apply, and hold off for 45 minutes after Treated (§4.10).
-Low soon and Falling fast offer Treated and Ease-off (both snoozing low trend alerts for the
-configured low snooze).
+manually) — or Bolus (opening CamAPS FX's meal / bolus entry) when Boost is already active
+(§4.6) — both snoozing high trend alerts for the configured high snooze; they defer when
+Stuck high or Very high (§4.18) already apply, and hold off for 45 minutes after Treated
+(§4.10). Low soon and Falling fast offer Treated and Ease-off (both snoozing low trend
+alerts for the configured low snooze).
 
 ### 4.3 Live Update
 
@@ -131,12 +132,12 @@ showing. The status bar chip shows the value (without units, capped at 7 charact
 shows it in full) next to the arrow icon. The promoted card
 reads "Low: 3.6 mmol/L", says how long it has been out of range, and shows a progress bar
 on a 2–14 scale (red, green, amber) with the value marked. High status notifications offer
-Boost; low ones offer Treated and Ease-off. When an active Boost or Ease-off countdown has
-been observed on CamAPS FX's home screen (§4.6), the status notification shows its end time
-(e.g. "Boost until 15:30") until it expires or is cancelled. The notification is demoted
-once a reading is back in range and no low is on the way. It needs
-`POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On Android 15 the
-same notification posts unpromoted.
+Boost (or Bolus when Boost is already active); low ones offer Treated and Ease-off. When an
+active Boost or Ease-off countdown has been observed on CamAPS FX's home screen (§4.6), the
+status notification shows its end time (e.g. "Boost until 15:30") until it expires or is
+cancelled. The notification is demoted once a reading is back in range and no low is on the
+way. It needs `POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On
+Android 15 the same notification posts unpromoted.
 
 ### 4.5 Home screen widget
 
@@ -372,24 +373,33 @@ stretches without opening Steadmo:
   configurable from 12.0 to 22.0 in 0.5 mmol/L steps, always at least 0.5 above Stuck high)
   or above the sensor's range, when not visibly falling (`↘`/`↓`/`⇊`). Sounds on its own
   "Very high" channel: a bundled three-note ascending C-major chime (`C5 → E5 → G5`) on the
-  alarm stream with the alarm category and bypass-DND request, looping until Boost or Snooze
-  5 min (no full-screen takeover). Boost (from the alarm, status notification, home screen
-  or widget; opening CamAPS FX's Boost dialog to set and confirm manually) quiets both Very
-  high and Stuck high for the configured high snooze (default 60 minutes; 15, 30, 45, 60, 90
-  or 120 min); Snooze 5 min (or swiping it away) quiets them for 5 minutes; ignored, Very
-  high repeats every configured high snooze interval and quietly updates its text on
-  intermediate readings. Jitter below the Very high threshold or a falling arrow hides the
-  alarm while keeping the snooze; recovery to or below the Stuck high threshold clears it.
+  alarm stream with the alarm category and bypass-DND request, looping until Boost/Bolus or
+  Snooze 5 min (no full-screen takeover). Boost (from the alarm, status notification, home
+  screen or widget; opening CamAPS FX's Boost dialog to set and confirm manually), Bolus
+  (from the alarm when Boost is already active), or starting or extending Boost directly in
+  CamAPS FX (§4.6) quiets both Very high and Stuck high for the configured high snooze
+  (default 60 minutes; 15, 30, 45, 60, 90 or 120 min); Snooze 5 min (or swiping it away)
+  quiets them for 5 minutes; ignored, Very high repeats every configured high snooze
+  interval and quietly updates its text on intermediate readings. Jitter below the Very high
+  threshold or a falling arrow hides the alarm while keeping the snooze; recovery to or
+  below the Stuck high threshold clears it.
 - **Stuck high**: continuously above the configured threshold (default > 10.0 mmol/L /
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
   not visibly falling and not Very high. Sounds once (non-looping) on its own "High" channel:
   a bundled three-note high chime (`G5 · G5 · G5`) with normal notification usage that obeys
-  Do Not Disturb. Boost quiets Stuck high for the configured high snooze and Snooze 5 min
-  (or swiping it away) quiets it for 5 minutes, both without blocking Very high if glucose
-  climbs past the Very high threshold; ignored, it repeats every configured high snooze
-  interval and quietly updates its text on intermediate readings. Recovery to or below the
-  Stuck high threshold clears the snooze.
+  Do Not Disturb. Boost, Bolus (when Boost is already active), or starting or extending
+  Boost directly in CamAPS FX quiets Stuck high for the configured high snooze and Snooze 5
+  min (or swiping it away) quiets it for 5 minutes, both without blocking Very high if
+  glucose climbs past the Very high threshold; ignored, it repeats every configured high
+  snooze interval and quietly updates its text on intermediate readings. Recovery to or
+  below the Stuck high threshold clears the snooze.
+- **When Boost is already active**: if Very high or Stuck high alerts while a Boost
+  countdown is running (§4.6), the notification notes the Boost end time (e.g. "Boost is on
+  until 15:30 — still very high. Check your pump site and ketones.") and offers **Bolus**
+  (opening CamAPS FX's meal / bolus entry to confirm manually) instead of Boost. When Boost
+  ends or is cancelled, any still-showing high notification quietly updates back to Boost.
+  Observing the same already-running Boost again does not re-snooze the check.
 - ⋮ → Settings → High alerts adjusts both thresholds (formatted in the chosen display unit),
   the Stuck high duration and Snooze after acting, with a Reset button to restore defaults.
 - Both add to CamAPS FX's and the sensor's own high alarms and never replace them.

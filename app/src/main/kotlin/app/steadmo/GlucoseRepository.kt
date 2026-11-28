@@ -106,13 +106,14 @@ class GlucoseRepository(
         val latest = current.latest ?: return
         val trend = current.trend
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
+        val boostEndsAt = activeBoostEndsAt()
         notifier.showStatus(current, promote())
         // Redraw a shown alert in the new unit, quietly and with its original expiry.
         val time = shownAlertTime
         val redrawn = alerts.applying(latest, trend, unit, current.highConfig, highSince, current.lowConfig)
         // Only one still on screen: a dismissed alert must not come back.
         if (redrawn != null && time != null && redrawn.kind == shownAlert && notifier.alertShowing()) {
-            notifier.showAlert(redrawn, time, quiet = true)
+            notifier.showAlert(redrawn, time, quiet = true, boostActive = boostEndsAt != null)
         }
         // Likewise the low, urgent low, high and very high alarms, without restarting their sounds.
         if (notifier.lowShowing()) {
@@ -132,11 +133,11 @@ class GlucoseRepository(
             )
         }
         if (notifier.veryHighShowing()) {
-            notifier.showVeryHigh(latest, trend, unit, quiet = true)
+            notifier.showVeryHigh(latest, trend, unit, quiet = true, boostEndsAt = boostEndsAt)
         }
         if (notifier.highShowing() && highSince != null) {
             val highMinutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
-            notifier.showHigh(latest, trend, unit, current.highConfig.stuckHighMmol, highMinutes, quiet = true)
+            notifier.showHigh(latest, trend, unit, current.highConfig.stuckHighMmol, highMinutes, quiet = true, boostEndsAt = boostEndsAt)
         }
     }
 
@@ -232,7 +233,10 @@ class GlucoseRepository(
         } else if (HighAlert.isStuckHigh(latest, trend, highSince, normalized)) {
             if (notifier.highShowing()) {
                 val highMinutes = maxOf(1L, (latest.timeMillis - highSince!!) / 60_000L)
-                notifier.showHigh(latest, trend, current.unit, normalized.stuckHighMmol, highMinutes, quiet = true)
+                notifier.showHigh(
+                    latest, trend, current.unit, normalized.stuckHighMmol, highMinutes,
+                    quiet = true, boostEndsAt = activeBoostEndsAt(),
+                )
             }
         } else if (notifier.highShowing()) {
             notifier.cancelHigh()
@@ -326,6 +330,7 @@ class GlucoseRepository(
     /** The very high looping alarm for a fresh reading (SPEC.md §4.18). */
     private fun veryHigh(latest: Reading, trend: Trend?, fresh: Boolean) {
         val config = _state.value.highConfig
+        val boostEndsAt = activeBoostEndsAt()
         when (
             VeryHigh.decide(
                 latest,
@@ -338,7 +343,7 @@ class GlucoseRepository(
         ) {
             VeryHigh.Decision.ALERT ->
                 if (fresh) {
-                    if (notifier.showVeryHigh(latest, trend, _state.value.unit)) {
+                    if (notifier.showVeryHigh(latest, trend, _state.value.unit, boostEndsAt = boostEndsAt)) {
                         VeryHighAck.recordAlert(appContext, latest.timeMillis)
                     }
                 } else {
@@ -346,7 +351,7 @@ class GlucoseRepository(
                 }
             VeryHigh.Decision.KEEP ->
                 if (fresh && notifier.veryHighShowing()) {
-                    notifier.showVeryHigh(latest, trend, _state.value.unit, quiet = true)
+                    notifier.showVeryHigh(latest, trend, _state.value.unit, quiet = true, boostEndsAt = boostEndsAt)
                 }
             VeryHigh.Decision.SNOOZED -> SteadmoLog.event("very high: snoozed; not sounding")
             VeryHigh.Decision.FALLING -> {
@@ -362,8 +367,9 @@ class GlucoseRepository(
     }
 
     /**
-     * Tapping Boost from Steadmo, the widget, or a notification snoozes high
-     * trend alerts and any active high alert for the configured high snooze
+     * Tapping Boost from Steadmo, the widget, or a notification — or observing
+     * a newly started or extended Boost in CamAPS FX — snoozes high trend
+     * alerts and any active high alert for the configured high snooze
      * (SPEC.md §4.18).
      */
     @Synchronized
@@ -433,6 +439,7 @@ class GlucoseRepository(
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
     private fun high(latest: Reading, trend: Trend?, highSince: Long?, fresh: Boolean) {
         val config = _state.value.highConfig
+        val boostEndsAt = activeBoostEndsAt()
         when (
             HighAlert.decide(
                 latest,
@@ -447,7 +454,7 @@ class GlucoseRepository(
             HighAlert.Decision.ALERT ->
                 if (fresh) {
                     val minutes = maxOf(config.stuckHighMinutes.toLong(), (latest.timeMillis - highSince!!) / 60_000L)
-                    if (notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes)) {
+                    if (notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes, boostEndsAt = boostEndsAt)) {
                         HighAck.recordAlert(appContext, latest.timeMillis)
                     }
                 } else {
@@ -456,7 +463,7 @@ class GlucoseRepository(
             HighAlert.Decision.KEEP ->
                 if (fresh && notifier.highShowing() && highSince != null) {
                     val minutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
-                    notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes, quiet = true)
+                    notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes, quiet = true, boostEndsAt = boostEndsAt)
                 }
             HighAlert.Decision.SNOOZED -> SteadmoLog.event("high: acknowledged recently; not sounding")
             HighAlert.Decision.FALLING -> {
@@ -626,10 +633,45 @@ class GlucoseRepository(
         return ActiveCamapsMode(mode, endsAt)
     }
 
+    private fun activeBoostEndsAt(now: Long = clock()): Long? =
+        _state.value.activeMode?.takeIf { it.mode == CamapsMode.BOOST && it.isActive(now) }?.endsAtMillis
+
+    /**
+     * Quietly redraws any currently-showing high notifications so their text
+     * and action button (`Boost` vs `Bolus`) stay in sync when Boost starts,
+     * changes, is cancelled, or expires (SPEC.md §4.18).
+     */
+    private fun redrawHighNotifications(now: Long = clock()) {
+        val current = _state.value
+        val latest = current.latest ?: return
+        val trend = current.trend
+        val boostEndsAt = activeBoostEndsAt(now)
+        val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
+        if (notifier.veryHighShowing()) {
+            notifier.showVeryHigh(latest, trend, current.unit, quiet = true, boostEndsAt = boostEndsAt)
+        }
+        if (notifier.highShowing() && highSince != null) {
+            val highMinutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
+            notifier.showHigh(
+                latest, trend, current.unit, current.highConfig.stuckHighMmol, highMinutes,
+                quiet = true, boostEndsAt = boostEndsAt,
+            )
+        }
+        val activeAlert = shownAlert ?: notifier.shownAlertKind()
+        if (activeAlert != null && !activeAlert.isLow && notifier.alertShowing()) {
+            val updated = alerts.applying(latest, trend, current.unit, current.highConfig, highSince, current.lowConfig)
+            if (updated != null && updated.kind == activeAlert) {
+                notifier.showAlert(updated, shownAlertTime ?: latest.timeMillis, quiet = true, boostActive = boostEndsAt != null)
+            }
+        }
+    }
+
     /**
      * Updates active Boost / Ease-off state observed on CamAPS FX's home screen
      * (SPEC.md §4.6). Ignores sub-minute countdown jitter so ticking seconds do
-     * not spam disk writes, notifications or widgets.
+     * not spam disk writes, notifications or widgets. Starting or extending
+     * Boost directly in CamAPS FX snoozes active high alerts for 60 minutes
+     * (SPEC.md §4.18).
      */
     @Synchronized
     fun onCamapsModeObserved(observation: ModeObservation, now: Long = clock()) {
@@ -642,12 +684,14 @@ class GlucoseRepository(
                 _state.update { it.copy(activeMode = null) }
                 ActiveModeExpiry.schedule(appContext, null, now)
                 notifier.showStatus(_state.value, promote())
+                redrawHighNotifications(now)
             }
             is ModeObservation.Active -> {
                 val active = observation.active
                 if (!active.isActive(now)) return
                 val prev = _state.value.activeMode?.takeIf { it.isActive(now) }
                 if (active.sameAs(prev)) return
+                val autoSnooze = active.isNewOrExtendedBoost(prev, now)
                 SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, active.remainingMinutes(now))
                 settings.edit()
                     .putString(KEY_ACTIVE_MODE, active.mode.name)
@@ -655,7 +699,9 @@ class GlucoseRepository(
                     .apply()
                 _state.update { it.copy(activeMode = active) }
                 ActiveModeExpiry.schedule(appContext, active, now)
+                if (autoSnooze) onBoostTapped(now)
                 notifier.showStatus(_state.value, promote())
+                redrawHighNotifications(now)
             }
         }
     }
@@ -670,14 +716,17 @@ class GlucoseRepository(
         _state.update { it.copy(activeMode = null) }
         ActiveModeExpiry.schedule(appContext, null, now)
         if (redrawStatus) notifier.showStatus(_state.value, promote())
+        redrawHighNotifications(now)
     }
 
     /** Runs when [ActiveModeExpiryReceiver] fires: prunes expired state and redraws status even across restarts. */
     @Synchronized
     fun onActiveModeExpired(now: Long = clock()) {
+        val hadActiveMode = _state.value.activeMode != null
         pruneActiveMode(now)
         ActiveModeExpiry.schedule(appContext, _state.value.activeMode, now)
         notifier.showStatus(_state.value, promote())
+        if (!hadActiveMode) redrawHighNotifications(now)
     }
 
     /** A Live Update while out of range, or while a low is on the way. */
@@ -771,7 +820,7 @@ class GlucoseRepository(
                     boostAt = HighAck.lastBoost(appContext),
                 )?.let { alert ->
                     SteadmoLog.event("alerts: %s (%s)", alert.kind, alert.title)
-                    notifier.showAlert(alert, it.timeMillis)
+                    notifier.showAlert(alert, it.timeMillis, boostActive = activeBoostEndsAt() != null)
                     shownAlert = alert.kind
                     shownAlertTime = it.timeMillis
                     alertPrefs.edit().putLong(alert.kind.name, lastAlerted.getValue(alert.kind)).apply()

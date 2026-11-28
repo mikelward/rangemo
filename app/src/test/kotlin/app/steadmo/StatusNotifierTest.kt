@@ -255,4 +255,64 @@ class StatusNotifierTest {
         assertEquals("steadmo://widget/camaps/boost", boost.dataString)
         assertEquals(StatusNotifier.ID_ALERT, boost.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
+
+    @Test
+    fun `high notifications offer Bolus instead of Boost when Boost is already active`() {
+        app.allowNotifications()
+        val endsAt = 7 * MINUTE + 90 * MINUTE
+        val until = android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date(endsAt))
+
+        // High status notification with active Boost -> Bolus; with Ease-off or expired Boost -> Boost.
+        val highState = state.copy(readings = listOf(Reading(7 * MINUTE, 12.0)), trend = null)
+        notifier.showStatus(highState.copy(activeMode = ActiveCamapsMode(CamapsMode.BOOST, endsAt)), promote = true)
+        val statusBoost = app.posted(1)!!
+        assertEquals(listOf("Bolus"), statusBoost.actions.map { it.title })
+        val statusBolus = org.robolectric.Shadows.shadowOf(statusBoost.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/meal", statusBolus.dataString)
+        assertEquals(0, statusBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+
+        notifier.showStatus(highState.copy(activeMode = ActiveCamapsMode(CamapsMode.EASE_OFF, endsAt)), promote = true)
+        assertEquals(listOf("Boost"), app.posted(1)!!.actions.map { it.title })
+
+        // High trend alert with active Boost -> Bolus cancelling ID_ALERT.
+        notifier.showAlert(TrendAlert(AlertKind.RISING_FAST, TrendArrow.DOUBLE_UP, "Rising fast", ""), 7 * MINUTE, boostActive = true)
+        val alert = app.posted(StatusNotifier.ID_ALERT)!!
+        assertEquals(listOf("Bolus"), alert.actions.map { it.title })
+        val alertBolus = org.robolectric.Shadows.shadowOf(alert.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/meal", alertBolus.dataString)
+        assertEquals(StatusNotifier.ID_ALERT, alertBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+
+        // Very high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_VERY_HIGH.
+        val reading = Reading(7 * MINUTE, 16.5)
+        notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = endsAt)
+        val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals(
+            "Steady · Boost is on until $until — still very high. Check your pump site and ketones.",
+            vh.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertEquals(listOf("Bolus", "Snooze 5 min"), vh.actions.map { it.title })
+        val vhBolus = org.robolectric.Shadows.shadowOf(vh.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/meal", vhBolus.dataString)
+        assertEquals(StatusNotifier.ID_VERY_HIGH, vhBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+
+        // Expired boostEndsAt reverts Very high back to Boost.
+        notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = 7 * MINUTE)
+        assertEquals(listOf("Boost", "Snooze 5 min"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
+
+        // Stuck high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_HIGH.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = endsAt)
+        val high = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(
+            "Steady · Above 10.0 for 1 h (Boost on until $until).",
+            high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertEquals(listOf("Bolus", "Snooze 5 min"), high.actions.map { it.title })
+        val highBolus = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/meal", highBolus.dataString)
+        assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+
+        // Expired boostEndsAt reverts Stuck high back to Boost.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = 7 * MINUTE)
+        assertEquals(listOf("Boost", "Snooze 5 min"), app.posted(StatusNotifier.ID_HIGH)!!.actions.map { it.title })
+    }
 }

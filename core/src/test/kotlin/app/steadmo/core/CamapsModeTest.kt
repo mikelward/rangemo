@@ -140,4 +140,23 @@ class CamapsModeTest {
         val ambiguous = screen(label("Auto mode"), label("Boost"), label("01:00:00"), label("Ease-off"), label("00:30:00"))
         assertEquals(ModeObservation.Unknown, CamapsModeReader.observe(ambiguous, now))
     }
+
+    @Test fun `isNewOrExtendedBoost detects fresh or extended Boost and ignores jitter, Ease-off, and expired modes`() {
+        val boost = ActiveCamapsMode(CamapsMode.BOOST, now + 60 * min)
+        assertTrue(boost.isNewOrExtendedBoost(previous = null, now = now))
+        assertTrue(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.BOOST, now), now = now))
+        assertTrue(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.EASE_OFF, now + 30 * min), now = now))
+
+        // Same Boost with sub-minute jitter or shortened end time does not count as new or extended.
+        assertFalse(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.BOOST, now + 60 * min - 59_000L), now = now))
+        assertFalse(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.BOOST, now + 60 * min + 2_000L), now = now))
+        assertFalse(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.BOOST, now + 90 * min), now = now))
+
+        // Extended by at least 60 seconds counts as extended Boost.
+        assertTrue(boost.isNewOrExtendedBoost(previous = ActiveCamapsMode(CamapsMode.BOOST, now + 59 * min), now = now))
+
+        // Ease-off or already-expired Boost never counts.
+        assertFalse(ActiveCamapsMode(CamapsMode.EASE_OFF, now + 60 * min).isNewOrExtendedBoost(previous = null, now = now))
+        assertFalse(ActiveCamapsMode(CamapsMode.BOOST, now).isNewOrExtendedBoost(previous = null, now = now))
+    }
 }
