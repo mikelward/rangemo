@@ -117,8 +117,9 @@ reading, or sooner when a newer reading no longer calls for it. In priority orde
 3. **High soon**: a single or double up arrow, and projected above 10.0 within 15 minutes.
 4. **Rising fast**: a double up arrow.
 
-High soon and Rising fast defer when Stuck high or Very high (§4.18) already apply, and for
-45 minutes after Treated (§4.10).
+High soon and Rising fast offer Boost (opening CamAPS FX's Boost dialog to set and confirm
+manually) and defer when Stuck high or Very high (§4.18) already apply, and for 45 minutes
+after Treated (§4.10). Low soon and Falling fast offer Treated and Ease-off.
 
 ### 4.3 Live Update
 
@@ -127,7 +128,8 @@ latest reading is out of range (below 3.9 or above 10.0) or a "Low soon" alert i
 showing. The status bar chip shows the value (without units, capped at 7 characters so Android
 shows it in full) next to the arrow icon. The promoted card
 reads "Low: 3.6 mmol/L", says how long it has been out of range, and shows a progress bar
-on a 2–14 scale (red, green, amber) with the value marked. The notification is demoted
+on a 2–14 scale (red, green, amber) with the value marked. High status notifications offer
+Boost; low ones offer Treated and Ease-off. The notification is demoted
 once a reading is back in range and no low is on the way. It needs
 `POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On Android 15 the
 same notification posts unpromoted.
@@ -209,19 +211,20 @@ notifications are off.
   Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
-  so it loops until OK or Treated. OK (or swiping it away) quiets it for 15 minutes; recovery
+  so it loops until OK, Treated or Ease-off. OK, Ease-off (which opens CamAPS FX's Ease-off
+  dialog to set and confirm manually) or swiping it away quiets it for 15 minutes; recovery
   clears it and the acknowledgement. The channel asks to bypass Do Not Disturb, which Android
-  honours only with notification policy access. If it sounds for 5 minutes without OK or
-  Treated, the next reading makes it full screen, over the lock screen and turning the screen
+  honours only with notification policy access. If it sounds for 5 minutes without OK,
+  Treated or Ease-off, the next reading makes it full screen, over the lock screen and turning the screen
   on, with Treated and OK. That needs `USE_FULL_SCREEN_INTENT`; when Android hasn't granted
   it, the home screen offers its settings page.
 - **Low**: below the configured threshold (default 3.9 mmol/L / 70 mg/dL, configurable from
   3.3 to 5.5 in 0.1 mmol/L steps, always at least 0.3 above Urgent low; lowering Low stops at
   the gap and never silently lowers Urgent low) when not urgently low (e.g. steady or no trend
   yet). Sounds on its own "Low" channel: a bundled three-note same-pitch chime (`C5 · C5 · C5`)
-  on the alarm stream with the alarm category and bypass-DND request, looping until OK or
-  Treated (no full-screen takeover). Ignored, it alerts again every 15 minutes while still
-  low. OK (or swiping it away) quiets Low for 15 minutes without snoozing Urgent low, so a
+  on the alarm stream with the alarm category and bypass-DND request, looping until OK,
+  Treated or Ease-off (no full-screen takeover). Ignored, it alerts again every 15 minutes while still
+  low. OK, Ease-off or swiping it away quiets Low for 15 minutes without snoozing Urgent low, so a
   subsequent drop into Urgent low breaks through immediately.
 - ⋮ → Settings → Low alerts adjusts both thresholds (formatted in the chosen display unit),
   with a Reset button to restore defaults. Low soon (§4.2) and Treated (§4.10) follow the

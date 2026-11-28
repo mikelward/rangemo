@@ -11,6 +11,7 @@ import app.steadmo.core.Reading
 import app.steadmo.core.Trend
 import app.steadmo.core.TrendAlert
 import app.steadmo.core.TrendArrow
+import app.steadmo.widget.WidgetActionActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +42,7 @@ class StatusNotifierTest {
         // Fresh for 15 minutes from the reading, not from the post.
         assertEquals(StatusNotifier.STALE_MILLIS - 2 * MINUTE, n.timeoutAfter)
         assertEquals(StatusNotifier.CHANNEL_GLUCOSE, n.channelId)
+        assertNull(n.actions)
     }
 
     private val low = state.copy(
@@ -61,7 +63,10 @@ class StatusNotifierTest {
             "Falling slowly · −0.07/min · Auto mode on. Below 3.9 for 5 min",
             n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treated"), n.actions.map { it.title })
+        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
+        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
+        assertEquals(0, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
@@ -104,6 +109,10 @@ class StatusNotifierTest {
         val n = app.posted(1)!!
         assertEquals("High: 12.0 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Auto mode on. Above 10.0", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf("Boost"), n.actions.map { it.title })
+        val boost = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/boost", boost.dataString)
+        assertEquals(0, boost.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
@@ -196,12 +205,21 @@ class StatusNotifierTest {
         assertEquals(R.drawable.ic_trend_down, n.smallIcon.resId)
         assertEquals("Low in about 8 min", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_ALERTS, n.channelId)
+        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
+        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
+        assertEquals(StatusNotifier.ID_ALERT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
     fun `rising alert posts too`() {
         app.allowNotifications()
         notifier.showAlert(TrendAlert(AlertKind.RISING_FAST, TrendArrow.DOUBLE_UP, "Rising fast", ""), 7 * MINUTE)
-        assertEquals(R.drawable.ic_trend_double_up, app.posted(2)!!.smallIcon.resId)
+        val n = app.posted(2)!!
+        assertEquals(R.drawable.ic_trend_double_up, n.smallIcon.resId)
+        assertEquals(listOf("Boost"), n.actions.map { it.title })
+        val boost = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/boost", boost.dataString)
+        assertEquals(StatusNotifier.ID_ALERT, boost.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 }

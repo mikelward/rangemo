@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.widget.WidgetActionActivity
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -55,7 +56,10 @@ class UrgentLowTest {
         assertEquals(StatusNotifier.CHANNEL_URGENT, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals("OK", n.actions.first().title)
+        assertEquals(listOf("OK", "Treated", "Ease-off"), n.actions.map { it.title })
+        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[2].actionIntent).savedIntent
+        assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
+        assertEquals(StatusNotifier.ID_URGENT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
         UrgentLowAckReceiver().onReceive(app, Intent())
         assertNull(app.posted(4))
