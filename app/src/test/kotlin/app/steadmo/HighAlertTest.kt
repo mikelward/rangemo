@@ -1,0 +1,277 @@
+package app.steadmo
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.media.AudioAttributes
+import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.CamapsParser
+import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.HighAlertConfig
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class HighAlertTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private var now = 0L
+
+    @Before fun setUp() {
+        File(app.filesDir, "readings.csv").delete()
+        app.allowNotifications()
+        now = System.currentTimeMillis()
+    }
+
+    private val repo by lazy { GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now }) }
+
+    private fun post(value: String, after: Long) {
+        now += after
+        val dump = NotificationDump.of(app, camapsPost(app, value, now))
+        repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+    }
+
+    @Test fun `Very high channel loops on the alarm stream bypassing DND, and High channel obeys DND`() {
+        StatusNotifier(app)
+        val manager = app.getSystemService(NotificationManager::class.java)
+
+        val veryHigh = manager.getNotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, veryHigh.importance)
+        assertEquals(AudioAttributes.USAGE_ALARM, veryHigh.audioAttributes.usage)
+        assertTrue(veryHigh.canBypassDnd())
+        assertEquals("android.resource://${app.packageName}/${R.raw.alert_very_high}", veryHigh.sound.toString())
+
+        val high = manager.getNotificationChannel(StatusNotifier.CHANNEL_HIGH)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, high.importance)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION, high.audioAttributes.usage)
+        assertFalse(high.canBypassDnd())
+        assertEquals("android.resource://${app.packageName}/${R.raw.alert_high}", high.sound.toString())
+    }
+
+    @Test fun `veryHighSilenced reports when the Very high channel is below Default`() {
+        StatusNotifier(app)
+        assertFalse(StatusNotifier.veryHighSilenced(app))
+
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH)
+        manager.createNotificationChannel(
+            NotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH, "Very high", NotificationManager.IMPORTANCE_LOW),
+        )
+        assertTrue(StatusNotifier.veryHighSilenced(app))
+    }
+
+    @Test fun `Very high loops until OK, snoozing both Very high and Stuck high for 60 min`() {
+        post("15.4", 0)
+        val n = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: 15.4 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, n.channelId)
+        assertEquals(Notification.CATEGORY_ALARM, n.category)
+        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(listOf("OK", "Boost"), n.actions.map { it.title })
+
+        // OK snoozes both Very high and Stuck high for 60 min.
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+
+        // Quiet during 60 min, even if dipping below 15.0 (jitter preserves ack).
+        post("14.6", 10 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNotNull(VeryHighAck.get(app))
+
+        post("15.5", 20 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+
+        // Fires again once 60 min have passed.
+        post("15.5", 35 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+    }
+
+    @Test fun `Very high hides while falling and clears ack only on recovery to or below stuck high`() {
+        post("16.5", 0)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+
+        // Falling fast from 16.5 -> 15.2 over 5 min hides Very high without clearing ack.
+        post("15.2", 5 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNotNull(VeryHighAck.get(app))
+
+        // Recovery to <= 10.0 clears the ack.
+        post("9.8", 5 * MINUTE)
+        assertNull(VeryHighAck.get(app))
+        assertNull(HighAck.get(app))
+    }
+
+    @Test fun `Very high above sensor bound fires and suppresses RISING_FAST`() {
+        post(">22.2", 0)
+        val n = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: >22.2 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
+        assertNull(app.posted(2))
+    }
+
+    @Test fun `Stuck high fires once after 60 min, updates quietly, repeats at 60 min, and OK does not block Very high`() {
+        // Start 70 min in the past so wall-clock OK aligns with simulated time at +70 min.
+        now = System.currentTimeMillis() - 70 * MINUTE
+        // Stay continuously at 12.2 for 60 min (every 10 min keeps gap <= 15 min).
+        post("12.2", 0)
+        for (i in 1..5) {
+            post("12.2", 10 * MINUTE)
+            assertNull("should not alert at ${i * 10} min", app.posted(StatusNotifier.ID_HIGH))
+        }
+        // At 60 min -> fires once (not insistent).
+        post("12.3", 10 * MINUTE)
+        val n = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals("High: 12.3 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h."))
+        assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
+        assertEquals(Notification.CATEGORY_REMINDER, n.category)
+        assertTrue(n.flags and Notification.FLAG_INSISTENT == 0)
+        assertEquals(listOf("OK", "Boost"), n.actions.map { it.title })
+
+        // Intermediate reading 10 min later quietly updates the shown notification.
+        post("12.5", 10 * MINUTE)
+        val kept = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals("High: 12.5 mmol/L", kept.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h 10 min."))
+        assertTrue(kept.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // OK snoozes Stuck high for 60 min.
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK))
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertNotNull(HighAck.get(app))
+        assertNull(VeryHighAck.get(app))
+
+        // Climbing past 15.0 breaks through to Very high immediately while preserving HighAck.
+        post("15.4", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertNotNull(HighAck.get(app))
+    }
+
+    @Test fun `Stuck high hides when falling and repeats after 60 min if ignored`() {
+        post("12.0", 0)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+
+        // Ignored for 60 min -> alerts again with sound (not only-alert-once).
+        for (i in 1..6) post("12.1", 10 * MINUTE)
+        val repeated = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(repeated.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
+
+        // Falling hides Stuck high (12.1 -> 10.8 over 5 min crosses DOWN_SLIGHT).
+        post("10.8", 5 * MINUTE)
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+    }
+
+    @Test fun `swiping Very high or High away acknowledges, while timeout expiry does not`() {
+        post("15.4", 0)
+        val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED, shadowOf(vh.deleteIntent).savedIntent.action)
+
+        // Expired timeout does not acknowledge.
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() - MINUTE),
+        )
+        assertNull(VeryHighAck.get(app))
+
+        // Swiping before expiry acknowledges both.
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
+        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+
+        // Same for High.
+        HighAck.clear(app)
+        VeryHighAck.clear(app)
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() - MINUTE),
+        )
+        assertNull(HighAck.get(app))
+
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
+        assertNotNull(HighAck.get(app))
+
+        // Unknown action is ignored safely.
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction("unknown"))
+    }
+
+    @Test fun `changing units redraws shown Very high and Stuck high notifications quietly`() {
+        post("15.5", 0)
+        repo.setUnit(GlucoseUnit.MGDL)
+        val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: 279 mg/dL", vh.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(vh.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // Now test Stuck high unit redraw.
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        post("9.0", 5 * MINUTE) // clears acks
+        repo.setUnit(GlucoseUnit.MMOL)
+        post("12.0", 5 * MINUTE)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+        repo.setUnit(GlucoseUnit.MGDL)
+        val high = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals("High: 216 mg/dL", high.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(high.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 180 for 1 h."))
+        assertTrue(high.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test fun `setHighAlertConfig persists thresholds and cancels alerts no longer met`() {
+        post("15.4", 0)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+
+        // Raise Very high threshold above 15.4 -> cancels Very high.
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 11.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertEquals(HighAlertConfig(11.0, 30, 17.0), repo.state.value.highConfig)
+
+        // New repository reads persisted config.
+        val reloaded = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        assertEquals(HighAlertConfig(11.0, 30, 17.0), reloaded.state.value.highConfig)
+
+        // Custom 30-min stuck high fires after 30 min at 12.0, and raising threshold cancels it.
+        post("12.0", 5 * MINUTE)
+        post("12.0", 10 * MINUTE)
+        post("12.0", 10 * MINUTE)
+        post("12.0", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 13.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+    }
+
+    @Test fun `old replayed readings do not sound Very high or Stuck high`() {
+        val old = now - 20 * MINUTE
+        val dump = NotificationDump.of(app, camapsPost(app, "16.5", old))
+        repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+    }
+}

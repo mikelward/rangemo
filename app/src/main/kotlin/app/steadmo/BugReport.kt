@@ -45,6 +45,7 @@ object BugReport {
         val alertsSilenced: Boolean = false,
         val lowSilenced: Boolean = false,
         val urgentLowSilenced: Boolean = false,
+        val veryHighSilenced: Boolean = false,
         val alarmVolumeMuted: Boolean = false,
         val dndBlocksAlarms: Boolean = false,
         val unusedAppRestrictionsDisabled: Boolean = true,
@@ -69,6 +70,7 @@ object BugReport {
         alertsSilenced = StatusNotifier.alertsSilenced(context),
         lowSilenced = StatusNotifier.lowSilenced(context),
         urgentLowSilenced = StatusNotifier.urgentLowSilenced(context),
+        veryHighSilenced = StatusNotifier.veryHighSilenced(context),
         alarmVolumeMuted = Reliability.alarmVolumeMuted(context),
         dndBlocksAlarms = Reliability.dndBlocksAlarms(context),
         unusedAppRestrictionsDisabled = Reliability.unusedAppRestrictionsDisabled(context),
@@ -88,6 +90,7 @@ object BugReport {
                 "alerts silenced ${yesNo(facts.alertsSilenced)}; " +
                 "low silenced ${yesNo(facts.lowSilenced)}; " +
                 "urgent low silenced ${yesNo(facts.urgentLowSilenced)}; " +
+                "very high silenced ${yesNo(facts.veryHighSilenced)}; " +
                 "alarm muted ${yesNo(facts.alarmVolumeMuted)}; " +
                 "DND blocks alarms ${yesNo(facts.dndBlocksAlarms)}; " +
                 "unused restrictions off ${yesNo(facts.unusedAppRestrictionsDisabled)}; " +

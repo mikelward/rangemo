@@ -24,8 +24,10 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
         trend: Trend?,
         unit: GlucoseUnit = GlucoseUnit.MMOL,
         treatedAt: Long? = null,
+        highConfig: HighAlertConfig = HighAlertConfig(),
+        highSince: Long? = null,
     ): TrendAlert? {
-        val alert = applying(latest, trend, unit) ?: return null
+        val alert = applying(latest, trend, unit, highConfig, highSince) ?: return null
         if (Treatment.explains(alert.kind, treatedAt, latest.timeMillis)) return null
         val last = lastAlerted[alert.kind]
         if (last != null && latest.timeMillis - last in 0 until REPEAT_MILLIS) return null
@@ -37,10 +39,18 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
      * The alert [latest] and [trend] call for, ignoring repeat limits: what a
      * shown alert must still match to stay up.
      */
-    fun applying(latest: Reading, trend: Trend?, unit: GlucoseUnit = GlucoseUnit.MMOL): TrendAlert? {
+    fun applying(
+        latest: Reading,
+        trend: Trend?,
+        unit: GlucoseUnit = GlucoseUnit.MMOL,
+        highConfig: HighAlertConfig = HighAlertConfig(),
+        highSince: Long? = null,
+    ): TrendAlert? {
         trend ?: return null
         if (latest.bound != null) return null
         if (UrgentLow.isUrgent(latest, trend)) return null
+        if (VeryHigh.isVeryHigh(latest, highConfig) && !trend.arrow.isFalling) return null
+        if (HighAlert.isStuckHigh(latest, trend, highSince, highConfig)) return null
         return candidate(latest, trend, unit)
     }
 

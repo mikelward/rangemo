@@ -87,6 +87,7 @@ class NavigationTest {
         menu("Settings")
         for ((item, title) in listOf(
             "Units" to "mg/dL",
+            "High alerts" to "Stuck high",
             "Meal reminder" to "Add reminder",
             "Weekly report" to "Weekly notification",
             "CamAPS FX shortcuts" to "Open settings",

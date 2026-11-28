@@ -45,6 +45,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
+        val notificationAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         // Replace the earlier urgent-low channel so existing installs pick up the bundled descending sound.
         manager.deleteNotificationChannel(LEGACY_CHANNEL_URGENT)
         manager.createNotificationChannel(
@@ -69,6 +73,25 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     setSound(rawSoundUri(R.raw.alert_low), alarmAudio)
                     enableVibration(true)
                     setBypassDnd(true)
+                },
+        )
+        manager.createNotificationChannel(
+            // Alarm-stream channel for very high glucose (ketone / site-failure risk): loops and bypasses DND.
+            NotificationChannel(CHANNEL_VERY_HIGH, context.getString(R.string.channel_very_high), NotificationManager.IMPORTANCE_HIGH)
+                .apply {
+                    description = context.getString(R.string.channel_very_high_description)
+                    setSound(rawSoundUri(R.raw.alert_very_high), alarmAudio)
+                    enableVibration(true)
+                    setBypassDnd(true)
+                },
+        )
+        manager.createNotificationChannel(
+            // Normal notification channel for stuck-high alerts: plays once and obeys Do Not Disturb.
+            NotificationChannel(CHANNEL_HIGH, context.getString(R.string.channel_high), NotificationManager.IMPORTANCE_HIGH)
+                .apply {
+                    description = context.getString(R.string.channel_high_description)
+                    setSound(rawSoundUri(R.raw.alert_high), notificationAudio)
+                    enableVibration(true)
                 },
         )
         manager.createNotificationChannel(
@@ -334,6 +357,113 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelLow() = manager.cancel(ID_LOW)
 
+    /**
+     * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
+     * channel until OK or Boost, and lasts only while [latest] is fresh.
+     */
+    fun showVeryHigh(latest: Reading, trend: Trend?, unit: GlucoseUnit, quiet: Boolean = false) {
+        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+        if (remaining <= 0) return
+        val ok = PendingIntent.getBroadcast(
+            context, 20,
+            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val dismissed = PendingIntent.getBroadcast(
+            context, 21,
+            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, latest.timeMillis + STALE_MILLIS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val arrow = trend?.arrow
+        val text = listOfNotNull(
+            arrow?.label,
+            "Check your pump site and ketones. Tap Boost or OK.",
+        ).joinToString(" · ")
+        val notification = Notification.Builder(context, CHANNEL_VERY_HIGH)
+            .setSmallIcon(arrow.drawable())
+            .setLargeIcon(arrowBitmap(arrow, HighColor.toArgb()))
+            .setColor(HighColor.toArgb())
+            .setContentTitle("Very high: ${unit.reading(latest)} ${unit.label}")
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setTimeoutAfter(remaining)
+            .setContentIntent(openApp())
+            .setDeleteIntent(dismissed)
+            .addAction(Notification.Action.Builder(null, "OK", ok).build())
+            .addAction(boostAction(requestCode = 22, cancelId = ID_VERY_HIGH))
+            .setOnlyAlertOnce(quiet)
+            .build()
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        SteadmoLog.warning("notify: very high %s", unit.reading(latest))
+        post(ID_VERY_HIGH, notification)
+    }
+
+    fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
+
+    /**
+     * The stuck-high alert (SPEC.md §4.18): plays once (obeying Do Not Disturb)
+     * when glucose has stayed above [thresholdMmol] for [highMinutes] without
+     * falling, and lasts only while [latest] is fresh.
+     */
+    fun showHigh(
+        latest: Reading,
+        trend: Trend?,
+        unit: GlucoseUnit,
+        thresholdMmol: Double,
+        highMinutes: Long,
+        quiet: Boolean = false,
+    ) {
+        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+        if (remaining <= 0) return
+        val ok = PendingIntent.getBroadcast(
+            context, 23,
+            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val dismissed = PendingIntent.getBroadcast(
+            context, 24,
+            Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, latest.timeMillis + STALE_MILLIS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val arrow = trend?.arrow
+        val text = listOfNotNull(
+            arrow?.label,
+            "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}.",
+        ).joinToString(" · ")
+        val notification = Notification.Builder(context, CHANNEL_HIGH)
+            .setSmallIcon(arrow.drawable())
+            .setLargeIcon(arrowBitmap(arrow, HighColor.toArgb()))
+            .setColor(HighColor.toArgb())
+            .setContentTitle("High: ${unit.reading(latest)} ${unit.label}")
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setTimeoutAfter(remaining)
+            .setContentIntent(openApp())
+            .setDeleteIntent(dismissed)
+            .addAction(Notification.Action.Builder(null, "OK", ok).build())
+            .addAction(boostAction(requestCode = 25, cancelId = ID_HIGH))
+            .setOnlyAlertOnce(quiet)
+            .build()
+        SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
+        post(ID_HIGH, notification)
+    }
+
+    fun cancelHigh() = manager.cancel(ID_HIGH)
+
+    private fun boostAction(requestCode: Int, cancelId: Int): Notification.Action = Notification.Action.Builder(
+        null, "Boost",
+        PendingIntent.getActivity(
+            context, requestCode,
+            Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)
+                .setData(Uri.parse("${app.steadmo.widget.WidgetActionActivity.SCHEME}://widget/camaps/boost"))
+                .putExtra(app.steadmo.widget.WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, cancelId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
+    ).build()
+
     /** The daily meal reminder: Bolus, or remind again in 30 or 60 minutes (SPEC.md §4.13). */
     fun showMealReminder(event: String? = null) {
         val bolus = PendingIntent.getActivity(
@@ -470,6 +600,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     /** Whether the low alarm is still on screen (not acknowledged or timed out). */
     fun lowShowing(): Boolean = manager.activeNotifications.any { it.id == ID_LOW }
 
+    /** Whether the very high alarm is still on screen (not acknowledged or timed out). */
+    fun veryHighShowing(): Boolean = manager.activeNotifications.any { it.id == ID_VERY_HIGH }
+
+    /** Whether the stuck-high alert is still on screen (not acknowledged or timed out). */
+    fun highShowing(): Boolean = manager.activeNotifications.any { it.id == ID_HIGH }
+
     /** Whether a trend alert is still on screen (not dismissed, tapped or timed out). */
     fun alertShowing(): Boolean = manager.activeNotifications.any { it.id == ID_ALERT }
 
@@ -539,6 +675,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_WEEKLY_REPORT = 8
         const val ID_URGENT_TEST = 9
         const val ID_LOW = 10
+        const val ID_VERY_HIGH = 11
+        const val ID_HIGH = 12
         const val CHANNEL_REMINDERS = "reminders"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */
@@ -547,6 +685,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         private const val LEGACY_CHANNEL_URGENT = "urgent_low"
         const val CHANNEL_URGENT = "urgent_low_v2"
         const val CHANNEL_LOW = "low"
+        const val CHANNEL_VERY_HIGH = "very_high"
+        const val CHANNEL_HIGH = "high"
 
         /** e.g. "15 min", "1 h 15 min". */
         fun duration(minutes: Long): String =
@@ -578,6 +718,15 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
          */
         fun lowSilenced(context: Context): Boolean {
             val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_LOW)
+            return channel != null && channel.importance < NotificationManager.IMPORTANCE_DEFAULT
+        }
+
+        /**
+         * Whether the user has turned Steadmo's very high channel below Default
+         * (no sound) or off, so very high alarms would go unheard.
+         */
+        fun veryHighSilenced(context: Context): Boolean {
+            val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_VERY_HIGH)
             return channel != null && channel.importance < NotificationManager.IMPORTANCE_DEFAULT
         }
 

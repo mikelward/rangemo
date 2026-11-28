@@ -111,6 +111,22 @@ class HomeScreenScreenshotTest {
     @Test fun unitsDark() = dialog("units", dark = true) {
         UnitsDialog(GlucoseUnit.MMOL, onPick = {}, onDismiss = {})
     }
+    @Test fun highAlertsDialogLight() = dialog("high-alerts-dialog", dark = false) {
+        HighAlertsDialog(
+            config = app.steadmo.core.HighAlertConfig(),
+            unit = GlucoseUnit.MMOL,
+            onChange = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun highAlertsDialogDark() = dialog("high-alerts-dialog", dark = true) {
+        HighAlertsDialog(
+            config = app.steadmo.core.HighAlertConfig(),
+            unit = GlucoseUnit.MMOL,
+            onChange = {},
+            onDismiss = {},
+        )
+    }
     @Test fun weeklyReport() {
         val zone = java.time.ZoneId.of("UTC")
         val end = java.time.ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, zone).toInstant().toEpochMilli()

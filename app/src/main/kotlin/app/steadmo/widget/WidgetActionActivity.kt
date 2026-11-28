@@ -5,8 +5,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import app.steadmo.Camaps
 import app.steadmo.Disclaimer
+import app.steadmo.HighAck
 import app.steadmo.MainActivity
 import app.steadmo.StatusNotifier
+import app.steadmo.VeryHighAck
 import app.steadmo.core.CamapsGoal
 import app.steadmo.core.SteadmoLog
 import app.steadmo.repository
@@ -19,7 +21,18 @@ import app.steadmo.repository
 class WidgetActionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0).takeIf { it != 0 }?.let { StatusNotifier(this).cancel(it) }
+        intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0).takeIf { it != 0 }?.let { id ->
+            val notifier = StatusNotifier(this)
+            notifier.cancel(id)
+            val now = System.currentTimeMillis()
+            if (id == StatusNotifier.ID_VERY_HIGH) {
+                VeryHighAck.acknowledge(this, now)
+                HighAck.acknowledge(this, now)
+                notifier.cancelHigh()
+            } else if (id == StatusNotifier.ID_HIGH) {
+                HighAck.acknowledge(this, now)
+            }
+        }
         val path = intent.data?.pathSegments.orEmpty()
         SteadmoLog.event("widget: %s", path.joinToString("/"))
         val seen = repository.state.value.camapsPackage

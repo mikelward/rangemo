@@ -10,11 +10,15 @@ import app.steadmo.core.CamapsStatus
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.Reading
 import app.steadmo.core.ReadingLog
+import app.steadmo.core.HighAlert
+import app.steadmo.core.HighAlertConfig
 import app.steadmo.core.LowAlert
 import app.steadmo.core.Trend
 import app.steadmo.core.TrendCalculator
 import app.steadmo.core.UrgentLow
 import app.steadmo.core.Treatment
+import app.steadmo.core.VeryHigh
+import app.steadmo.core.aboveThresholdSince
 import app.steadmo.core.isLow
 import java.io.File
 import java.io.IOException
@@ -39,6 +43,8 @@ data class GlucoseState(
     val treatments: List<Long> = emptyList(),
     /** How glucose is shown; readings are kept in mmol/L whatever this is. */
     val unit: GlucoseUnit = GlucoseUnit.MMOL,
+    /** User-configurable high alert thresholds (SPEC.md §4.18). */
+    val highConfig: HighAlertConfig = HighAlertConfig(),
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
@@ -68,7 +74,13 @@ class GlucoseRepository(
     private var shownAlertTime: Long? = null
 
     private val _state = MutableStateFlow(
-        GlucoseState(readings = log.all, trend = TrendCalculator.trend(log.all), unit = loadUnit(), treatments = loadTreatments()),
+        GlucoseState(
+            readings = log.all,
+            trend = TrendCalculator.trend(log.all),
+            unit = loadUnit(),
+            treatments = loadTreatments(),
+            highConfig = loadHighConfig(),
+        ),
     )
     val state: StateFlow<GlucoseState> = _state
 
@@ -78,17 +90,19 @@ class GlucoseRepository(
         SteadmoLog.event("settings: units %s", unit.label)
         settings.edit().putString(KEY_UNIT, unit.name).apply()
         _state.update { it.copy(unit = unit) }
-        val latest = _state.value.latest ?: return
-        val trend = _state.value.trend
-        notifier.showStatus(_state.value, promote())
+        val current = _state.value
+        val latest = current.latest ?: return
+        val trend = current.trend
+        val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
+        notifier.showStatus(current, promote())
         // Redraw a shown alert in the new unit, quietly and with its original expiry.
         val time = shownAlertTime
-        val redrawn = alerts.applying(latest, trend, unit)
+        val redrawn = alerts.applying(latest, trend, unit, current.highConfig, highSince)
         // Only one still on screen: a dismissed alert must not come back.
         if (redrawn != null && time != null && redrawn.kind == shownAlert && notifier.alertShowing()) {
             notifier.showAlert(redrawn, time, quiet = true)
         }
-        // Likewise the low and urgent low alarms, without restarting their sounds.
+        // Likewise the low, urgent low, high and very high alarms, without restarting their sounds.
         if (notifier.lowShowing()) {
             notifier.showLow(latest, trend, unit, quiet = true)
         }
@@ -97,6 +111,44 @@ class GlucoseRepository(
             val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
             val minutes = UrgentLow.minutesUntil(latest, trend)
             notifier.showUrgentLow(latest, unit, minutesUntilUrgent = minutes, quiet = true, fullScreen = takeOver)
+        }
+        if (notifier.veryHighShowing()) {
+            notifier.showVeryHigh(latest, trend, unit, quiet = true)
+        }
+        if (notifier.highShowing() && highSince != null) {
+            val highMinutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
+            notifier.showHigh(latest, trend, unit, current.highConfig.stuckHighMmol, highMinutes, quiet = true)
+        }
+    }
+
+    /** Saves [config] (normalized) for Stuck high and Very high alerts (SPEC.md §4.18). */
+    @Synchronized
+    fun setHighAlertConfig(config: HighAlertConfig) {
+        val normalized = config.normalized()
+        SteadmoLog.event(
+            "settings: high alerts stuck >%s for %s min, very high >=%s",
+            normalized.stuckHighMmol, normalized.stuckHighMinutes, normalized.veryHighMmol,
+        )
+        settings.edit()
+            .putString(KEY_STUCK_HIGH_MMOL, normalized.stuckHighMmol.toString())
+            .putInt(KEY_STUCK_HIGH_MINUTES, normalized.stuckHighMinutes)
+            .putString(KEY_VERY_HIGH_MMOL, normalized.veryHighMmol.toString())
+            .apply()
+        _state.update { it.copy(highConfig = normalized) }
+        val current = _state.value
+        val latest = current.latest ?: return
+        val trend = current.trend
+        if (notifier.veryHighShowing() && !VeryHigh.isVeryHigh(latest, normalized)) {
+            notifier.cancelVeryHigh()
+        }
+        val highSince = aboveThresholdSince(current.readings, normalized.stuckHighMmol)
+        if (notifier.highShowing()) {
+            if (HighAlert.isStuckHigh(latest, trend, highSince, normalized)) {
+                val highMinutes = maxOf(1L, (latest.timeMillis - highSince!!) / 60_000L)
+                notifier.showHigh(latest, trend, current.unit, normalized.stuckHighMmol, highMinutes, quiet = true)
+            } else {
+                notifier.cancelHigh()
+            }
         }
     }
 
@@ -149,6 +201,63 @@ class GlucoseRepository(
             LowAlert.Decision.CLEAR -> {
                 notifier.cancelLow()
                 LowAck.clear(appContext)
+            }
+        }
+    }
+
+    /** The very high looping alarm for a fresh reading (SPEC.md §4.18). */
+    private fun veryHigh(latest: Reading, trend: Trend?, fresh: Boolean) {
+        val config = _state.value.highConfig
+        when (VeryHigh.decide(latest, trend, VeryHighAck.get(appContext), config)) {
+            VeryHigh.Decision.ALERT ->
+                if (fresh) {
+                    notifier.showVeryHigh(latest, trend, _state.value.unit)
+                } else {
+                    SteadmoLog.event("very high: replayed reading; not sounding")
+                }
+            VeryHigh.Decision.SNOOZED -> SteadmoLog.event("very high: acknowledged recently; not sounding")
+            VeryHigh.Decision.FALLING -> {
+                SteadmoLog.event("very high: falling; hiding alarm")
+                notifier.cancelVeryHigh()
+            }
+            VeryHigh.Decision.BELOW -> notifier.cancelVeryHigh()
+            VeryHigh.Decision.CLEAR -> {
+                notifier.cancelVeryHigh()
+                VeryHighAck.clear(appContext)
+            }
+        }
+    }
+
+    /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
+    private fun high(latest: Reading, trend: Trend?, highSince: Long?, fresh: Boolean) {
+        val config = _state.value.highConfig
+        when (HighAlert.decide(latest, trend, highSince, HighAck.get(appContext), HighAck.lastAlerted(appContext), config)) {
+            HighAlert.Decision.ALERT ->
+                if (fresh) {
+                    HighAck.recordAlert(appContext, latest.timeMillis)
+                    val minutes = maxOf(config.stuckHighMinutes.toLong(), (latest.timeMillis - highSince!!) / 60_000L)
+                    notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes)
+                } else {
+                    SteadmoLog.event("high: replayed reading; not sounding")
+                }
+            HighAlert.Decision.KEEP ->
+                if (fresh && notifier.highShowing() && highSince != null) {
+                    val minutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
+                    notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes, quiet = true)
+                }
+            HighAlert.Decision.SNOOZED -> SteadmoLog.event("high: acknowledged recently; not sounding")
+            HighAlert.Decision.FALLING -> {
+                SteadmoLog.event("high: falling; hiding alert")
+                notifier.cancelHigh()
+            }
+            HighAlert.Decision.SUPERSEDED -> {
+                SteadmoLog.event("high: superseded by very high; hiding alert")
+                notifier.cancelHigh()
+            }
+            HighAlert.Decision.WAITING -> Unit
+            HighAlert.Decision.CLEAR -> {
+                notifier.cancelHigh()
+                HighAck.clear(appContext)
             }
         }
     }
@@ -251,6 +360,13 @@ class GlucoseRepository(
         }
     }
 
+    private fun loadHighConfig(): HighAlertConfig {
+        val stuck = settings.getString(KEY_STUCK_HIGH_MMOL, null)?.toDoubleOrNull() ?: HighAlertConfig().stuckHighMmol
+        val minutes = settings.getInt(KEY_STUCK_HIGH_MINUTES, HighAlertConfig.DEFAULT_STUCK_MINUTES)
+        val veryHigh = settings.getString(KEY_VERY_HIGH_MMOL, null)?.toDoubleOrNull() ?: HighAlertConfig().veryHighMmol
+        return HighAlertConfig(stuck, minutes, veryHigh).normalized()
+    }
+
     /** A Live Update while out of range, or while a low is on the way. */
     private fun promote(): Boolean {
         val current = _state.value.latest
@@ -302,10 +418,12 @@ class GlucoseRepository(
             save(log.encode())
             pruneTreatments()
             val latest = log.latest
+            val config = _state.value.highConfig
+            val highSince = aboveThresholdSince(readings, config.stuckHighMmol)
             latest?.let { SignalWatch.onReading(appContext, it.timeMillis, notifier, clock()) }
             // A newer reading that no longer calls for the shown alert clears it.
             val activeAlert = shownAlert ?: notifier.shownAlertKind()
-            if (activeAlert != null && latest != null && alerts.applying(latest, trend, _state.value.unit)?.kind != activeAlert) {
+            if (activeAlert != null && latest != null && alerts.applying(latest, trend, _state.value.unit, config, highSince)?.kind != activeAlert) {
                 SteadmoLog.event("alerts: %s no longer applies; cleared", activeAlert)
                 notifier.cancelAlert()
                 shownAlert = null
@@ -322,9 +440,11 @@ class GlucoseRepository(
                 if (fresh) notifier.cancelRecheck()
                 urgentLow(it, trend, fresh)
                 low(it, trend, fresh)
+                veryHigh(it, trend, fresh)
+                high(it, trend, highSince, fresh)
             }
             latest?.takeIf { fresh }?.let {
-                alerts.evaluate(it, trend, _state.value.unit, _state.value.treatments.lastOrNull())?.let { alert ->
+                alerts.evaluate(it, trend, _state.value.unit, _state.value.treatments.lastOrNull(), config, highSince)?.let { alert ->
                     SteadmoLog.event("alerts: %s (%s)", alert.kind, alert.title)
                     notifier.showAlert(alert, it.timeMillis)
                     shownAlert = alert.kind
@@ -343,6 +463,9 @@ class GlucoseRepository(
         private const val RECHECK_EARLY_SLACK_MILLIS = 5_000L
         private const val KEY_UNIT = "unit"
         private const val KEY_TREATMENTS = "treatments"
+        private const val KEY_STUCK_HIGH_MMOL = "stuck_high_mmol"
+        private const val KEY_STUCK_HIGH_MINUTES = "stuck_high_minutes"
+        private const val KEY_VERY_HIGH_MMOL = "very_high_mmol"
     }
 
     private fun load(): ReadingLog = try {

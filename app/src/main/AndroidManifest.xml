@@ -78,12 +78,15 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
-        <!-- OK on the urgent low and low alarms (SPEC.md §4.8). -->
+        <!-- OK on the urgent low, low, very high and high alarms (SPEC.md §4.8, §4.18). -->
         <receiver
             android:name=".UrgentLowAckReceiver"
             android:exported="false" />
         <receiver
             android:name=".LowAckReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".HighAckReceiver"
             android:exported="false" />
 
         <!-- "Treated" on low alerts, and its recheck reminder (SPEC.md §4.10). -->

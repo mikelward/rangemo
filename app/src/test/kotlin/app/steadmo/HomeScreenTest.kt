@@ -529,4 +529,60 @@ class HomeScreenTest {
         treatments.value = listOf(Samples.NOW - 3 * MINUTE)
         compose.onNodeWithText("Treated 3 min ago · alerts snoozed for 15 min").assertIsDisplayed()
     }
+
+    @Test fun `silenced very high channel shows in reliability banner and opens settings`() {
+        var opened = 0
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                HomeScreen(
+                    Samples.rising(), true, true, {}, {}, {}, {},
+                    veryHighSilenced = true,
+                    onOpenVeryHighSettings = { opened++ },
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Very high alarm is silenced").assertIsDisplayed()
+        compose.onNodeWithText("Very high settings").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test fun `High alerts dialog adjusts thresholds, duration and resets to defaults`() {
+        val config = androidx.compose.runtime.mutableStateOf(app.steadmo.core.HighAlertConfig())
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    highAlertConfig = config.value,
+                    onSetHighAlertConfig = { config.value = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Above 10.0 for 60 min · Very high 15.0+").assertIsDisplayed()
+        compose.onNodeWithText("High alerts").performClick()
+        compose.onNodeWithText("Reset").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Raise stuck high threshold").performScrollTo().performClick()
+        assertEquals(10.5, config.value.stuckHighMmol, 1e-6)
+        compose.onNodeWithContentDescription("Lower stuck high threshold").performScrollTo().performClick()
+        assertEquals(10.0, config.value.stuckHighMmol, 1e-6)
+
+        compose.onNodeWithText("90 min").performScrollTo().performClick()
+        assertEquals(90, config.value.stuckHighMinutes)
+
+        compose.onNodeWithContentDescription("Raise very high threshold").performScrollTo().performClick()
+        assertEquals(15.5, config.value.veryHighMmol, 1e-6)
+        compose.onNodeWithContentDescription("Lower very high threshold").performScrollTo().performClick()
+        assertEquals(15.0, config.value.veryHighMmol, 1e-6)
+
+        compose.onNodeWithText("Reset").assertIsDisplayed().performClick()
+        assertEquals(app.steadmo.core.HighAlertConfig(), config.value)
+        compose.onNodeWithText("Reset").assertDoesNotExist()
+
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Stuck high").assertDoesNotExist()
+    }
 }

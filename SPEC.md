@@ -117,6 +117,9 @@ reading, or sooner when a newer reading no longer calls for it. In priority orde
 3. **High soon**: a single or double up arrow, and projected above 10.0 within 15 minutes.
 4. **Rising fast**: a double up arrow.
 
+High soon and Rising fast defer when Stuck high or Very high (§4.18) already apply, and for
+45 minutes after Treated (§4.10).
+
 ### 4.3 Live Update
 
 On Android 16 and later, Steadmo's status notification becomes a Live Update while the
@@ -268,7 +271,7 @@ kept in memory for a bug report the user sends.
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
-Settings lists Units, Meal reminder, Weekly report and CamAPS FX shortcuts, each with its current value, and each opens its dialog.
+Settings lists Units, High alerts, Meal reminder, Weekly report and CamAPS FX shortcuts, each with its current value, and each opens its dialog (plus Test urgent low alarm, §4.17).
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
 Dialog content scrolls when it doesn't fit.
@@ -315,7 +318,7 @@ stretches without opening Steadmo:
   are active, they collapse into a single expandable banner at the top so warnings stay
   first without pushing the glucose reading off screen):
   - Notification access granted but `CamapsListener` disconnected (requests a rebind).
-  - Urgent low or Low channel set below Default (opens its channel settings).
+  - Urgent low, Low or Very high channel set below Default (opens its channel settings).
   - Alarm volume at zero (opens sound settings).
   - Do Not Disturb blocking alarms (Total Silence, or Priority mode with Alarms disabled
     via `consolidatedNotificationPolicy` and the Urgent low channel not set to bypass DND;
@@ -328,6 +331,30 @@ stretches without opening Steadmo:
     opens unused-app restrictions / App info).
   - Android 16+ Live Updates (`canPostPromotedNotifications`) disabled (opens Live Update
     settings).
+
+### 4.18 High and very high
+
+- **Very high**: at or above the configured threshold (default 15.0 mmol/L / 270 mg/dL,
+  configurable from 12.0 to 22.0 in 0.5 mmol/L steps, always at least 0.5 above Stuck high)
+  or above the sensor's range, when not visibly falling (`↘`/`↓`/`⇊`). Sounds on its own
+  "Very high" channel: a bundled three-note ascending C-major chime (`C5 → E5 → G5`) on the
+  alarm stream with the alarm category and bypass-DND request, looping until OK or Boost
+  (no full-screen takeover). OK (or swiping it away) or Boost (which opens CamAPS FX's Boost
+  dialog to set and confirm manually) quiets both Very high and Stuck high for 60 minutes.
+  Jitter below the Very high threshold or a falling arrow hides the alarm while keeping the
+  snooze; recovery to or below the Stuck high threshold clears the acknowledgement.
+- **Stuck high**: continuously above the configured threshold (default > 10.0 mmol/L /
+  180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
+  duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
+  not visibly falling and not Very high. Sounds once (non-looping) on its own "High" channel:
+  a bundled three-note high chime (`G5 · G5 · G5`) with normal notification usage that obeys
+  Do Not Disturb. OK (or swiping it away) or Boost quiets Stuck high for 60 minutes without
+  blocking Very high if glucose climbs past the Very high threshold; ignored, it repeats
+  every 60 minutes and quietly updates its text on intermediate readings. Recovery to or
+  below the Stuck high threshold clears the acknowledgement.
+- ⋮ → Settings → High alerts adjusts both thresholds (formatted in the chosen display unit)
+  and the Stuck high duration, with a Reset button to restore defaults.
+- Both add to CamAPS FX's and the sensor's own high alarms and never replace them.
 
 ### 4.13 Meal reminder
 
