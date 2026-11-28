@@ -383,9 +383,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         unit: GlucoseUnit,
         lowMmol: Double = LOW_MMOL,
         quiet: Boolean = false,
-    ) {
+    ): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
-        if (remaining <= 0) return
+        if (remaining <= 0) return false
         val ok = PendingIntent.getBroadcast(
             context, 7, Intent(context, LowAckReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -417,7 +417,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         SteadmoLog.warning("notify: low %s", unit.reading(latest))
-        post(ID_LOW, notification)
+        return post(ID_LOW, notification)
     }
 
     fun cancelLow() = manager.cancel(ID_LOW)
@@ -426,9 +426,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
      * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
      * channel until OK or Boost, and lasts only while [latest] is fresh.
      */
-    fun showVeryHigh(latest: Reading, trend: Trend?, unit: GlucoseUnit, quiet: Boolean = false) {
+    fun showVeryHigh(latest: Reading, trend: Trend?, unit: GlucoseUnit, quiet: Boolean = false): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
-        if (remaining <= 0) return
+        if (remaining <= 0) return false
         val ok = PendingIntent.getBroadcast(
             context, 20,
             Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK),
@@ -461,7 +461,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         SteadmoLog.warning("notify: very high %s", unit.reading(latest))
-        post(ID_VERY_HIGH, notification)
+        return post(ID_VERY_HIGH, notification)
     }
 
     fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
@@ -478,9 +478,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         thresholdMmol: Double,
         highMinutes: Long,
         quiet: Boolean = false,
-    ) {
+    ): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
-        if (remaining <= 0) return
+        if (remaining <= 0) return false
         val ok = PendingIntent.getBroadcast(
             context, 23,
             Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_OK),
@@ -512,7 +512,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOnlyAlertOnce(quiet)
             .build()
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
-        post(ID_HIGH, notification)
+        return post(ID_HIGH, notification)
     }
 
     fun cancelHigh() = manager.cancel(ID_HIGH)
@@ -713,12 +713,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         manager.cancel(ID_ALERT)
     }
 
-    private fun post(id: Int, notification: Notification) {
+    private fun post(id: Int, notification: Notification): Boolean {
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             SteadmoLog.warning("notify: notifications aren't allowed; not posting %s", id)
-            return
+            return false
         }
         manager.notify(id, notification)
+        return true
     }
 
     private fun arrowBitmap(arrow: TrendArrow?, color: Int): Bitmap {

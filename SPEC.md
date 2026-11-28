@@ -350,10 +350,12 @@ stretches without opening Steadmo:
   or above the sensor's range, when not visibly falling (`↘`/`↓`/`⇊`). Sounds on its own
   "Very high" channel: a bundled three-note ascending C-major chime (`C5 → E5 → G5`) on the
   alarm stream with the alarm category and bypass-DND request, looping until OK or Boost
-  (no full-screen takeover). OK (or swiping it away) or Boost (which opens CamAPS FX's Boost
-  dialog to set and confirm manually) quiets both Very high and Stuck high for 60 minutes.
-  Jitter below the Very high threshold or a falling arrow hides the alarm while keeping the
-  snooze; recovery to or below the Stuck high threshold clears the acknowledgement.
+  (no full-screen takeover). OK (or swiping it away) or Boost (from the alarm, status
+  notification, home screen or widget; opening CamAPS FX's Boost dialog to set and confirm
+  manually) quiets both Very high and Stuck high for 60 minutes; ignored, Very high repeats
+  every 60 minutes and quietly updates its text on intermediate readings. Jitter below the
+  Very high threshold or a falling arrow hides the alarm while keeping the snooze; recovery
+  to or below the Stuck high threshold clears the acknowledgement.
 - **Stuck high**: continuously above the configured threshold (default > 10.0 mmol/L /
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when

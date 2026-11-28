@@ -191,6 +191,7 @@ class GlucoseRepository(
     /** Saves [config] (normalized) for Stuck high and Very high alerts (SPEC.md §4.18). */
     @Synchronized
     fun setHighAlertConfig(config: HighAlertConfig) {
+        val previous = _state.value.highConfig
         val normalized = config.normalized()
         SteadmoLog.event(
             "settings: high alerts stuck >%s for %s min, very high >=%s",
@@ -211,6 +212,9 @@ class GlucoseRepository(
             VeryHighAck.clear(appContext)
         } else if (!VeryHigh.isVeryHigh(latest, normalized)) {
             notifier.cancelVeryHigh()
+            if (VeryHigh.isVeryHigh(latest, previous)) {
+                VeryHighAck.clear(appContext)
+            }
         }
         if (!latest.aboveThreshold(normalized.stuckHighMmol)) {
             notifier.cancelHigh()
@@ -266,8 +270,9 @@ class GlucoseRepository(
         when (LowAlert.decide(latest, trend, LowAck.get(appContext), LowAck.lastAlerted(appContext), treatedAt, config = lowConfig)) {
             LowAlert.Decision.ALERT ->
                 if (fresh) {
-                    LowAck.recordAlert(appContext, latest.timeMillis)
-                    notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol)
+                    if (notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol)) {
+                        LowAck.recordAlert(appContext, latest.timeMillis)
+                    }
                 } else {
                     SteadmoLog.event("low: replayed reading; not sounding")
                 }
@@ -294,12 +299,18 @@ class GlucoseRepository(
     /** The very high looping alarm for a fresh reading (SPEC.md §4.18). */
     private fun veryHigh(latest: Reading, trend: Trend?, fresh: Boolean) {
         val config = _state.value.highConfig
-        when (VeryHigh.decide(latest, trend, VeryHighAck.get(appContext), config)) {
+        when (VeryHigh.decide(latest, trend, VeryHighAck.get(appContext), VeryHighAck.lastAlerted(appContext), config)) {
             VeryHigh.Decision.ALERT ->
                 if (fresh) {
-                    notifier.showVeryHigh(latest, trend, _state.value.unit)
+                    if (notifier.showVeryHigh(latest, trend, _state.value.unit)) {
+                        VeryHighAck.recordAlert(appContext, latest.timeMillis)
+                    }
                 } else {
                     SteadmoLog.event("very high: replayed reading; not sounding")
+                }
+            VeryHigh.Decision.KEEP ->
+                if (fresh && notifier.veryHighShowing()) {
+                    notifier.showVeryHigh(latest, trend, _state.value.unit, quiet = true)
                 }
             VeryHigh.Decision.SNOOZED -> SteadmoLog.event("very high: acknowledged recently; not sounding")
             VeryHigh.Decision.FALLING -> {
@@ -314,15 +325,49 @@ class GlucoseRepository(
         }
     }
 
+    /**
+     * Tapping Boost from Steadmo, the widget, or the status notification snoozes
+     * any active high alert for 60 minutes (SPEC.md §4.18).
+     */
+    @Synchronized
+    fun onBoostTapped(now: Long = clock()) {
+        val current = _state.value
+        when (
+            HighAlert.snoozeOnBoost(
+                latest = current.latest,
+                veryHighShowing = notifier.veryHighShowing(),
+                highShowing = notifier.highShowing(),
+                now = now,
+                staleMillis = StatusNotifier.STALE_MILLIS,
+                config = current.highConfig,
+            )
+        ) {
+            HighAlert.BoostSnooze.VERY_HIGH -> {
+                SteadmoLog.event("very high: snoozed by Boost")
+                VeryHighAck.acknowledge(appContext, now)
+                HighAck.acknowledge(appContext, now)
+                notifier.cancelVeryHigh()
+                notifier.cancelHigh()
+            }
+            HighAlert.BoostSnooze.HIGH -> {
+                SteadmoLog.event("high: snoozed by Boost")
+                HighAck.acknowledge(appContext, now)
+                notifier.cancelHigh()
+            }
+            HighAlert.BoostSnooze.NONE -> Unit
+        }
+    }
+
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
     private fun high(latest: Reading, trend: Trend?, highSince: Long?, fresh: Boolean) {
         val config = _state.value.highConfig
         when (HighAlert.decide(latest, trend, highSince, HighAck.get(appContext), HighAck.lastAlerted(appContext), config)) {
             HighAlert.Decision.ALERT ->
                 if (fresh) {
-                    HighAck.recordAlert(appContext, latest.timeMillis)
                     val minutes = maxOf(config.stuckHighMinutes.toLong(), (latest.timeMillis - highSince!!) / 60_000L)
-                    notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes)
+                    if (notifier.showHigh(latest, trend, _state.value.unit, config.stuckHighMmol, minutes)) {
+                        HighAck.recordAlert(appContext, latest.timeMillis)
+                    }
                 } else {
                     SteadmoLog.event("high: replayed reading; not sounding")
                 }
@@ -426,8 +471,9 @@ class GlucoseRepository(
                 val reading = latest!!
                 if (LowAlert.decide(reading, trend, LowAck.get(appContext), LowAck.lastAlerted(appContext), treatedAt, effectiveNow, lowConfig) == LowAlert.Decision.ALERT) {
                     SteadmoLog.warning("treated: recheck — still low (%s); alerting", reading.display)
-                    LowAck.recordAlert(appContext, effectiveNow)
-                    notifier.showLow(reading, trend, current.unit, lowMmol = lowConfig.lowMmol)
+                    if (notifier.showLow(reading, trend, current.unit, lowMmol = lowConfig.lowMmol)) {
+                        LowAck.recordAlert(appContext, effectiveNow)
+                    }
                 }
             }
         }

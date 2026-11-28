@@ -61,7 +61,8 @@ data class HighAlertConfig(
  * Steadmo's very high alarm (SPEC.md §4.18): sounds as a looping alarm on its
  * own alarm-stream channel when glucose reaches [HighAlertConfig.veryHighMmol]
  * (or above sensor range) and is not visibly falling. OK or Boost snoozes both
- * Very high and Stuck high for [SNOOZE_MILLIS].
+ * Very high and Stuck high for [SNOOZE_MILLIS]; ignored, it repeats every
+ * [SNOOZE_MILLIS] and quietly updates on intermediate readings.
  */
 object VeryHigh {
     const val SNOOZE_MILLIS = 60 * 60_000L
@@ -70,12 +71,13 @@ object VeryHigh {
     fun isVeryHigh(latest: Reading, config: HighAlertConfig = HighAlertConfig()): Boolean =
         latest.bound?.isHigh == true || latest.mmol >= config.veryHighMmol - LINE_SLACK_MMOL
 
-    enum class Decision { ALERT, SNOOZED, FALLING, BELOW, CLEAR }
+    enum class Decision { ALERT, KEEP, SNOOZED, FALLING, BELOW, CLEAR }
 
     fun decide(
         latest: Reading,
         trend: Trend?,
         acknowledgedAt: Long?,
+        lastAlertedAt: Long? = null,
         config: HighAlertConfig = HighAlertConfig(),
         now: Long = latest.timeMillis,
     ): Decision {
@@ -83,6 +85,7 @@ object VeryHigh {
         if (!isVeryHigh(latest, config)) return Decision.BELOW
         if (trend?.arrow?.isFalling == true) return Decision.FALLING
         if (acknowledgedAt != null && now - acknowledgedAt in 0 until SNOOZE_MILLIS) return Decision.SNOOZED
+        if (lastAlertedAt != null && now - lastAlertedAt in 0 until SNOOZE_MILLIS) return Decision.KEEP
         return Decision.ALERT
     }
 }
@@ -126,5 +129,30 @@ object HighAlert {
         if (highSince == null || now - highSince < config.stuckHighMinutes * 60_000L) return Decision.WAITING
         if (lastAlertedAt != null && now - lastAlertedAt in 0 until SNOOZE_MILLIS) return Decision.KEEP
         return Decision.ALERT
+    }
+
+    /** Which high alert tier(s), if any, tapping Boost should snooze (SPEC.md §4.18). */
+    enum class BoostSnooze { VERY_HIGH, HIGH, NONE }
+
+    /**
+     * Decides which high alert tier(s) tapping Boost should snooze for 60 minutes
+     * (SPEC.md §4.18): Very high (and Stuck high) if a Very high alarm is showing
+     * or the latest fresh reading is Very high; Stuck high alone if a Stuck high
+     * alert is showing or the latest fresh reading is above [HighAlertConfig.stuckHighMmol].
+     */
+    fun snoozeOnBoost(
+        latest: Reading?,
+        veryHighShowing: Boolean,
+        highShowing: Boolean,
+        now: Long,
+        staleMillis: Long,
+        config: HighAlertConfig = HighAlertConfig(),
+    ): BoostSnooze {
+        val freshLatest = latest?.takeIf { now - it.timeMillis in 0 until staleMillis }
+        return when {
+            veryHighShowing || (freshLatest != null && VeryHigh.isVeryHigh(freshLatest, config)) -> BoostSnooze.VERY_HIGH
+            highShowing || (freshLatest != null && freshLatest.aboveThreshold(config.stuckHighMmol)) -> BoostSnooze.HIGH
+            else -> BoostSnooze.NONE
+        }
     }
 }

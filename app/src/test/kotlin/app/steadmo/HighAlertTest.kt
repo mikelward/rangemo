@@ -254,9 +254,10 @@ class HighAlertTest {
         post("15.4", 0)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
 
-        // Raise Very high threshold above 15.4 -> cancels Very high.
+        // Raise Very high threshold above 15.4 -> cancels Very high and clears alert state.
         repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 11.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNull(VeryHighAck.lastAlerted(app))
         assertEquals(HighAlertConfig(11.0, 30, 17.0), repo.state.value.highConfig)
 
         // New repository reads persisted config.
@@ -278,6 +279,75 @@ class HighAlertTest {
         repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 11.0, stuckHighMinutes = 30, veryHighMmol = 17.0))
         post("12.0", 5 * MINUTE)
         assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+
+        // Changing unrelated Stuck high duration while glucose jittered below Very high preserves VeryHighAck.
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 60, veryHighMmol = 15.0))
+        post("16.0", 5 * MINUTE)
+        HighAckReceiver().onReceive(app, Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_VERY_HIGH_OK))
+        post("14.8", 5 * MINUTE)
+        assertNotNull(VeryHighAck.get(app))
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMmol = 10.0, stuckHighMinutes = 45, veryHighMmol = 15.0))
+        assertNotNull(VeryHighAck.get(app))
+    }
+
+    @Test fun `Very high updates quietly every 5 min and repeats aloud after 60 min if ignored`() {
+        post("16.0", 0)
+        val first = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertTrue(first.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
+
+        // 5 minutes later -> updates title quietly without re-alerting.
+        post("16.3", 5 * MINUTE)
+        val kept = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: 16.3 mmol/L", kept.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(kept.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // Ignored for 60 min -> alerts aloud again.
+        post("16.5", 55 * MINUTE)
+        val repeated = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: 16.5 mmol/L", repeated.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(repeated.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
+    }
+
+    @Test fun `Very high does not start its 60-min repeat timer when notification permission is denied`() {
+        shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        post("16.0", 0)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNull(VeryHighAck.lastAlerted(app))
+
+        // Granting permission lets the next fresh reading alert immediately instead of waiting 60 min.
+        app.allowNotifications()
+        post("16.2", 5 * MINUTE)
+        val alerted = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals("Very high: 16.2 mmol/L", alerted.extras.getString(Notification.EXTRA_TITLE))
+        assertNotNull(VeryHighAck.lastAlerted(app))
+    }
+
+    @Test fun `onBoostTapped snoozes active Very high or Stuck high alerts, and is a no-op when in range`() {
+        // In range -> does nothing.
+        post("6.2", 0)
+        repo.onBoostTapped()
+        assertNull(VeryHighAck.get(app))
+        assertNull(HighAck.get(app))
+
+        // Very high -> snoozes both Very high and Stuck high and cancels notification.
+        post("16.0", 5 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        repo.onBoostTapped()
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertNotNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+
+        // Recovery clears acks; Stuck high -> snoozes only Stuck high without blocking Very high.
+        post("9.0", 5 * MINUTE)
+        assertNull(VeryHighAck.get(app))
+        assertNull(HighAck.get(app))
+        post("12.5", 5 * MINUTE)
+        for (i in 1..6) post("12.5", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+        repo.onBoostTapped()
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertNotNull(HighAck.get(app))
+        assertNull(VeryHighAck.get(app))
     }
 
     @Test fun `old replayed readings do not sound Very high or Stuck high`() {

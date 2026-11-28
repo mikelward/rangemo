@@ -15,9 +15,13 @@ import app.steadmo.Disclaimer
 import app.steadmo.HighAck
 import app.steadmo.LowAck
 import app.steadmo.MainActivity
+import app.steadmo.NotificationDump
 import app.steadmo.StatusNotifier
 import app.steadmo.UrgentLowAck
 import app.steadmo.VeryHighAck
+import app.steadmo.camapsPost
+import app.steadmo.core.CamapsParser
+import app.steadmo.repository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -107,6 +111,18 @@ class WidgetActionActivityTest {
             .putExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, StatusNotifier.ID_HIGH)
         Robolectric.buildActivity(WidgetActionActivity::class.java, highIntent).create()
         assertNull(VeryHighAck.get(app))
+        assertNotNull(HighAck.get(app))
+    }
+
+    @Test fun `Boost from widget snoozes an active Very high alert`() {
+        Disclaimer.accept(app)
+        VeryHighAck.clear(app)
+        HighAck.clear(app)
+        val now = System.currentTimeMillis()
+        val dump = NotificationDump.of(app, camapsPost(app, "16.2", now))
+        app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+        tap("camaps/boost")
+        assertNotNull(VeryHighAck.get(app))
         assertNotNull(HighAck.get(app))
     }
 

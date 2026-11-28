@@ -174,7 +174,10 @@ class MainActivity : ComponentActivity() {
                     onAllowNotifications = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
                     onMeal = { grams -> Camaps.openForMeal(this, state.camapsPackage, grams) },
-                    onMode = { mode -> Camaps.openForMode(this, state.camapsPackage, mode) },
+                    onMode = { mode ->
+                        if (mode == app.steadmo.core.CamapsGoal.BOOST) repository.onBoostTapped()
+                        Camaps.openForMode(this, state.camapsPackage, mode)
+                    },
                     onOtherMeal = { Camaps.openForMealEntry(this, state.camapsPackage) },
                     suggestShortcuts = suggestShortcuts,
                     onDismissShortcuts = ::dismissShortcutsSuggestion,
