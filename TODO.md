@@ -60,15 +60,16 @@
 Goal: alerts come from Steadmo's own logic, without double alarms, and never weaker than
 CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisions.
 
-- [ ] Decide which CamAPS FX high and low alerts can be silenced (its own settings, or
-      its channels set to Silent) and which must stay on. An urgent low must always reach
-      the user, from CamAPS FX or Steadmo, even if Steadmo is killed or loses notification
-      access. Any flow that guides silencing CamAPS FX alerts must show the explicit
-      disclaimer first (potentially unsafe; verify thresholds, test side-by-side and verify
-      all low/high alerts in Steadmo alone; user's responsibility to regularly retest and
-      update settings as needs, treatment, and/or body change; report bugs/issues to the
-      developer; and keep a direct path in the same place to re-enable CamAPS FX's alerts;
-      `SPEC.md` §1).
+- [x] Settings → CamAPS FX alerts dialog showing the explicit safety warning first
+      (keep authoritative alarms on; potentially unsafe to silence; confirm thresholds and
+      test side-by-side first; regularly retest as needs/treatment/body change; report bugs;
+      re-enable before disabling or uninstalling Steadmo) with one-tap buttons in the same
+      place to open CamAPS FX's notification settings or CamAPS FX itself to adjust or
+      re-enable alerts (`SPEC.md` §1).
+- [ ] Decide which CamAPS FX high and low alerts (if any) can safely be silenced after
+      real-phone side-by-side testing, and which must always stay on. An urgent low must
+      always reach the user, from CamAPS FX or Steadmo, even if Steadmo is killed or loses
+      notification access.
 - [x] Signal loss: warn when no glucose has come from CamAPS FX for 15 minutes (sensor,
       Bluetooth, CamAPS FX, or Steadmo's notification access), repeating every 30 minutes
       for 2 hours (SPEC.md §4.7).

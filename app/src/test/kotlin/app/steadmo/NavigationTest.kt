@@ -92,6 +92,7 @@ class NavigationTest {
             "Meal reminder" to "Add reminder",
             "Weekly report" to "Weekly notification",
             "CamAPS FX shortcuts" to "Open settings",
+            "CamAPS FX alerts" to "CamAPS FX notification settings",
             "Test alerts" to "Urgent low",
         )) {
             compose.onNodeWithText(item).performScrollTo().performClick()

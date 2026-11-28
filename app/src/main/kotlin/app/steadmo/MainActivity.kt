@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
                         shortcutsOn = shortcutsOn,
                         onOpenShortcutsSettings = ::openAccessibilitySettings,
                         onOpenAppInfo = ::openAppInfo,
+                        onOpenCamapsNotifications = { Camaps.openNotificationSettings(this, state.camapsPackage) },
+                        onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
                         onTestAlert = ::testAlert,
                     )
                     return@SteadmoTheme

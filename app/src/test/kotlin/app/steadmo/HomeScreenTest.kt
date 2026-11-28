@@ -628,4 +628,29 @@ class HomeScreenTest {
         show(GlucoseState(readings = readings, lowConfig = app.steadmo.core.LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.0)))
         compose.onNodeWithText("Treated").assertIsDisplayed()
     }
+
+    @Test fun `CamAPS FX alerts dialog shows explicit safety warning and opens notification or app settings`() {
+        var notifications = 0
+        var appOpened = 0
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    onOpenCamapsNotifications = { notifications++ },
+                    onOpenCamaps = { appOpened++ },
+                )
+            }
+        }
+        compose.onNodeWithText("CamAPS FX alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Keep CamAPS FX and sensor alarms on", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Remember to restore settings", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CamAPS FX notification settings").performScrollTo().performClick()
+        assertEquals(1, notifications)
+        compose.onNodeWithText("Open CamAPS FX").performScrollTo().performClick()
+        assertEquals(1, appOpened)
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("CamAPS FX notification settings").assertDoesNotExist()
+    }
 }

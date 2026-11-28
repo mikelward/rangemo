@@ -226,6 +226,19 @@ class MainActivityTest {
         compose.onNodeWithText("Close").performClick()
     }
 
+    @Test fun `CamAPS FX alerts in Settings opens CamAPS FX notification settings`() {
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("CamAPS FX alerts").performScrollTo().performClick()
+        compose.onNodeWithText("CamAPS FX notification settings").performScrollTo().performClick()
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
+        assertEquals(CAMAPS, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        compose.onNodeWithText("Open CamAPS FX").performScrollTo().performClick()
+        assertEquals("CamAPS FX isn't installed", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        compose.onNodeWithText("Close").performClick()
+    }
+
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextFirst(text: String) =
         onAllNodes(androidx.compose.ui.test.hasText(text) and androidx.compose.ui.test.hasClickAction())[0]
 }
