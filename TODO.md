@@ -53,7 +53,7 @@
       runs and crashes, and process exit reasons.
 - [x] "Report a bug": app state, last CamAPS FX notification, log and screenshot, through
       the share sheet (clipboard fallback).
-- [ ] Add androidlog to the weekly Gradle update batch, as the sibling apps do.
+- [x] Add androidlog to the weekly Gradle update batch, as the sibling apps do.
 
 ## Phase 2b: Steadmo as the alerting app (to consider)
 

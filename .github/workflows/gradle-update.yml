@@ -1,0 +1,51 @@
+name: gradle-update
+
+# One batched Gradle dependency PR per week, produced by the shared
+# mikelward/gradle-update workflow: every gradle/libs.versions.toml entry
+# moves to the newest stable release within its current major, the checks
+# below validate the batch, and a passing batch lands by auto-merge. All
+# policy lives in the shared workflow; this caller owns only the schedule
+# and the permission grant, which the called workflow downscopes per job —
+# the job that runs Gradle only ever sees contents: read.
+#
+# The @main reference is deliberate, not an unpinned third-party action:
+# gradle-update is this owner's repo, its main only moves through its own
+# gated pull requests (CI + automated review, no direct pushes), and fixes
+# there reach every consumer's next run without per-repo bump PRs.
+on:
+  schedule:
+    - cron: '37 6 * * 6'   # Saturdays, off the top of the hour and staggered from sibling repos
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gradle-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    uses: mikelward/gradle-update/.github/workflows/gradle-update.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    # `inherit` lets the publish job read credentials from this repository's
+    # `gradle-update` environment without exposing them to the untrusted
+    # Gradle check job.
+    secrets: inherit
+    with:
+      # androidlog is published to a branch of its own repository rather than
+      # to Maven Central, so declaring it here lets the weekly batch discover
+      # new releases instead of leaving the pin frozen silently.
+      extra-repositories: |
+        https://raw.githubusercontent.com/mikelward/androidlog/maven
+      # Both coordinates share the `androidlog` version key; waive the
+      # third-party cooldown for this owner's own published library.
+      no-cooldown-for: |
+        com.mikelward.androidlog:logging-core
+        com.mikelward.androidlog:logging-android
+      checks: |
+        ./gradlew :core:test
+        ./gradlew test koverVerify
+        ./gradlew lint
