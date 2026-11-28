@@ -97,6 +97,13 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     /** Set once a meal's grams are typed: the task's last step. */
     private var typed = false
 
+    /** Failed attempts for the current action (Android can refuse while CamAPS FX is laying out). */
+    private var lastFailedAction: String? = null
+    private var failedActions = 0
+
+    /** Earliest timestamp at which to try again after a failed tap or fill. */
+    private var retryAfter = 0L
+
     /** Whether this task has entered anything in CamAPS FX (a meal's grams). */
     val entered: Boolean get() = typed
 
@@ -106,11 +113,42 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     fun next(screen: ScreenNode, now: Long): CamapsStep {
         if (finished) return CamapsStep.Wait
         if (now - startedAt > TIMEOUT_MILLIS) return giveUp("not there within ${TIMEOUT_MILLIS / 1000} s")
+        if (now < retryAfter) return CamapsStep.Wait
+        retryAfter = 0L
         return when (goal) {
             is CamapsGoal.Meal -> meal(goal.grams, screen)
             is CamapsGoal.Mode -> mode(goal.name, screen, now)
             CamapsGoal.MealEntry -> mealEntry(screen)
         }
+    }
+
+    /**
+     * Records that Android refused to perform [step] (for example, while CamAPS FX
+     * is still laying out its window). Rewinds the step and backs off for
+     * [RETRY_DELAY_MILLIS] while retries remain, returning true to retry or false
+     * once [MAX_ACTION_RETRIES] retries are exhausted.
+     */
+    fun onActionFailed(step: CamapsStep, now: Long): Boolean {
+        val key = when (step) {
+            is CamapsStep.Tap -> "tap:${step.label}"
+            is CamapsStep.Fill -> {
+                typed = false
+                "fill"
+            }
+            else -> return false
+        }
+        if (key != lastFailedAction) {
+            lastFailedAction = key
+            failedActions = 0
+        }
+        if (++failedActions > MAX_ACTION_RETRIES) {
+            finished = true
+            return false
+        }
+        if (step is CamapsStep.Tap) tapped -= step.label
+        finished = false
+        retryAfter = now + RETRY_DELAY_MILLIS
+        return true
     }
 
     /** Like [meal], but stops once the carbs field is open, leaving the typing to the user. */
@@ -202,6 +240,8 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     companion object {
         const val TIMEOUT_MILLIS = 20_000L
         const val MAX_TAPS = 3
+        const val MAX_ACTION_RETRIES = 3
+        const val RETRY_DELAY_MILLIS = 250L
 
         private val CARBS = Regex("""carb|meal|\bcho\b|\bgrams?\b|\(g\)""", RegexOption.IGNORE_CASE)
 
