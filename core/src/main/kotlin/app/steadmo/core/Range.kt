@@ -16,8 +16,8 @@ fun belowLow(mmol: Double): Boolean = mmol < LOW_MMOL - LINE_SLACK_MMOL
 fun aboveHigh(mmol: Double): Boolean = mmol > HIGH_MMOL + LINE_SLACK_MMOL
 
 fun Reading.side(): RangeSide = when {
-    belowLow(mmol) || bound == Bound.BELOW -> RangeSide.LOW
-    aboveHigh(mmol) || bound == Bound.ABOVE -> RangeSide.HIGH
+    belowLow(mmol) || bound?.isLow == true -> RangeSide.LOW
+    aboveHigh(mmol) || bound?.isHigh == true -> RangeSide.HIGH
     else -> RangeSide.IN_RANGE
 }
 
@@ -26,11 +26,11 @@ const val MAX_READING_GAP_MILLIS = 15 * 60_000L
 
 /** Below [thresholdMmol] (within [LINE_SLACK_MMOL] so mg/dL lines match). */
 fun Reading.belowThreshold(thresholdMmol: Double): Boolean =
-    bound == Bound.BELOW || mmol < thresholdMmol - LINE_SLACK_MMOL
+    bound?.isLow == true || mmol < thresholdMmol - LINE_SLACK_MMOL
 
 /** Above [thresholdMmol] (within [LINE_SLACK_MMOL] so mg/dL lines match). */
 fun Reading.aboveThreshold(thresholdMmol: Double): Boolean =
-    bound == Bound.ABOVE || mmol > thresholdMmol + LINE_SLACK_MMOL
+    bound?.isHigh == true || mmol > thresholdMmol + LINE_SLACK_MMOL
 
 /**
  * When the latest continuous run above [thresholdMmol] began, or null if the

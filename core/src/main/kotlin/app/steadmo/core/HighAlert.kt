@@ -68,7 +68,7 @@ object VeryHigh {
 
     /** At or above [HighAlertConfig.veryHighMmol], or above the sensor's range. */
     fun isVeryHigh(latest: Reading, config: HighAlertConfig = HighAlertConfig()): Boolean =
-        latest.bound == Bound.ABOVE || latest.mmol >= config.veryHighMmol - LINE_SLACK_MMOL
+        latest.bound?.isHigh == true || latest.mmol >= config.veryHighMmol - LINE_SLACK_MMOL
 
     enum class Decision { ALERT, SNOOZED, FALLING, BELOW, CLEAR }
 

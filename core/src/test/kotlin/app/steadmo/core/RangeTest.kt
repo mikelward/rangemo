@@ -14,6 +14,12 @@ class RangeTest {
         assertEquals(RangeSide.HIGH, Reading(0, 10.1).side())
         assertEquals(RangeSide.LOW, Reading(0, 2.2, Bound.BELOW).side())
         assertEquals(RangeSide.HIGH, Reading(0, 22.2, Bound.ABOVE).side())
+        assertEquals(RangeSide.LOW, Reading(0, 2.1, Bound.AT_MOST).side())
+        assertEquals(RangeSide.HIGH, Reading(0, 22.3, Bound.AT_LEAST).side())
+        assertEquals(RangeSide.LOW, Reading(0, 5.0, Bound.AT_MOST).side())
+        assertEquals(RangeSide.HIGH, Reading(0, 5.0, Bound.AT_LEAST).side())
+        assertEquals(true, Reading(0, 5.0, Bound.AT_MOST).belowThreshold(4.0))
+        assertEquals(true, Reading(0, 5.0, Bound.AT_LEAST).aboveThreshold(12.0))
     }
 
     @Test fun theLinesMeanTheSameInMgPerDl() {
