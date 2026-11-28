@@ -239,7 +239,7 @@ notifications are off.
   recovery clears it and the snooze. The channel asks to bypass Do Not Disturb, which Android
   honours only with notification policy access. If it sounds for 5 minutes without Treated,
   Ease-off or a swipe snooze, the next reading makes it full screen, over the lock screen and
-  turning the screen on, with Treated and Snooze (or Dismiss when Swipe to snooze is Off).
+  turning the screen on, with Treated (and Snooze when Swipe to snooze is on; hidden when Off).
   That needs `USE_FULL_SCREEN_INTENT`; when Android hasn't granted it, the home screen offers
   its settings page.
 - **Low**: below the configured threshold (default 3.9 mmol/L / 70 mg/dL, configurable from

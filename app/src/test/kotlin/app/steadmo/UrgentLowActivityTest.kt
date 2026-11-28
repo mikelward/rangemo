@@ -83,4 +83,14 @@ class UrgentLowActivityTest {
         compose.onNodeWithText("Urgent low soon").assertExists()
         compose.onNodeWithText("Heading below 3.0 in about", substring = true).assertExists()
     }
+
+    @Test fun `hides Snooze button when Swipe to snooze is Off`() {
+        compose.runOnUiThread {
+            app.repository.setSwipeSnoozeMinutes(0)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Treated").assertExists()
+        compose.onNodeWithText("Dismiss").assertDoesNotExist()
+        compose.onNodeWithText("Snooze", substring = true).assertDoesNotExist()
+    }
 }

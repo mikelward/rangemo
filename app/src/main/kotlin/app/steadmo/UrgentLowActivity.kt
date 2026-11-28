@@ -151,8 +151,10 @@ internal fun UrgentLowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
             ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
-                Text(if (swipeSnoozeMinutes == 0) "Dismiss" else "Snooze $swipeSnoozeMinutes min")
+            if (swipeSnoozeMinutes > 0) {
+                OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
+                    Text("Snooze $swipeSnoozeMinutes min")
+                }
             }
         }
       }
