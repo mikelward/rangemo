@@ -57,22 +57,20 @@ object Reliability {
     }
 
     /**
-     * Whether this device supports Android 16 QPR1+ Live Updates (promoted
-     * notifications) and exposes a settings screen to enable them. Android 16.0
-     * shipped the API before Live Updates were enabled (so
-     * `canPostPromotedNotifications()` always returns false), and some OEM
-     * builds omit the Live Updates settings activity altogether.
+     * Whether this device supports Android 16+ Live Updates (promoted
+     * notifications) and exposes a settings screen to enable them. Some Android 16
+     * builds omit the Live Updates settings activity altogether (so
+     * `canPostPromotedNotifications()` always returns false with no toggle).
      */
     fun liveUpdatesSupported(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
-        if (Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) return false
         val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
         return intent.resolveActivity(context.packageManager) != null
     }
 
     /**
-     * Whether Android 16 QPR1+ Live Updates (promoted notifications) are allowed;
+     * Whether Android 16+ Live Updates (promoted notifications) are allowed;
      * true when the device doesn't support Live Updates or has no setting to
      * turn them on, so Steadmo never nags about an unavailable setting (SPEC.md §4.3).
      */

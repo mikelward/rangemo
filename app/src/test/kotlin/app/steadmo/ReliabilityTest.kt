@@ -141,38 +141,23 @@ class ReliabilityTest {
         assertFalse(Reliability.dndBlocksAlarms(app))
     }
 
-    @Test fun `liveUpdatesAllowed treats Android 16_0 and devices without promotion settings as unaffected`() {
-        // Android 16.0 (BAKLAVA) shipped the API before Live Updates were enabled: never nag.
+    @Test fun `liveUpdatesAllowed treats devices without promotion settings as unaffected and supports Android 16 QPR1`() {
+        // Without ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS, never nag even on Android 16.
+        assertFalse(Reliability.liveUpdatesSupported(app))
         assertTrue(Reliability.liveUpdatesAllowed(app))
 
-        // Even on Android 16 QPR1 (BAKLAVA_1), if the OEM has no Live Update settings screen, never nag.
-        val originalFull = android.os.Build.VERSION.SDK_INT_FULL
-        try {
-            org.robolectric.util.ReflectionHelpers.setStaticField(
-                android.os.Build.VERSION::class.java,
-                "SDK_INT_FULL",
-                android.os.Build.VERSION_CODES_FULL.BAKLAVA_1,
-            )
-            assertTrue(Reliability.liveUpdatesAllowed(app))
-
-            // Once Android 16 QPR1+ exposes ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS, report false while disabled.
-            val settingsActivity = ComponentName("com.android.settings", "com.android.settings.PromotedNotifications")
-            shadowOf(app.packageManager).addActivityIfNotPresent(settingsActivity)
-            shadowOf(app.packageManager).addIntentFilterForActivity(
-                settingsActivity,
-                android.content.IntentFilter(android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-                    addCategory(Intent.CATEGORY_DEFAULT)
-                },
-            )
-            assertTrue(Reliability.liveUpdatesSupported(app))
-            assertFalse(Reliability.liveUpdatesAllowed(app))
-        } finally {
-            org.robolectric.util.ReflectionHelpers.setStaticField(
-                android.os.Build.VERSION::class.java,
-                "SDK_INT_FULL",
-                originalFull,
-            )
-        }
+        // On Android 16 QPR1 (where SDK_INT_FULL is still BAKLAVA), once promotion settings resolve, report false while disabled.
+        assertEquals(android.os.Build.VERSION_CODES_FULL.BAKLAVA, android.os.Build.VERSION.SDK_INT_FULL)
+        val settingsActivity = ComponentName("com.android.settings", "com.android.settings.PromotedNotifications")
+        shadowOf(app.packageManager).addActivityIfNotPresent(settingsActivity)
+        shadowOf(app.packageManager).addIntentFilterForActivity(
+            settingsActivity,
+            android.content.IntentFilter(android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+            },
+        )
+        assertTrue(Reliability.liveUpdatesSupported(app))
+        assertFalse(Reliability.liveUpdatesAllowed(app))
     }
 
     @Test fun `test alerts post on their own ids and OK stops each without acknowledging real alerts`() {
