@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -20,6 +21,7 @@ import app.steadmo.core.LOW_MMOL
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.value
 import app.steadmo.core.Reading
+import app.steadmo.core.Treatment
 
 private const val WINDOW_MILLIS = 3 * 60 * 60_000L
 
@@ -35,6 +37,7 @@ fun GlucoseGraph(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelPx = with(LocalDensity.current) { 11.sp.toPx() }
+    val dp = LocalDensity.current.density
     val shown = readings.filter { now - it.timeMillis <= WINDOW_MILLIS }
     val top = maxOf(14.0, (shown.maxOfOrNull { it.mmol } ?: 0.0) + 1.0)
     val bottom = 2.0
@@ -45,7 +48,10 @@ fun GlucoseGraph(
         fun x(t: Long) = left + width * (1f - (now - t).toFloat() / WINDOW_MILLIS)
         // Room above the top line for its label, even at large font sizes.
         val pad = labelPx
-        fun y(v: Double) = (pad + (size.height - pad) * (1 - (v - bottom) / (top - bottom))).toFloat()
+        // A strip under the plot for treatment ticks, so they never cover a reading.
+        val strip = TICK_STRIP_DP * dp
+        val plotBottom = size.height - strip
+        fun y(v: Double) = (pad + (plotBottom - pad) * (1 - (v - bottom) / (top - bottom))).toFloat()
 
         drawRect(
             color = InRangeColor.copy(alpha = 0.12f),
@@ -61,9 +67,14 @@ fun GlucoseGraph(
                 canvas.nativeCanvas.drawText(unit.axis(v), 0f, y(v.toDouble()) + labelPx / 3, paint)
             }
         }
-        // "Treated": a low-coloured line up from the bottom (SPEC.md §4.10).
-        treatments.filter { now - it in 0..WINDOW_MILLIS }.forEach { t ->
-            drawLine(LowColor, Offset(x(t), size.height), Offset(x(t), size.height * 0.8f), strokeWidth = 6f)
+        // "Treated": a thin tick under the plot (SPEC.md §4.10).
+        treatedMarks(treatments, now).forEach { t ->
+            drawLine(
+                Color(labelColor),
+                Offset(x(t), plotBottom + TICK_GAP_DP * dp),
+                Offset(x(t), size.height),
+                strokeWidth = TICK_WIDTH_DP * dp,
+            )
         }
         shown.forEachIndexed { i, r ->
             val last = i == shown.lastIndex
@@ -71,6 +82,15 @@ fun GlucoseGraph(
         }
     }
 }
+
+/** Height, gap above and width of the treatment ticks under a graph, in dp. */
+internal const val TICK_STRIP_DP = 12f
+internal const val TICK_GAP_DP = 2f
+internal const val TICK_WIDTH_DP = 2f
+
+/** Treatment ticks inside the graph's window, a burst of taps as one. */
+internal fun treatedMarks(treatments: List<Long>, now: Long): List<Long> =
+    Treatment.marks(treatments).filter { now - it in 0..WINDOW_MILLIS }
 
 /** An axis label at [mmol] (4, 10 or 14): "4" in mmol/L, "72" in mg/dL. */
 internal fun GlucoseUnit.axis(mmol: Int): String = value(mmol.toDouble()).removeSuffix(".0")

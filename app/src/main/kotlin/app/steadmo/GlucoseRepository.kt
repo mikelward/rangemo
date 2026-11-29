@@ -561,6 +561,31 @@ class GlucoseRepository(
     }
 
     /**
+     * "Treated" from a notification: a repeat tap inside the recheck window
+     * records nothing, since a notification button can't be disabled, but still
+     * answers a low alarm that has sounded again (a shorter low snooze can).
+     * Returns what to tell the user.
+     */
+    @Synchronized
+    fun treatedFromNotification(at: Long): String {
+        val last = _state.value.treatments.lastOrNull()
+        if (last != null && Treatment.isRepeat(last, at)) {
+            if (lowAlarmShowing()) {
+                SteadmoLog.event("treated: repeat of %s; not recorded, but answering the alarm sounding again", last)
+                acknowledgeLows(at)
+            } else {
+                SteadmoLog.event("treated: repeat of %s; not recorded", last)
+            }
+            // Redraw in case the tap came from a notification posted before the first.
+            notifier.showStatus(_state.value, promote())
+            val time = android.text.format.DateFormat.getTimeFormat(appContext).format(java.util.Date(last))
+            return "Already treated at $time"
+        }
+        recordTreatment(at)
+        return "Treated. Low alerts snoozed for ${_state.value.lowConfig.snoozeMinutes} min"
+    }
+
+    /**
      * Records a hypo treatment at [at]: on the graph, holding off the rise it
      * explains, snoozing both low and urgent low alarms for 15 minutes, and
      * scheduling the 15-minute recheck (SPEC.md §4.10).
@@ -571,6 +596,19 @@ class GlucoseRepository(
         SteadmoLog.event("treated: at %s (%s in the last 14 days)", at, kept.size)
         settings.edit().putString(KEY_TREATMENTS, kept.joinToString(",")).apply()
         _state.update { it.copy(treatments = kept) }
+        acknowledgeLows(at)
+        notifier.cancelRecheck()
+        Recheck.schedule(appContext, at)
+        // The status notification swaps its Treated button for the time treated.
+        notifier.showStatus(_state.value, promote())
+    }
+
+    private fun lowAlarmShowing(): Boolean =
+        notifier.lowShowing() || notifier.urgentLowShowing() ||
+            shownAlert?.isLow == true || notifier.shownAlertKind()?.isLow == true
+
+    /** Clears and snoozes the low alerts and alarms, as Treated does (SPEC.md §4.10). */
+    private fun acknowledgeLows(at: Long) {
         // From the notification too: a restarted process doesn't remember shownAlert.
         if (shownAlert?.isLow == true || notifier.shownAlertKind()?.isLow == true) {
             notifier.cancelAlert()
@@ -579,10 +617,8 @@ class GlucoseRepository(
         }
         notifier.cancelLow()
         notifier.cancelUrgentLow()
-        notifier.cancelRecheck()
         LowAck.acknowledge(appContext, at)
         UrgentLowAck.acknowledge(appContext, at)
-        Recheck.schedule(appContext, at)
     }
 
     /**
