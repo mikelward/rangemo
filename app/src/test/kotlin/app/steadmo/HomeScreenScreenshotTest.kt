@@ -187,18 +187,20 @@ class HomeScreenScreenshotTest {
             issues = listOf(
                 app.steadmo.core.WeeklyReport.ReportIssue(
                     app.steadmo.core.WeeklyReport.IssueSeverity.HIGH,
-                    "Lows on 3 nights this week",
-                    "Below 3.9 mmol/L between 23:00 and 07:00 on Tue, Thu and Fri (lowest 3.2).",
+                    "Overnight lows",
+                    "You had overnight lows on Tue, Thu and Fri.",
+                    "Discuss a higher overnight target with your diabetes care team.",
                 ),
                 app.steadmo.core.WeeklyReport.ReportIssue(
                     app.steadmo.core.WeeklyReport.IssueSeverity.MODERATE,
-                    "Highs on 4 evenings this week",
-                    "Above 10.0 mmol/L between 17:00 and 23:00 on Mon, Wed, Thu and Fri (highest 13.1).",
+                    "Highs after treating lows",
+                    "You had highs after treating lows on Tue and Fri.",
+                    "Discuss smaller hypo treatments with your diabetes care team.",
                 ),
                 app.steadmo.core.WeeklyReport.ReportIssue(
                     app.steadmo.core.WeeklyReport.IssueSeverity.INFO,
-                    "Time in range up 5% from last week",
-                    "74% this week, compared with 69% last week.",
+                    "Time in range up 5%",
+                    "Up from 69% last week.",
                 ),
             ),
         )

@@ -118,35 +118,95 @@ class WeeklyReportTest {
 
     @Test fun `overnight lows on 3 nights are flagged as high severity and same night is not double counted`() {
         val readings = steadyWeek()
-        // Night 1 (Mon->Tue): both 23:30 Mon and 01:30 Tue should count as ONE night (Mon).
-        readings.replaceAt(at(2026, 11, 23, 23, 30), 3.4)
-        readings.replaceAt(at(2026, 11, 24, 1, 30), 3.2)
+        // Night 1 (Mon->Tue): sustained 30-min lows at 23:30 Mon and 01:30 Tue count as ONE night (Mon).
+        readings.replaceRun(at(2026, 11, 23, 23, 30), minutes = 30, mmol = 3.4)
+        readings.replaceRun(at(2026, 11, 24, 1, 30), minutes = 30, mmol = 3.2)
         // Night 2 (Wed->Thu): 02:00 Thu counts as Wed night.
-        readings.replaceAt(at(2026, 11, 26, 2, 0), 3.5)
+        readings.replaceRun(at(2026, 11, 26, 2, 0), minutes = 30, mmol = 3.5)
         // Night 3 (Thu->Fri): 04:00 Fri counts as Thu night.
-        readings.replaceAt(at(2026, 11, 27, 4, 0), 3.3)
+        readings.replaceRun(at(2026, 11, 27, 4, 0), minutes = 30, mmol = 3.3)
 
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val overnight = s.issues.firstOrNull { it.title == "Lows on 3 nights this week" }
+        val overnight = s.issues.firstOrNull { it.title == "Overnight lows" }
         assertNotNull("Expected overnight lows issue in ${s.issues}", overnight)
         assertEquals(WeeklyReport.IssueSeverity.HIGH, overnight!!.severity)
-        assertTrue(overnight.detail.contains("Mon, Wed and Thu"))
-        assertTrue(overnight.detail.contains("lowest 3.2"))
-        assertTrue(WeeklyReport.notificationBody(s, GlucoseUnit.MMOL).contains("Lows on 3 nights this week"))
+        assertEquals("You had overnight lows on Mon, Wed and Thu.", overnight.detail)
+        assertEquals("Discuss a higher overnight target with your diabetes care team.", overnight.suggestion)
+        assertTrue(WeeklyReport.notificationBody(s, GlucoseUnit.MMOL).contains("Overnight lows"))
     }
 
     @Test fun `overnight lows on 2 nights are moderate severity`() {
         val readings = steadyWeek()
+        // Gradual mild lows (4.4 -> 3.5 -> 4.3) are real lows, not compression dips.
+        readings.replaceAt(at(2026, 11, 24, 1, 55), 4.4)
         readings.replaceAt(at(2026, 11, 24, 2, 0), 3.5)
+        readings.replaceAt(at(2026, 11, 24, 2, 5), 4.3)
+        readings.replaceAt(at(2026, 11, 26, 2, 55), 4.4)
         readings.replaceAt(at(2026, 11, 26, 3, 0), 3.6)
+        readings.replaceAt(at(2026, 11, 26, 3, 5), 4.3)
 
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val issue = s.issues.first { it.title == "Lows on 2 nights this week" }
+        val issue = s.issues.first { it.title == "Overnight lows" }
         assertEquals(WeeklyReport.IssueSeverity.MODERATE, issue.severity)
-        assertTrue(issue.detail.contains("Mon and Wed"))
+        assertEquals("You had overnight lows on Mon and Wed.", issue.detail)
     }
 
-    @Test fun `daytime lows and highs are detected by period`() {
+    @Test fun `brief sharp overnight dips without Treated are flagged as likely compression`() {
+        val readings = steadyWeek(mmol = 6.5)
+        // Brief 10-min sharp drops from 6.5 -> 3.4 -> 6.5 on Tue night (Wed 02:00) and Thu night (Fri 03:00).
+        readings.replaceRun(at(2026, 11, 25, 2, 0), minutes = 10, mmol = 3.4)
+        readings.replaceRun(at(2026, 11, 27, 3, 0), minutes = 10, mmol = 3.5)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        assertTrue("Expected no sustained overnight lows, got ${s.issues}", s.issues.none { it.title == "Overnight lows" })
+        val dip = s.issues.firstOrNull { it.title == "Brief overnight dips" }
+        assertNotNull("Expected brief overnight dips issue in ${s.issues}", dip)
+        assertEquals(WeeklyReport.IssueSeverity.INFO, dip!!.severity)
+        assertEquals("You had short overnight dips that bounced right back on Tue and Thu.", dip.detail)
+        assertEquals("Check if you were lying on your sensor.", dip.suggestion)
+    }
+
+    @Test fun `brief overnight dips with nearby Treated count as real overnight lows instead of compression`() {
+        val readings = steadyWeek(mmol = 6.5)
+        val dip1 = at(2026, 11, 25, 2, 0)
+        val dip2 = at(2026, 11, 27, 3, 0)
+        readings.replaceAt(dip1, 3.4)
+        readings.replaceAt(dip2, 3.5)
+
+        val s = WeeklyReport.generate(readings, sat11, utc, treatments = listOf(dip1 + 2 * min, dip2 + 2 * min))
+        assertNotNull(s.issues.firstOrNull { it.title == "Overnight lows" })
+        assertTrue(s.issues.none { it.title == "Brief overnight dips" })
+    }
+
+    @Test fun `compression dip on a night that also had a sustained low does not emit both`() {
+        val readings = steadyWeek(mmol = 6.5)
+        // Tue night: both a compression dip at 01:00 and a sustained low at 04:00.
+        readings.replaceAt(at(2026, 11, 25, 1, 0), 3.4)
+        readings.replaceRun(at(2026, 11, 25, 4, 0), minutes = 30, mmol = 3.4)
+        // Thu night: compression dip only.
+        readings.replaceAt(at(2026, 11, 27, 2, 0), 3.4)
+        // Fri night: sustained low only.
+        readings.replaceRun(at(2026, 11, 28, 3, 0), minutes = 30, mmol = 3.5)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        assertNotNull(s.issues.firstOrNull { it.title == "Overnight lows" })
+        assertTrue(s.issues.none { it.title == "Brief overnight dips" })
+    }
+
+    @Test fun `overnight dip with a gap before or after is not classified as compression`() {
+        val readings = steadyWeek(mmol = 6.5).filterNot { r ->
+            r.timeMillis in at(2026, 11, 25, 1, 30)..at(2026, 11, 25, 1, 55) ||
+                r.timeMillis in at(2026, 11, 27, 2, 5)..at(2026, 11, 27, 2, 35)
+        }.toMutableList()
+        readings.replaceAt(at(2026, 11, 25, 2, 0), 3.4)
+        readings.replaceAt(at(2026, 11, 27, 2, 0), 3.5)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        assertNotNull(s.issues.firstOrNull { it.title == "Overnight lows" })
+        assertTrue(s.issues.none { it.title == "Brief overnight dips" })
+    }
+
+    @Test fun `daytime lows and highs are detected by period with tailored suggestions`() {
         val readings = steadyWeek()
         // 4 mornings with lows -> HIGH severity.
         listOf(23, 24, 25, 26).forEach { day -> readings.replaceAt(at(2026, 11, day, 9, 0), 3.5) }
@@ -154,30 +214,142 @@ class WeeklyReportTest {
         listOf(24, 26).forEach { day -> readings.replaceAt(at(2026, 11, day, 14, 0), 3.6) }
         // 3 evenings with highs -> MODERATE.
         listOf(23, 25, 27).forEach { day -> readings.replaceAt(at(2026, 11, day, 20, 0), 12.4) }
+        // 3 nights with highs -> MODERATE with overnight suggestion.
+        listOf(24, 25, 26).forEach { day -> readings.replaceAt(at(2026, 11, day, 1, 0), 11.8) }
 
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val morningLows = s.issues.first { it.title == "Lows on 4 mornings this week" }
+        val morningLows = s.issues.first { it.title == "Morning lows" }
         assertEquals(WeeklyReport.IssueSeverity.HIGH, morningLows.severity)
-        assertNotNull(s.issues.firstOrNull { it.title == "Lows on 2 afternoons this week" })
-        val eveningHighs = s.issues.first { it.title == "Highs on 3 evenings this week" }
+        assertEquals("You had morning lows on Mon, Tue, Wed and Thu.", morningLows.detail)
+        assertEquals(
+            "Discuss using Ease-off before activity or adjusting meal ratios with your diabetes care team.",
+            morningLows.suggestion,
+        )
+        assertNotNull(s.issues.firstOrNull { it.title == "Afternoon lows" })
+        val eveningHighs = s.issues.first { it.title == "Evening highs" }
         assertEquals(WeeklyReport.IssueSeverity.MODERATE, eveningHighs.severity)
-        assertTrue(eveningHighs.detail.contains("highest 12.4"))
+        assertEquals("You had evening highs on Mon, Wed and Fri.", eveningHighs.detail)
+        assertEquals(
+            "Discuss bolusing earlier before meals or adjusting carb ratios with your diabetes care team.",
+            eveningHighs.suggestion,
+        )
+        val nightHighs = s.issues.first { it.title == "Overnight highs" }
+        assertEquals("You had overnight highs on Mon, Tue and Wed.", nightHighs.detail)
+        assertEquals(
+            "Discuss late meals or a lower overnight target with your diabetes care team.",
+            nightHighs.suggestion,
+        )
     }
 
-    @Test fun `urgent lows report episodes, days, and mgdl formatting`() {
+    @Test fun `highs after treating lows are flagged by day and deduplicate repeat taps`() {
         val readings = steadyWeek()
-        // Two episodes on Tue (separated by 2 hours) and one below-sensor reading on Thu.
+        // Tue 14:00: low, tapped Treated twice 10 min apart, then rose to 11.5 an hour later -> 1 episode (Tue).
+        val tueTreat = at(2026, 11, 24, 14, 0)
+        readings.replaceAt(tueTreat, 3.5)
+        readings.replaceAt(tueTreat + 60 * min, 11.5)
+        // Thu 16:00: tapped Treated while already high -> ignored.
+        val thuBadTreat = at(2026, 11, 26, 16, 0)
+        readings.replaceAt(thuBadTreat, 11.2)
+        readings.replaceAt(thuBadTreat + 45 * min, 11.4)
+        // Fri 11:00: low, tapped Treated, rose to 10.8 after 45 min -> 2nd episode (Fri).
+        val friTreat = at(2026, 11, 27, 11, 0)
+        readings.replaceAt(friTreat, 3.4)
+        readings.replaceAt(friTreat + 45 * min, 10.8)
+
+        val s = WeeklyReport.generate(
+            readings,
+            sat11,
+            utc,
+            treatments = listOf(tueTreat, tueTreat + 10 * min, thuBadTreat, friTreat),
+        )
+        val rebound = s.issues.firstOrNull { it.title == "Highs after treating lows" }
+        assertNotNull("Expected rebound highs issue in ${s.issues}", rebound)
+        assertEquals(WeeklyReport.IssueSeverity.MODERATE, rebound!!.severity)
+        assertEquals("You had highs after treating lows on Tue and Fri.", rebound.detail)
+        assertEquals("Discuss smaller hypo treatments with your diabetes care team.", rebound.suggestion)
+        val text = WeeklyReport.formatText(s, GlucoseUnit.MMOL, utc)
+        assertTrue(text.contains("You had highs after treating lows on Tue and Fri. Discuss smaller hypo treatments"))
+    }
+
+    @Test fun `single rebound high or treatments without rebound are not flagged`() {
+        val readings = steadyWeek()
+        val tueTreat = at(2026, 11, 24, 14, 0)
+        val friTreat = at(2026, 11, 27, 14, 0)
+        readings.replaceAt(tueTreat, 3.5)
+        readings.replaceAt(tueTreat + 60 * min, 11.5) // 1 rebound
+        readings.replaceAt(friTreat, 3.5) // stays 6.5 (no rebound)
+
+        val s = WeeklyReport.generate(readings, sat11, utc, treatments = listOf(tueTreat, friTreat))
+        assertTrue(s.issues.none { it.title == "Highs after treating lows" })
+    }
+
+    @Test fun `prolonged low with two Treated taps 40 minutes apart counts one rebound high`() {
+        val readings = steadyWeek()
+        val tap1 = at(2026, 11, 24, 14, 0)
+        val tap2 = tap1 + 40 * min
+        readings.replaceRun(tap1, minutes = 45, mmol = 3.5)
+        readings.replaceRun(tap1 + 60 * min, minutes = 30, mmol = 11.4)
+
+        val s = WeeklyReport.generate(readings, sat11, utc, treatments = listOf(tap1, tap2))
+        assertTrue("Expected single rebound not to trigger, got ${s.issues}", s.issues.none { it.title == "Highs after treating lows" })
+    }
+
+    @Test fun `sustained highs lasting 3 or more hours twice in a week are flagged`() {
+        val readings = steadyWeek()
+        // Tue 13:00–16:30 (3 h 30 min continuously high).
+        readings.replaceRun(at(2026, 11, 24, 13, 0), minutes = 210, mmol = 12.2)
+        // Thu 18:00–19:30 (1 h 30 min -> too short).
+        readings.replaceRun(at(2026, 11, 26, 18, 0), minutes = 90, mmol = 11.5)
+        // Fri 10:00–14:00 (4 h continuously high).
+        readings.replaceRun(at(2026, 11, 27, 10, 0), minutes = 240, mmol = 13.0)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        val longHigh = s.issues.firstOrNull { it.title == "Sustained highs" }
+        assertNotNull("Expected sustained highs issue in ${s.issues}", longHigh)
+        assertEquals(WeeklyReport.IssueSeverity.MODERATE, longHigh!!.severity)
+        assertEquals("Sustained highs for over 3 hours on Tue and Fri.", longHigh.detail)
+        assertEquals(
+            "Check your infusion set as soon as you notice you're high, and discuss using Boost sooner with your diabetes care team.",
+            longHigh.suggestion,
+        )
+    }
+
+    @Test fun `highs broken by a gap over 15 minutes do not count as one sustained high`() {
+        val readings = steadyWeek().filterNot { r ->
+            r.timeMillis in at(2026, 11, 24, 14, 30)..at(2026, 11, 24, 14, 55)
+        }.toMutableList()
+        readings.replaceRun(at(2026, 11, 24, 13, 0), minutes = 85, mmol = 12.0)
+        readings.replaceRun(at(2026, 11, 24, 15, 0), minutes = 90, mmol = 12.0)
+        readings.replaceRun(at(2026, 11, 27, 10, 0), minutes = 200, mmol = 12.0)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        assertTrue(s.issues.none { it.title == "Sustained highs" })
+    }
+
+    @Test fun `urgent lows report episodes, days, lowest reading, and mgdl formatting`() {
+        val readings = steadyWeek()
+        // Two episodes on Tue and one below-sensor reading on Thu -> 3 times.
         readings.replaceAt(at(2026, 11, 24, 10, 0), 2.8)
         readings.replaceAt(at(2026, 11, 24, 10, 5), 2.7)
         readings.replaceAt(at(2026, 11, 24, 12, 0), 2.9)
         readings.replaceAt(at(2026, 11, 26, 15, 0), 2.2, Bound.BELOW)
 
         val s = WeeklyReport.generate(readings, sat11, utc, unit = GlucoseUnit.MGDL)
-        val urgent = s.issues.first { it.title == "Urgent lows on 2 days this week" }
+        val urgent = s.issues.first { it.title == "Urgent lows" }
         assertEquals(WeeklyReport.IssueSeverity.HIGH, urgent.severity)
-        assertTrue(urgent.detail.contains("3 times"))
-        assertTrue(urgent.detail.contains("54 mg/dL"))
-        assertTrue(urgent.detail.contains("<40"))
+        assertEquals("Urgent lows 3 times on Tue and Thu (lowest <40 mg/dL).", urgent.detail)
+        assertEquals("Discuss these with your diabetes care team.", urgent.suggestion)
+    }
+
+    @Test fun `two urgent lows use twice wording`() {
+        val readings = steadyWeek()
+        readings.replaceAt(at(2026, 11, 23, 10, 0), 2.9)
+        readings.replaceAt(at(2026, 11, 26, 15, 0), 2.7)
+
+        val s = WeeklyReport.generate(readings, sat11, utc)
+        val urgent = s.issues.first { it.title == "Urgent lows" }
+        assertEquals("Urgent lows twice on Mon and Thu (lowest 2.7 mmol/L).", urgent.detail)
+        assertEquals("Discuss these with your diabetes care team.", urgent.suggestion)
     }
 
     @Test fun `single urgent low uses singular wording`() {
@@ -185,19 +357,23 @@ class WeeklyReportTest {
         readings.replaceAt(at(2026, 11, 25, 14, 0), 2.8)
 
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val urgent = s.issues.first { it.title == "Urgent low on 1 day this week" }
-        assertTrue(urgent.detail.contains("once on Wed"))
+        val urgent = s.issues.first { it.title == "Urgent low" }
+        assertEquals("Urgent low on Wed (lowest 2.8 mmol/L).", urgent.detail)
+        assertEquals("Discuss this with your diabetes care team.", urgent.suggestion)
     }
 
     @Test fun `wide glucose swings flag CV above 36 percent`() {
         val readings = steadyWeek()
-        // Alternate 3.5 and 13.5 to produce high CV (~60%).
+        // Alternate 4.0 and 12.0 to produce high CV (~50%).
         readings.forEachIndexed { idx, r ->
             readings[idx] = r.copy(mmol = if (idx % 2 == 0) 4.0 else 12.0)
         }
         val s = WeeklyReport.generate(readings, sat11, utc)
         assertTrue(s.cvPercent!! > WeeklyReport.HIGH_CV_PERCENT)
-        assertNotNull(s.issues.firstOrNull { it.title.startsWith("Wide glucose swings") })
+        val swings = s.issues.firstOrNull { it.title == "Wide glucose swings" }
+        assertNotNull(swings)
+        assertEquals("Your glucose swung widely this week.", swings!!.detail)
+        assertEquals("Discuss meal timing and hypo treatments with your diabetes care team.", swings.suggestion)
     }
 
     @Test fun `week over week comparison flags 5 percent shift up or down`() {
@@ -216,7 +392,10 @@ class WeeklyReportTest {
         val up = WeeklyReport.generate(readings, sat11, utc)
         assertNotNull(up.comparison)
         assertEquals(40, up.comparison!!.inRangeDeltaPercent)
-        assertNotNull(up.issues.firstOrNull { it.title == "Time in range up 40% from last week" })
+        val upIssue = up.issues.firstOrNull { it.title == "Time in range up 40%" }
+        assertNotNull(upIssue)
+        assertEquals("Up from 60% last week.", upIssue!!.detail)
+        assertNull(upIssue.suggestion)
         assertTrue(WeeklyReport.formatText(up, GlucoseUnit.MMOL, utc).contains("+40% vs last week"))
 
         // Now reverse: prior week 100%, this week 60% -> -40%.
@@ -231,7 +410,9 @@ class WeeklyReportTest {
         }
         val down = WeeklyReport.generate(downReadings, sat11, utc)
         assertEquals(-40, down.comparison!!.inRangeDeltaPercent)
-        assertNotNull(down.issues.firstOrNull { it.title == "Time in range down 40% from last week" })
+        val downIssue = down.issues.firstOrNull { it.title == "Time in range down 40%" }
+        assertNotNull(downIssue)
+        assertEquals("Down from 100% last week.", downIssue!!.detail)
         assertTrue(WeeklyReport.formatText(down, GlucoseUnit.MMOL, utc).contains("−40% vs last week"))
     }
 
@@ -243,14 +424,16 @@ class WeeklyReportTest {
                 r.timeMillis in (sat11 - 2 * 24 * hour)..(sat11 - 2 * 24 * hour + 90 * min)
         }
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val gapIssue = s.issues.first { it.title == "3 signal gaps over an hour" }
-        assertTrue(gapIssue.detail.contains("longest 1 h 35 min") || gapIssue.detail.contains("longest 1 h 40 min"))
+        val gapIssue = s.issues.first { it.title == "Missing readings" }
+        assertEquals("Your sensor dropped out several times this week.", gapIssue.detail)
+        assertEquals("Make sure to keep your phone with you with Bluetooth on.", gapIssue.suggestion)
 
         // Low coverage (< 70%) with no internal gaps (only 2 days of readings).
         val shortWeek = steadyWeek(sat11, days = 2)
         val lowCov = WeeklyReport.generate(shortWeek, sat11, utc)
         assertTrue(lowCov.coveragePercent < 70)
-        assertNotNull(lowCov.issues.firstOrNull { it.title.startsWith("Missing readings") })
+        val lowCovIssue = lowCov.issues.first { it.title == "Missing readings" }
+        assertEquals("Readings were missing for much of this week.", lowCovIssue.detail)
     }
 
     @Test fun `percentages always sum to 100 and treatments are counted`() {
@@ -277,8 +460,8 @@ class WeeklyReportTest {
         readings.replaceAt(at(2026, 11, 21, 11, 30), 3.5)
         readings.replaceAt(at(2026, 11, 28, 10, 30), 3.4)
         val s = WeeklyReport.generate(readings, sat11, utc)
-        val issue = s.issues.first { it.title == "Lows on 2 mornings this week" }
-        assertTrue(issue.detail, issue.detail.contains("Nov 21 and Nov 28"))
+        val issue = s.issues.first { it.title == "Morning lows" }
+        assertEquals("You had morning lows on Nov 21 and Nov 28.", issue.detail)
     }
 
     @Test fun `overnight lows across a DST fall-back night count as one night`() {
@@ -287,14 +470,22 @@ class WeeklyReportTest {
         val readings = steadyWeek(endMillis = end)
         // Europe/London falls back on 2026-10-25 at 02:00 BST -> 01:00 GMT (a 25-hour day).
         // Lows at 00:30 BST and 06:30 GMT are the same night (Sat->Sun) and must not count as 2 nights.
-        readings.replaceAt(at(2026, 10, 25, 0, 30, london), 3.4)
-        readings.replaceAt(at(2026, 10, 25, 6, 30, london), 3.3)
+        readings.replaceRun(at(2026, 10, 25, 0, 30, london), minutes = 30, mmol = 3.4)
+        readings.replaceRun(at(2026, 10, 25, 6, 30, london), minutes = 30, mmol = 3.3)
         val s = WeeklyReport.generate(readings, end, london)
-        assertTrue("Expected no recurring overnight lows issue, got ${s.issues}", s.issues.none { it.title.contains("nights") })
+        assertTrue("Expected no recurring overnight lows issue, got ${s.issues}", s.issues.none { it.title == "Overnight lows" })
     }
 
     private fun MutableList<Reading>.replaceAt(time: Long, mmol: Double, bound: Bound? = null) {
         val idx = indexOfFirst { it.timeMillis == time }
         if (idx >= 0) this[idx] = Reading(time, mmol, bound) else add(Reading(time, mmol, bound))
+    }
+
+    private fun MutableList<Reading>.replaceRun(start: Long, minutes: Int, mmol: Double) {
+        var t = start
+        while (t <= start + minutes * min) {
+            replaceAt(t, mmol)
+            t += 5 * min
+        }
     }
 }

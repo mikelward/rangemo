@@ -364,12 +364,19 @@ it off or changes the day and time), Steadmo computes a 7-day summary on the dev
 stats and top issues. Tapping it opens the Weekly report screen (also reachable from ⋮ → Weekly
 report). The report shows time in range, low, very low (< 3.0 mmol/L), high, average glucose,
 variability (CV), coverage, recorded hypo treatments, and week-over-week change when at least
-a day of prior-week readings exists. It flags recurring issues factually without dosing advice:
-urgent lows, lows on 2+ nights (23:00–07:00, counting a night across midnight as one) or 2+
-mornings/afternoons/evenings, highs on 3+ days in a time-of-day period, wide swings (CV > 36%),
-a time-in-range shift of 5 percentage points or more from last week, and signal gaps. A Share
-button exports the report as plain text through the Android share sheet (clipboard fallback).
-If there are no readings in the last 7 days, no notification is posted.
+a day of prior-week readings exists. It flags recurring patterns by day of week with short,
+sticky wording (no threshold or clock clutter; urgent lows keep the episode count and lowest
+reading) and pairs each with a "Discuss ... with your diabetes care team." suggestion — or a
+blanket device/set check (infusion set, sensor compression, phone/Bluetooth) — without dosing
+advice or specific pump-setting prescriptions: urgent lows, sustained lows on 2+ nights
+(23:00–07:00, counting a night across midnight as one), brief overnight dips (≤ 20 min sharp
+drop and rebound of ≥ 1.5 mmol/L without Treated on 2+ nights, typical of sensor compression),
+lows on 2+ mornings/afternoons/evenings, rebound highs above 10.0 mmol/L within 2 hours of
+treating lows (2+ times), sustained highs continuously above 10.0 mmol/L for 3+ hours (2+
+times), highs on 3+ days in a time-of-day period, wide swings (CV > 36%), a time-in-range shift
+of 5 percentage points or more from last week, and signal gaps. A Share button exports the
+report as plain text through the Android share sheet (clipboard fallback). If there are no
+readings in the last 7 days, no notification is posted.
 
 ### 4.17 Reliability
 

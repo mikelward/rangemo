@@ -129,7 +129,7 @@ class WeeklyReportAppTest {
         assertEquals("Steadmo weekly report", clip.getItemAt(0).text.toString())
     }
 
-    @Test fun `weekly report screen shows empty state and populated issues`() {
+    @Test fun `weekly report screen shows empty state and back navigation`() {
         val now = ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli()
         val empty = WeeklyReport.generate(emptyList(), now, ZoneId.of("UTC"))
         var backed = false
@@ -142,6 +142,41 @@ class WeeklyReportAppTest {
         compose.onNodeWithText("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").performClick()
         assertTrue(backed)
+    }
+
+    @Test fun `weekly report screen shows populated issues with suggestions`() {
+        val utc = ZoneId.of("UTC")
+        val now = ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val summary = WeeklyReport.Summary(
+            periodStart = now - WeeklyReport.WINDOW_MILLIS,
+            periodEnd = now,
+            readingCount = 500,
+            coveragePercent = 90,
+            averageMmol = 7.2,
+            lowPercent = 5,
+            veryLowPercent = 0,
+            inRangePercent = 75,
+            highPercent = 20,
+            cvPercent = 32,
+            treatmentCount = 2,
+            comparison = null,
+            issues = listOf(
+                WeeklyReport.ReportIssue(
+                    WeeklyReport.IssueSeverity.MODERATE,
+                    "Highs after treating lows",
+                    "You had highs after treating lows on Tue and Fri.",
+                    "Discuss smaller hypo treatments with your diabetes care team.",
+                ),
+            ),
+        )
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                WeeklyReportScreen(summary = summary, unit = GlucoseUnit.MMOL, zone = utc, onBack = {})
+            }
+        }
+        compose.onNodeWithText("Highs after treating lows").assertExists()
+        compose.onNodeWithText("You had highs after treating lows on Tue and Fri.").assertExists()
+        compose.onNodeWithText("Discuss smaller hypo treatments with your diabetes care team.").assertExists()
     }
 
     @Test fun `weekly report dialog toggles and picks day and time`() {

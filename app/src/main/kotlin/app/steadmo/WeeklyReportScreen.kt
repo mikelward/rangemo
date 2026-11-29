@@ -137,7 +137,7 @@ fun WeeklyReportScreen(
                 }
 
                 Text(
-                    "Not a medical device. Discuss recurring patterns with your diabetes team.",
+                    "Not a medical device. Discuss recurring patterns with your diabetes care team.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
@@ -252,6 +252,14 @@ private fun IssueCard(issue: WeeklyReport.ReportIssue) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(issue.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = titleColor)
             Text(issue.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            issue.suggestion?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }
