@@ -84,6 +84,9 @@
 
         <!-- OK on the urgent low, low, very high and high alarms (SPEC.md §4.8, §4.18). -->
         <receiver
+            android:name=".AlarmRepeatReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".UrgentLowAckReceiver"
             android:exported="false" />
         <receiver

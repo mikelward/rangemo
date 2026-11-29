@@ -231,7 +231,15 @@ notifications are off.
   Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
-  so it loops until Treated or Ease-off, or until swiped away. Treated or Ease-off (when
+  so it loops until Treated or Ease-off, or until swiped away. Android stops an insistent
+  sound for good when any other notification plays a sound (CamAPS FX's own alerts often
+  arrive seconds later), so Steadmo posts each unanswered alarm (Urgent low, Low, Very high)
+  again every 30 seconds while it's showing, which starts the sound again; it keeps the
+  alarm's original expiry, and stops once it's answered, swiped away or expired. With
+  "Alarms & reminders" allowed the repeat is an alarm clock alarm, which Doze never holds
+  back (Android shows the alarm icon while one is set); without it the repeat is inexact
+  and can be held for many minutes in Doze, and each new reading (every 5 minutes) sounds
+  the alarm again. Treated or Ease-off (when
   tapped on the Urgent low alarm, opening CamAPS FX's Ease-off dialog to set and confirm
   manually) quiets it for the configured low snooze (default 15 minutes; 10, 15, 20 or 30
   min); swiping it away snoozes only Urgent low for the configured Swipe to snooze duration
