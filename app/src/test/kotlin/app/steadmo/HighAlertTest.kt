@@ -521,4 +521,60 @@ class HighAlertTest {
         repo.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)
         assertTrue(app.posted(StatusNotifier.ID_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
     }
+
+    @Test fun `persistent high notifications progress from site check to tubing, insulin and ketones and reset on recovery`() {
+        now = System.currentTimeMillis() - 180 * MINUTE
+        // 1st Stuck high alert after 60 min -> "Check your site."
+        post("12.0", 0)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        val first = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(first.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site."))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        // Quiet redraw 10 min later keeps step 1.
+        post("12.2", 10 * MINUTE)
+        val kept = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site."))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        // Short swipe snooze (5 min) rebound keeps step 1.
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java)
+                .setAction(HighAckReceiver.ACTION_HIGH_DISMISSED)
+                .putExtra(HighAckReceiver.EXTRA_EXPIRES, System.currentTimeMillis() + 10 * MINUTE),
+        )
+        post("12.3", 6 * MINUTE)
+        val afterSwipe = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(afterSwipe.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site."))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        // Tap Boost, still high 60 min later -> 2nd alert prompts "Check your tubing, insulin and ketones."
+        repo.onBoostTapped()
+        for (i in 1..6) post("12.4", 10 * MINUTE)
+        val second = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(second.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your tubing, insulin and ketones."))
+        assertEquals(2, HighAck.episodeStep(app))
+
+        // Unit change redraw preserves step 2.
+        repo.setUnit(GlucoseUnit.MGDL)
+        val redrawn = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(redrawn.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your tubing, insulin and ketones."))
+        repo.setUnit(GlucoseUnit.MMOL)
+
+        // Recovery to <= 10.0 resets episode step back to 0.
+        post("9.2", 5 * MINUTE)
+        assertEquals(0, HighAck.episodeStep(app))
+
+        // Fresh Very high episode starts at step 1 ("Check your site and ketones.") then advances to step 2.
+        post("16.0", 5 * MINUTE)
+        val vh1 = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertTrue(vh1.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site and ketones."))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        post("16.2", 60 * MINUTE)
+        val vh2 = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertTrue(vh2.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your tubing, insulin and ketones."))
+        assertEquals(2, HighAck.episodeStep(app))
+    }
 }

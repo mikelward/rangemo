@@ -467,10 +467,15 @@ stretches without opening Steadmo:
   readings. Recovery to or below the Stuck high threshold clears the snooze.
 - **When Boost is already active**: if Very high or Stuck high alerts while a Boost
   countdown is running (§4.6), the notification notes the Boost end time (e.g. "Boost is on
-  until 15:30 — still very high. Check your pump site and ketones.") and offers **Bolus**
+  until 15:30 — still very high. Check your site and ketones.") and offers **Bolus**
   (opening CamAPS FX's meal / bolus entry to confirm manually) instead of Boost. When Boost
   ends or is cancelled, any still-showing high notification quietly updates back to Boost.
   Observing the same already-running Boost again does not re-snooze the check.
+- **Progressive checks across a persistent high**: the first Stuck high or Very high alert
+  in an episode prompts `"Check your site."` (or `"Check your site and ketones."` for Very
+  high); the second and later alerts in the same high episode prompt `"Check your tubing,
+  insulin and ketones."`. Quiet redraws, short swipe-snooze rebounds and ignored-swipe
+  reposts keep the current step; recovery to or below the Stuck high threshold resets it.
 - ⋮ → Settings → High alerts adjusts both thresholds (formatted in the chosen display unit),
   the Stuck high duration and Snooze after acting, with a Reset button to restore defaults.
 - Both add to CamAPS FX's and the sensor's own high alarms and never replace them.

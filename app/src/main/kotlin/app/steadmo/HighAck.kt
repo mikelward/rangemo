@@ -22,13 +22,14 @@ object VeryHighAck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ALERTED, 0L).takeIf { it > 0 }
 
     fun recordAlert(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).remove(KEY_SNOOZED).apply()
 
     fun clearLastAlerted(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
 
     fun acknowledge(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ACK, at).remove(KEY_ALERTED).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
 
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
@@ -45,6 +46,7 @@ object HighAck {
     private const val KEY_SNOOZED = "snoozed_at"
     private const val KEY_ALERTED = "last_alerted_at"
     private const val KEY_BOOST = "boost_at"
+    private const val KEY_EPISODE_STEP = "episode_step"
 
     fun get(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ACK, 0L).takeIf { it > 0 }
@@ -58,8 +60,15 @@ object HighAck {
     fun lastBoost(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_BOOST, 0L).takeIf { it > 0 }
 
+    /** Which progressive troubleshooting step (0 = none yet, 1 = site, 2 = tubing/insulin/ketones) applies in this high episode. */
+    fun episodeStep(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_EPISODE_STEP, 0)
+
+    fun recordEpisodeStep(context: Context, step: Int) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_EPISODE_STEP, step).apply()
+
     fun recordAlert(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).remove(KEY_SNOOZED).apply()
 
     fun clearLastAlerted(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
@@ -69,7 +78,8 @@ object HighAck {
 
     /** Boost: quiet Stuck high for the configured high snooze (without blocking Very high). */
     fun acknowledge(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ACK, at).remove(KEY_ALERTED).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
 
     /** Snooze 5 min or swipe: quiet Stuck high for 5 minutes (without blocking Very high). */
     fun snooze(context: Context, at: Long) =
@@ -77,7 +87,7 @@ object HighAck {
 
     fun clear(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).apply()
+            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).remove(KEY_EPISODE_STEP).apply()
 }
 
 /** Swiping away the Very high or Stuck high notification snoozes only that alert for 5 minutes (SPEC.md §4.18). */

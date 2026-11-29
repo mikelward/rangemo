@@ -287,7 +287,7 @@ class StatusNotifierTest {
         notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = endsAt)
         val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals(
-            "Steady · Boost is on until $until — still very high. Check your pump site and ketones.",
+            "Steady · Boost is on until $until — still very high. Check your site and ketones.",
             vh.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(listOf("Bolus", "Help"), vh.actions.map { it.title })
@@ -295,15 +295,20 @@ class StatusNotifierTest {
         assertEquals("steadmo://widget/camaps/meal", vhBolus.dataString)
         assertEquals(StatusNotifier.ID_VERY_HIGH, vhBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
-        // Expired boostEndsAt reverts Very high back to Boost.
-        notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = 7 * MINUTE)
-        assertEquals(listOf("Boost", "Help"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
+        // Expired boostEndsAt reverts Very high back to Boost; step 2 escalates the check hint.
+        notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = 7 * MINUTE, alertStep = 2)
+        val vhStep2 = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertEquals(
+            "Steady · Check your tubing, insulin and ketones. Tap Boost, or swipe to snooze 5 min.",
+            vhStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertEquals(listOf("Boost", "Help"), vhStep2.actions.map { it.title })
 
         // Stuck high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_HIGH.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = endsAt)
         val high = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
-            "Steady · Above 10.0 for 1 h (Boost on until $until).",
+            "Steady · Above 10.0 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(listOf("Bolus", "Help"), high.actions.map { it.title })
@@ -311,8 +316,13 @@ class StatusNotifierTest {
         assertEquals("steadmo://widget/camaps/meal", highBolus.dataString)
         assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
-        // Expired boostEndsAt reverts Stuck high back to Boost.
-        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = 7 * MINUTE)
-        assertEquals(listOf("Boost", "Help"), app.posted(StatusNotifier.ID_HIGH)!!.actions.map { it.title })
+        // Expired boostEndsAt reverts Stuck high back to Boost; step 2 escalates the check hint.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = 7 * MINUTE, alertStep = 2)
+        val highStep2 = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(
+            "Steady · Above 10.0 for 1 h. Check your tubing, insulin and ketones.",
+            highStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertEquals(listOf("Boost", "Help"), highStep2.actions.map { it.title })
     }
 }

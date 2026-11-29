@@ -514,6 +514,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
+        alertStep: Int = 1,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -528,10 +529,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
         }
         val arrow = trend?.arrow
+        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = true)
         val actionHint = when {
-            boostUntil != null -> "Boost is on until $boostUntil — still very high. Check your pump site and ketones."
-            swipeSnoozeMinutes > 0 -> "Check your pump site and ketones. Tap Boost, or swipe to snooze $swipeSnoozeMinutes min."
-            else -> "Check your pump site and ketones. Tap Boost."
+            boostUntil != null -> "Boost is on until $boostUntil — still very high. $checkHint"
+            swipeSnoozeMinutes > 0 -> "$checkHint Tap Boost, or swipe to snooze $swipeSnoozeMinutes min."
+            else -> "$checkHint Tap Boost."
         }
         val text = listOfNotNull(
             arrow?.label,
@@ -580,6 +582,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
+        alertStep: Int = 1,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -595,9 +598,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         }
         val arrow = trend?.arrow
         val detail = "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}"
+        val summary = if (boostUntil != null) "$detail (Boost on until $boostUntil)." else "$detail."
+        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = false)
         val text = listOfNotNull(
             arrow?.label,
-            if (boostUntil != null) "$detail (Boost on until $boostUntil)." else "$detail.",
+            "$summary $checkHint",
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_HIGH)
             .setSmallIcon(arrow.drawable())
