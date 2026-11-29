@@ -24,6 +24,25 @@ class TreatmentTest {
         assertEquals(AlertKind.RISING_FAST, AlertPolicy().evaluate(Reading(50 * min, 12.0), trend(0.2), treatedAt = 0)!!.kind)
     }
 
+    @Test fun `a second notification tap inside 15 minutes repeats the treatment`() {
+        assertTrue(Treatment.isRepeat(last = 0, at = 0))
+        assertTrue(Treatment.isRepeat(last = 0, at = 14 * min))
+        assertFalse(Treatment.isRepeat(last = 0, at = 15 * min))
+        assertFalse(Treatment.isRepeat(last = null, at = 0))
+        assertFalse(Treatment.isRepeat(last = 10 * min, at = 0))
+    }
+
+    @Test fun `a burst of taps draws one graph mark`() {
+        // This morning's log: 08:00, then 08:37, 08:39 ×4 and 08:42.
+        val taps = listOf(0L, 37 * min, 39 * min, 39 * min + 2_000, 39 * min + 7_000, 39 * min + 16_000, 42 * min)
+        assertEquals(listOf(0L, 37 * min), Treatment.marks(taps))
+    }
+
+    @Test fun `treatments 15 minutes apart keep their own marks`() {
+        assertEquals(listOf(0L, 15 * min, 30 * min), Treatment.marks(listOf(30 * min, 0L, 15 * min)))
+        assertEquals(emptyList<Long>(), Treatment.marks(emptyList()))
+    }
+
     @Test fun `lows are offered Treated`() {
         assertTrue(AlertKind.LOW_SOON.isLow)
         assertTrue(AlertKind.FALLING_FAST.isLow)

@@ -545,6 +545,20 @@ class HomeScreenTest {
         compose.onNodeWithText("Treated 3 min ago · alerts snoozed for 15 min").assertIsDisplayed()
     }
 
+    @Test fun `treated says the configured low snooze`() {
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                HomeScreen(
+                    Samples.low().copy(treatments = listOf(Samples.NOW), lowConfig = app.steadmo.core.LowAlertConfig(snoozeMinutes = 10)),
+                    true, true, {}, {}, {}, {},
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Treated just now · alerts snoozed for 10 min").assertIsDisplayed()
+    }
+
     @Test fun `silenced very high channel shows in reliability banner and opens settings`() {
         var opened = 0
         compose.setContent {

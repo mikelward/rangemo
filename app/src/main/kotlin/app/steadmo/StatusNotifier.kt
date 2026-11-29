@@ -34,6 +34,7 @@ import app.steadmo.core.AlertKind
 import app.steadmo.core.CamapsMode
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.TrendArrow
+import app.steadmo.core.Treatment
 
 /** Alert tiers that can be test-fired from Settings → Test alerts (SPEC.md §4.17). */
 enum class TestAlert { URGENT_LOW, LOW, VERY_HIGH, HIGH }
@@ -155,7 +156,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             val edge = if (side == RangeSide.LOW) "Below ${unit.value(LOW_MMOL)}" else "Above ${unit.value(HIGH_MMOL)}"
             if (minutes > 0) "$edge for $minutes min" else edge
         }
-        val text = listOfNotNull(detail.ifEmpty { null }, since).joinToString(". ")
+        val low = latest.belowThreshold(state.lowConfig.lowMmol)
+        // A notification button can't be disabled: once treated, the button
+        // gives way to the time, until the recheck (SPEC.md §4.10).
+        val treatedAt = state.treatments.lastOrNull()?.takeIf { low && now - it in 0 until Treatment.RECHECK_MILLIS }
+        val treated = treatedAt?.let { "Treated at ${android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))}" }
+        val text = listOfNotNull(detail.ifEmpty { null }, since, treated).joinToString(". ")
         val builder = Notification.Builder(context, CHANNEL_GLUCOSE)
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, color))
@@ -172,8 +178,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentIntent(openApp())
             .apply {
                 when {
-                    latest.belowThreshold(state.lowConfig.lowMmol) -> {
-                        addAction(treatedAction())
+                    low -> {
+                        if (treatedAt == null) addAction(treatedAction())
                         addAction(easeOffAction(requestCode = 27))
                     }
                     side == RangeSide.HIGH -> addAction(

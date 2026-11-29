@@ -14,6 +14,23 @@ object Treatment {
     /** Kept for 14 days, like readings, so the weekly report can count treated lows. */
     const val RETENTION_MILLIS = 14 * 24 * 60 * 60_000L
 
+    /**
+     * Whether a notification's "Treated" at [at] repeats the one at [last]: a
+     * notification button can't be disabled, so a second tap inside the recheck
+     * window is the same treatment. The home screen's "Treated again" is how a
+     * second round of carbs is recorded.
+     */
+    fun isRepeat(last: Long?, at: Long): Boolean = last != null && at - last in 0 until RECHECK_MILLIS
+
+    /**
+     * Where the graph marks treatments, oldest first: taps within 15 minutes of
+     * a mark fold into it, so a burst of taps draws one mark, not a bar.
+     */
+    fun marks(treatments: List<Long>): List<Long> = treatments.sorted().fold(mutableListOf()) { marks, t ->
+        if (marks.isEmpty() || t - marks.last() >= RECHECK_MILLIS) marks += t
+        marks
+    }
+
     /** Whether [kind] is a rise that a treatment at [treatedAt] explains, at [now]. */
     fun explains(kind: AlertKind, treatedAt: Long?, now: Long): Boolean =
         treatedAt != null &&

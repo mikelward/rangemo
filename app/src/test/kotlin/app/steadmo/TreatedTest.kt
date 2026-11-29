@@ -6,6 +6,8 @@ import android.app.Notification
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.core.CamapsParser
+import app.steadmo.core.LowAlertConfig
+import app.steadmo.core.Reading
 import app.steadmo.core.Treatment
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -122,5 +124,60 @@ class TreatedTest {
         val restarted = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
         restarted.recordTreatment(now)
         assertNull(app.posted(2))
+    }
+
+    @Test fun `once treated, the status notification shows the time instead of the Treated button`() {
+        post("4.2", 0)
+        post("3.6", 5 * MINUTE)
+        assertEquals(listOf("Treated", "Ease-off"), app.posted(1)!!.actions.map { it.title })
+        repo.recordTreatment(now)
+        val treated = app.posted(1)!!
+        assertEquals(listOf("Ease-off"), treated.actions.map { it.title })
+        assertTrue(treated.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Treated at "))
+        // Still low at the recheck: the button comes back.
+        post("3.5", Treatment.RECHECK_MILLIS)
+        val after = app.posted(1)!!
+        assertEquals(listOf("Treated", "Ease-off"), after.actions.map { it.title })
+        assertTrue(!after.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Treated at "))
+    }
+
+    @Test fun `repeat taps on a notification's Treated record one treatment and say so`() {
+        assertEquals("Treated. Low alerts snoozed for 15 min", repo.treatedFromNotification(now))
+        val first = now
+        now += MINUTE
+        assertTrue(repo.treatedFromNotification(now).startsWith("Already treated at "))
+        assertEquals(listOf(first), repo.state.value.treatments)
+        // After the recheck window, a tap is a new treatment.
+        now = first + Treatment.RECHECK_MILLIS
+        repo.treatedFromNotification(now)
+        assertEquals(listOf(first, now), repo.state.value.treatments)
+    }
+
+    @Test fun `a repeat tap still answers an alarm that sounded again`() {
+        post("3.6", 0)
+        repo.recordTreatment(now)
+        // A 10-minute low snooze lets Low sound again inside the 15-minute window.
+        now += 10 * MINUTE
+        StatusNotifier(app, clock = { now }).showLow(Reading(now, 3.5), null, repo.state.value.unit)
+        assertNotNull(app.posted(10))
+        assertTrue(repo.treatedFromNotification(now).startsWith("Already treated at "))
+        assertNull(app.posted(10))
+        assertEquals(1, repo.state.value.treatments.size)
+    }
+
+    @Test fun `the home screen's Treated again records a second treatment`() {
+        repo.recordTreatment(now)
+        repo.recordTreatment(now + MINUTE)
+        assertEquals(2, repo.state.value.treatments.size)
+    }
+
+    @Test fun `the confirmation gives the configured low snooze`() {
+        repo.setLowAlertConfig(LowAlertConfig(snoozeMinutes = 10))
+        assertEquals("Treated. Low alerts snoozed for 10 min", repo.treatedFromNotification(now))
+    }
+
+    @Test fun `the notification action says it registered`() {
+        TreatedReceiver().onReceive(app, Intent())
+        assertEquals("Treated. Low alerts snoozed for 15 min", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 }

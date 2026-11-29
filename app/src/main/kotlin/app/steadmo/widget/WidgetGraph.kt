@@ -13,6 +13,10 @@ import app.steadmo.core.Reading
 import app.steadmo.core.side
 import app.steadmo.axis
 import app.steadmo.gutter
+import app.steadmo.treatedMarks
+import app.steadmo.TICK_GAP_DP
+import app.steadmo.TICK_STRIP_DP
+import app.steadmo.TICK_WIDTH_DP
 
 /** Glance has no canvas, so the widget's 3-hour graph is drawn to a bitmap. */
 object WidgetGraph {
@@ -41,7 +45,9 @@ object WidgetGraph {
         fun x(t: Long) = left + width * (1f - (now - t).toFloat() / WINDOW_MILLIS)
         // Room above the top line for its label.
         val pad = labelPx
-        fun y(v: Double) = (pad + (heightPx - pad) * (1 - (v - bottom) / (top - bottom))).toFloat()
+        // A strip under the plot for treatment ticks, so they never cover a reading.
+        val plotBottom = heightPx - TICK_STRIP_DP * density
+        fun y(v: Double) = (pad + (plotBottom - pad) * (1 - (v - bottom) / (top - bottom))).toFloat()
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         fill.color = colors.band
@@ -54,10 +60,10 @@ object WidgetGraph {
         listOf(LOW_MMOL, HIGH_MMOL).forEach { canvas.drawLine(left, y(it), widthPx.toFloat(), y(it), grid) }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.label; textSize = labelPx }
         listOf(4, 10, 14).forEach { canvas.drawText(unit.axis(it), 0f, y(it.toDouble()) + labelPx / 3, text) }
-        // "Treated": a low-coloured line up from the bottom (SPEC.md §4.10).
-        val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.low; strokeWidth = 2 * density }
-        treatments.filter { now - it in 0..WINDOW_MILLIS }.forEach { t ->
-            canvas.drawLine(x(t), heightPx.toFloat(), x(t), heightPx * 0.8f, mark)
+        // "Treated": a thin tick under the plot (SPEC.md §4.10).
+        val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.label; strokeWidth = TICK_WIDTH_DP * density }
+        treatedMarks(treatments, now).forEach { t ->
+            canvas.drawLine(x(t), plotBottom + TICK_GAP_DP * density, x(t), heightPx.toFloat(), mark)
         }
         shown.forEachIndexed { i, r ->
             fill.color = when (r.side()) {

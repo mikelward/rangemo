@@ -279,7 +279,14 @@ Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status n
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
 "Treated". It records a hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept
 for 14 days:
-- a low-coloured mark on the app's and widget's graphs;
+- a thin grey tick under the app's and widget's graphs, below the plot so it never covers a
+  reading; treatments within 15 minutes of a tick share it;
+- the status notification swaps its Treated button for "Treated at 08:37" until the recheck,
+  since a notification button can't be disabled. A tap on any notification's Treated shows a
+  toast ("Treated. Low alerts snoozed for 15 min", with the configured low snooze); a repeat tap within 15 minutes records
+  nothing and says "Already treated at 08:37" (but still answers a low alarm that has
+  sounded again, as a shorter low snooze allows). The home screen's "Treated again" is how a
+  second round of carbs is recorded;
 - low trend alerts are cleared, and both Low and Urgent low are cancelled and snoozed for
   15 minutes so the expected CGM lag while fast-acting carbs absorb does not re-alarm;
 - rise alerts (rising fast, high soon) hold off for 45 minutes, since the treatment

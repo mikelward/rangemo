@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import app.steadmo.core.SteadmoLog
 import app.steadmo.core.Treatment
 
@@ -11,7 +12,9 @@ import app.steadmo.core.Treatment
 class TreatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         SteadmoLog.event("treated: from a notification")
-        context.repository.recordTreatment(System.currentTimeMillis())
+        val said = context.repository.treatedFromNotification(System.currentTimeMillis())
+        // A notification button shows nothing when tapped, so say it registered.
+        Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
     }
 }
 

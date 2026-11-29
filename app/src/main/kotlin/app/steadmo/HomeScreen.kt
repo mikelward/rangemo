@@ -381,7 +381,7 @@ fun HomeScreen(
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Treated $whenText · alerts snoozed for 15 min",
+                                "Treated $whenText · alerts snoozed for ${state.lowConfig.snoozeMinutes} min",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
