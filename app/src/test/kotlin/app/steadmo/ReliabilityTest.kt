@@ -156,7 +156,7 @@ class ReliabilityTest {
             Triple(TestAlert.URGENT_LOW, StatusNotifier.ID_URGENT_TEST, StatusNotifier.CHANNEL_URGENT to true),
             Triple(TestAlert.LOW, StatusNotifier.ID_LOW_TEST, StatusNotifier.CHANNEL_LOW to true),
             Triple(TestAlert.VERY_HIGH, StatusNotifier.ID_VERY_HIGH_TEST, StatusNotifier.CHANNEL_VERY_HIGH to true),
-            Triple(TestAlert.HIGH, StatusNotifier.ID_HIGH_TEST, StatusNotifier.CHANNEL_HIGH to false),
+            Triple(TestAlert.HIGH, StatusNotifier.ID_HIGH_TEST, StatusNotifier.CHANNEL_HIGH to true),
         )
         for ((kind, id, expected) in cases) {
             val (channel, insistent) = expected

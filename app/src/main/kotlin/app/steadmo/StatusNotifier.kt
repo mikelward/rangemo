@@ -56,6 +56,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .build()
         // Replace the earlier urgent-low channel so existing installs pick up the bundled descending sound.
         manager.deleteNotificationChannel(LEGACY_CHANNEL_URGENT)
+        // Stuck high was a plain notification channel; it's an alarm now, and a channel's audio can't change.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_HIGH)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_GLUCOSE, context.getString(R.string.channel_glucose), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = context.getString(R.string.channel_glucose_description); setShowBadge(false) },
@@ -91,12 +93,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 },
         )
         manager.createNotificationChannel(
-            // Normal notification channel for stuck-high alerts: plays once and obeys Do Not Disturb.
+            // Alarm-stream channel for stuck-high alerts, urgent like the others: loops and bypasses DND.
             NotificationChannel(CHANNEL_HIGH, context.getString(R.string.channel_high), NotificationManager.IMPORTANCE_HIGH)
                 .apply {
                     description = context.getString(R.string.channel_high_description)
-                    setSound(rawSoundUri(R.raw.alert_high), notificationAudio)
+                    setSound(rawSoundUri(R.raw.alert_high), alarmAudio)
                     enableVibration(true)
+                    setBypassDnd(true)
                 },
         )
         manager.createNotificationChannel(
@@ -359,8 +362,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             )
             TestAlert.HIGH -> TestSpec(
                 ID_HIGH_TEST, CHANNEL_HIGH, 28, R.drawable.ic_trend_up, HighColor.toArgb(),
-                Notification.CATEGORY_REMINDER, false, "Test stuck high alert",
-                "Plays once and obeys Do Not Disturb. Tap OK or swipe to clear.",
+                Notification.CATEGORY_ALARM, true, "Test stuck high alarm",
+                "If you heard this, stuck high alarms can reach you. Tap OK or swipe to stop.",
             )
         }
         val ok = PendingIntent.getBroadcast(
@@ -510,7 +513,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
 
     /**
-     * The stuck-high alert (SPEC.md §4.18): plays once (obeying Do Not Disturb)
+     * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until Boost, Bolus or a swipe,
      * when glucose has stayed above [thresholdMmol] for [highMinutes] without
      * falling, and lasts only while [latest] is fresh.
      */
@@ -549,7 +552,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentTitle("High: ${unit.reading(latest)} ${unit.label}")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setCategory(Notification.CATEGORY_REMINDER)
+            .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
             .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
@@ -563,6 +566,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             )
             .setOnlyAlertOnce(quiet)
             .build()
+        // Loops until Boost, Bolus or a swipe, as the other alarms do.
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
         return post(ID_HIGH, notification)
     }
@@ -832,7 +837,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val CHANNEL_URGENT = "urgent_low_v2"
         const val CHANNEL_LOW = "low"
         const val CHANNEL_VERY_HIGH = "very_high"
-        const val CHANNEL_HIGH = "high"
+        const val CHANNEL_HIGH = "high_v2"
+        private const val LEGACY_CHANNEL_HIGH = "high"
 
         /** e.g. "15 min", "1 h 15 min". */
         fun duration(minutes: Long): String =

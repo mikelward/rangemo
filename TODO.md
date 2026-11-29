@@ -101,7 +101,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       tone) and Very high (≥ 15.0 mmol/L by default, alarm-stream channel bypassing DND,
       looping C5→E5→G5 tone), both with Boost and OK (60-min snooze) (SPEC.md §4.18).
 - [ ] Confirm the default high alert thresholds (15.0 mmol/L Very high, > 10.0 mmol/L for
-      60 min Stuck high, 60 min snooze) and check Very high in Do Not Disturb on a real phone.
+      60 min Stuck high, 60 min snooze) and check Very high and Stuck high in Do Not Disturb
+      on a real phone (Stuck high is an alarm now, the maintainer's call).
 - [x] Full-screen urgent low after 5 ignored minutes, over the lock screen, with Treated
       and OK (maintainer's call; SPEC.md §4.8).
 - [ ] Play policy check for the `systemExempted` foreground service that loops alarm
