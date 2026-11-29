@@ -9,9 +9,13 @@ import app.steadmo.core.SteadmoLog
  */
 class TestSteadmoApp : SteadmoApp() {
     var testUpdateChecker: UpdateChecker? = null
+    var testSharing: PrimarySyncManager? = null
 
     override val updateChecker: UpdateChecker
         get() = testUpdateChecker ?: super.updateChecker
+
+    override val sharing: PrimarySyncManager
+        get() = testSharing ?: super.sharing
 
     override fun installDiagnosticLog() {
         SteadmoLog.clearSinks()
@@ -22,4 +26,6 @@ class TestSteadmoApp : SteadmoApp() {
     override fun createUpdateChecker(): UpdateChecker = object : UpdateChecker(appScope) {
         override fun check() = Unit
     }
+
+    override fun createSecretProtector(): SecretProtector = InMemorySecretProtector()
 }

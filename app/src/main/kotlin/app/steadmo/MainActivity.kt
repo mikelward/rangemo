@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Which page is showing; saved, so rotation keeps it. Back returns home from each.
             var screen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialScreen) }
+            var settingsInitialDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
             androidx.compose.runtime.LaunchedEffect(pendingScreen) {
                 pendingScreen?.let {
                     screen = it
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     return@SteadmoTheme
                 }
                 val state by repository.state.collectAsStateWithLifecycle()
+                val sharingState by sharing.uiState.collectAsStateWithLifecycle()
                 val updateAvailable by updateChecker.updateAvailable.collectAsStateWithLifecycle()
                 if (screen == Screen.WEEKLY_REPORT) {
                     val zone = java.time.ZoneId.systemDefault()
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     SettingsScreen(
                         unit = state.unit,
                         onSetUnit = repository::setUnit,
-                        onBack = { screen = Screen.HOME },
+                        onBack = { settingsInitialDialog = null; screen = Screen.HOME },
                         lowAlertConfig = state.lowConfig,
                         onSetLowAlertConfig = repository::setLowAlertConfig,
                         highAlertConfig = state.highConfig,
@@ -165,6 +167,17 @@ class MainActivity : ComponentActivity() {
                         onOpenCamapsNotifications = { Camaps.openNotificationSettings(this, state.camapsPackage) },
                         onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
                         onTestAlert = ::testAlert,
+                        sharingState = sharingState,
+                        onStartSharing = { url, phone ->
+                            sharing.startSharing(url, phone, state).exceptionOrNull()?.message
+                        },
+                        onSetSharingPaused = { paused -> sharing.setPaused(paused, state) },
+                        onSaveFamilyPhone = sharing::setFamilyPhone,
+                        onCopyInviteLink = ::copyInviteLink,
+                        onShareInviteLink = ::shareInviteLink,
+                        onStopSharing = sharing::stopAndRevoke,
+                        onRetryRevoke = sharing::retryPendingRevocation,
+                        initialDialog = settingsInitialDialog,
                     )
                     return@SteadmoTheme
                 }
@@ -175,7 +188,10 @@ class MainActivity : ComponentActivity() {
                     onAllowListener = ::openListenerSettings,
                     onAllowNotifications = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
-                    onMeal = { grams -> Camaps.openForMeal(this, state.camapsPackage, grams) },
+                    onMeal = { grams ->
+                        repository.onBolusTapped()
+                        Camaps.openForMeal(this, state.camapsPackage, grams)
+                    },
                     onMode = { mode ->
                         when (mode) {
                             app.steadmo.core.CamapsGoal.BOOST -> repository.onBoostTapped()
@@ -183,7 +199,10 @@ class MainActivity : ComponentActivity() {
                         }
                         Camaps.openForMode(this, state.camapsPackage, mode)
                     },
-                    onOtherMeal = { Camaps.openForMealEntry(this, state.camapsPackage) },
+                    onOtherMeal = {
+                        repository.onBolusTapped()
+                        Camaps.openForMealEntry(this, state.camapsPackage)
+                    },
                     suggestShortcuts = suggestShortcuts,
                     onDismissShortcuts = ::dismissShortcutsSuggestion,
                     version = BuildConfig.VERSION_NAME,
@@ -197,7 +216,7 @@ class MainActivity : ComponentActivity() {
                     shortcutsOn = shortcutsOn,
                     onOpenShortcutsSettings = ::openAccessibilitySettings,
                     onWeeklyReport = { screen = Screen.WEEKLY_REPORT },
-                    onSettings = { screen = Screen.SETTINGS },
+                    onSettings = { settingsInitialDialog = null; screen = Screen.SETTINGS },
                     alertsSilenced = alertsSilenced,
                     lowSilenced = lowSilenced,
                     urgentLowSilenced = urgentLowSilenced,
@@ -223,6 +242,11 @@ class MainActivity : ComponentActivity() {
                     onReconnectListener = ::reconnectListener,
                     onMinimizeCamaps = { Camaps.openChannelSettings(this, state.camapsPackage, state.camapsChannelId) },
                     onTreated = { repository.recordTreatment(System.currentTimeMillis()) },
+                    sharingFailing = sharingState.failing,
+                    onOpenSharingSettings = {
+                        settingsInitialDialog = SETTINGS_DIALOG_SHARING
+                        screen = Screen.SETTINGS
+                    },
                 )
             }
         }
@@ -503,6 +527,28 @@ class MainActivity : ComponentActivity() {
             return
         }
         StatusNotifier(this).showTestAlert(kind)
+    }
+
+    /** Copies the E2EE follower invite URI with Android's sensitive-content flag so clipboard overlays hide it. */
+    private fun copyInviteLink(uri: String) {
+        val clip = android.content.ClipData.newPlainText("Steadmo invite link", uri).apply {
+            description.extras = android.os.PersistableBundle().apply {
+                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        SteadmoLog.event("sharing: invite link copied")
+        android.widget.Toast.makeText(this, "Invite link copied. Send it privately.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Opens Android's share sheet to send the E2EE follower invite URI privately. */
+    private fun shareInviteLink(uri: String) {
+        SteadmoLog.event("sharing: sharing invite link")
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Steadmo follower invite")
+            .putExtra(Intent.EXTRA_TEXT, uri)
+        launch("the share sheet", Intent.createChooser(send, "Share follower invite"))
     }
 
     /** Accessibility settings, where the user turns CamAPS FX shortcuts on or off. */

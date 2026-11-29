@@ -189,7 +189,9 @@ class HomeScreenTest {
 
     @Test fun `CamAPS FX shortcuts explains itself before opening settings`() {
         settings()
-        compose.onNodeWithText("Off").performScrollTo().assertIsDisplayed()
+        compose.onNode(
+            androidx.compose.ui.test.hasText("CamAPS FX shortcuts") and androidx.compose.ui.test.hasText("Off"),
+        ).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
         compose.onNodeWithText("Steadmo never delivers insulin", substring = true).assertIsDisplayed()
         compose.onNodeWithText("They're off", substring = true).assertIsDisplayed()

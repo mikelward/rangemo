@@ -55,4 +55,24 @@ class DialogScrollTest {
             onDismiss = {},
         )
     }
+
+    @Test fun shareWithFollower() = scrollsTo("Stop & revoke") {
+        ShareWithFollowerDialog(
+            state = PrimarySharingUiState(
+                enabled = true,
+                relayUrl = "https://steadmo-relay.example.workers.dev",
+                inviteUri = "steadmo://follow#v=1&url=https%3A%2F%2Frelay.example&ch=abc&rt=def&k=ghi",
+                familyPhone = "+1 555-0100",
+                lastUploadAt = 1_700_000_000_000L,
+            ),
+            onStart = { _, _ -> null },
+            onSetPaused = {},
+            onSavePhone = {},
+            onCopyInvite = {},
+            onShareInvite = {},
+            onStopAndRevoke = {},
+            onDismiss = {},
+            clock = { 1_700_000_060_000L },
+        )
+    }
 }

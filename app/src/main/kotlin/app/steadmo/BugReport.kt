@@ -50,6 +50,7 @@ object BugReport {
         val dndBlocksAlarms: Boolean = false,
         val unusedAppRestrictionsDisabled: Boolean = true,
         val liveUpdatesAllowed: Boolean = true,
+        val sharingSummary: String = "off",
     )
 
     fun facts(context: Context, state: GlucoseState, now: Long = System.currentTimeMillis()) = Facts(
@@ -75,6 +76,7 @@ object BugReport {
         dndBlocksAlarms = Reliability.dndBlocksAlarms(context),
         unusedAppRestrictionsDisabled = Reliability.unusedAppRestrictionsDisabled(context),
         liveUpdatesAllowed = Reliability.liveUpdatesAllowed(context),
+        sharingSummary = (context.applicationContext as? SteadmoApp)?.sharing?.bugReportSummary(now) ?: "off",
     )
 
     /** The app's section of the report: facts, then the newest log lines that fit. */
@@ -96,6 +98,7 @@ object BugReport {
                 "unused restrictions off ${yesNo(facts.unusedAppRestrictionsDisabled)}; " +
                 "live updates ${yesNo(facts.liveUpdatesAllowed)}",
         )
+        appendLine("Sharing: ${facts.sharingSummary}")
         appendLine("CamAPS FX: ${s.camapsPackage ?: "not seen"}; channel ${s.camapsChannelId ?: "unknown"}, importance ${importance(s.camapsChannelImportance)}")
         val latest = s.latest
         if (latest == null) {

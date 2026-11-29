@@ -20,19 +20,39 @@ import app.steadmo.repository
 class WidgetActionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
-        acknowledgeAlarm(this, cancelId)
         val path = intent.data?.pathSegments.orEmpty()
+        val cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        if (cancelId != 0) {
+            val now = System.currentTimeMillis()
+            acknowledgeAlarm(this, cancelId, now)
+            when (cancelId) {
+                StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH -> {
+                    val kind = if (path == listOf("camaps", "meal")) {
+                        app.steadmo.core.CorrectiveActionKind.BOLUS
+                    } else {
+                        app.steadmo.core.CorrectiveActionKind.BOOST
+                    }
+                    repository.recordCorrectiveAction(kind, now)
+                }
+                StatusNotifier.ID_LOW, StatusNotifier.ID_URGENT -> {
+                    repository.recordCorrectiveAction(app.steadmo.core.CorrectiveActionKind.EASE_OFF, now)
+                }
+            }
+        }
         SteadmoLog.event("widget: %s", path.joinToString("/"))
         val seen = repository.state.value.camapsPackage
         when {
             !Disclaimer.accepted(this) -> startActivity(Intent(this, MainActivity::class.java))
             path.firstOrNull() == "meal" -> {
                 val grams = path.getOrNull(1)?.toIntOrNull()
+                repository.onBolusTapped()
                 if (grams != null) Camaps.openForMeal(this, seen, grams) else Camaps.openForMealEntry(this, seen)
             }
             path == listOf("camaps", "meal") -> {
                 if (cancelId == StatusNotifier.ID_ALERT) repository.onBoostTapped()
+                if (cancelId != StatusNotifier.ID_VERY_HIGH && cancelId != StatusNotifier.ID_HIGH) {
+                    repository.onBolusTapped()
+                }
                 Camaps.openForMealEntry(this, seen)
             }
             path == listOf("camaps", "boost") -> {

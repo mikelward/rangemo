@@ -91,6 +91,7 @@ class NavigationTest {
             "High alerts" to "Stuck high",
             "Meal reminder" to "Add reminder",
             "Weekly report" to "Weekly notification",
+            "Share with follower" to "Start sharing",
             "CamAPS FX shortcuts" to "Open settings",
             "CamAPS FX alerts" to "CamAPS FX notification settings",
             "Test alerts" to "Urgent low",
