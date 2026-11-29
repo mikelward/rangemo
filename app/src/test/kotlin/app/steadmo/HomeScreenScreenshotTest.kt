@@ -162,6 +162,40 @@ class HomeScreenScreenshotTest {
     @Test fun testAlertsDialogDark() = dialog("test-alerts-dialog", dark = true) {
         TestAlertsDialog(onTest = {}, onDismiss = {})
     }
+    private val sampleSharingState = PrimarySharingUiState(
+        enabled = true,
+        paused = false,
+        relayUrl = "https://steadmo-relay.example.workers.dev",
+        inviteUri = "steadmo://follow#v=1&url=https%3A%2F%2Fsteadmo-relay.example.workers.dev&ch=AbCdEfGh&rt=token&k=key",
+        familyPhone = "+1 555-0100",
+        lastUploadAt = Samples.NOW - 2 * MINUTE,
+    )
+    @Test fun shareWithFollowerDialogLight() = dialog("share-with-follower-dialog", dark = false) {
+        ShareWithFollowerDialog(
+            state = sampleSharingState,
+            onStart = { _, _ -> null },
+            onSetPaused = {},
+            onSavePhone = {},
+            onCopyInvite = {},
+            onShareInvite = {},
+            onStopAndRevoke = {},
+            onDismiss = {},
+            clock = { Samples.NOW },
+        )
+    }
+    @Test fun shareWithFollowerDialogDark() = dialog("share-with-follower-dialog", dark = true) {
+        ShareWithFollowerDialog(
+            state = sampleSharingState,
+            onStart = { _, _ -> null },
+            onSetPaused = {},
+            onSavePhone = {},
+            onCopyInvite = {},
+            onShareInvite = {},
+            onStopAndRevoke = {},
+            onDismiss = {},
+            clock = { Samples.NOW },
+        )
+    }
     @Test fun weeklyReport() {
         val zone = java.time.ZoneId.of("UTC")
         val end = java.time.ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, zone).toInstant().toEpochMilli()

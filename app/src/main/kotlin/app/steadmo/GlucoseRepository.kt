@@ -6,6 +6,7 @@ import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.AlertKind
 import app.steadmo.core.AlertPolicy
 import app.steadmo.core.CamapsMode
+import app.steadmo.core.CorrectiveActionKind
 import app.steadmo.core.RangeSide
 import app.steadmo.core.side
 import app.steadmo.core.CamapsStatus
@@ -71,6 +72,7 @@ class GlucoseRepository(
     private val notifier: StatusNotifier,
     private val writer: Executor = Executors.newSingleThreadExecutor(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val sharing: PrimarySyncManager? = null,
 ) {
     private val appContext = context.applicationContext
     private val file = File(context.filesDir, "readings.csv")
@@ -163,9 +165,11 @@ class GlucoseRepository(
         val current = _state.value
         val latest = current.latest ?: return
         val trend = current.trend
+        var alertChanged = false
         if (!UrgentLow.isUrgent(latest, trend, normalized)) {
             notifier.cancelUrgentLow()
             UrgentLowAck.clear(appContext)
+            if (sharing?.alerts?.clearUrgentLow() == true) alertChanged = true
         } else if (notifier.urgentLowShowing()) {
             val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
             val minutes = UrgentLow.minutesUntil(latest, trend, normalized)
@@ -182,8 +186,10 @@ class GlucoseRepository(
         if (!latest.belowThreshold(normalized.lowMmol)) {
             notifier.cancelLow()
             LowAck.clear(appContext)
+            if (sharing?.alerts?.clearLow() == true) alertChanged = true
         } else if (UrgentLow.isUrgent(latest, trend, normalized)) {
             notifier.cancelLow()
+            if (sharing?.alerts?.clearLow() == true) alertChanged = true
         } else if (notifier.lowShowing()) {
             notifier.showLow(latest, trend, current.unit, lowMmol = normalized.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true)
         }
@@ -200,6 +206,9 @@ class GlucoseRepository(
             }
         }
         notifier.showStatus(current, promote())
+        if (alertChanged) {
+            sharing?.publishNow(current, "low_alert_config")
+        }
     }
 
     /** Saves [config] (normalized) for Stuck high and Very high alerts (SPEC.md §4.18). */
@@ -222,11 +231,14 @@ class GlucoseRepository(
         val latest = current.latest ?: return
         val trend = current.trend
         val highSince = aboveThresholdSince(current.readings, normalized.stuckHighMmol)
+        var alertChanged = false
         if (!latest.aboveThreshold(normalized.stuckHighMmol) && !VeryHigh.isVeryHigh(latest, normalized)) {
             notifier.cancelVeryHigh()
             VeryHighAck.clear(appContext)
+            if (sharing?.alerts?.clearVeryHigh() == true) alertChanged = true
         } else if (!VeryHigh.isVeryHigh(latest, normalized)) {
             notifier.cancelVeryHigh()
+            if (sharing?.alerts?.clearVeryHigh() == true) alertChanged = true
             if (VeryHigh.isVeryHigh(latest, previous)) {
                 VeryHighAck.clear(appContext)
             }
@@ -234,8 +246,10 @@ class GlucoseRepository(
         if (!latest.aboveThreshold(normalized.stuckHighMmol)) {
             notifier.cancelHigh()
             HighAck.clear(appContext)
+            if (sharing?.alerts?.clearStuckHigh() == true) alertChanged = true
         } else if (VeryHigh.isVeryHigh(latest, normalized)) {
             notifier.cancelHigh()
+            if (sharing?.alerts?.clearStuckHigh() == true) alertChanged = true
         } else if (HighAlert.isStuckHigh(latest, trend, highSince, normalized)) {
             if (notifier.highShowing()) {
                 val highMinutes = maxOf(1L, (latest.timeMillis - highSince!!) / 60_000L)
@@ -244,9 +258,15 @@ class GlucoseRepository(
                     swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = activeBoostEndsAt(),
                 )
             }
-        } else if (notifier.highShowing()) {
-            notifier.cancelHigh()
-            HighAck.clear(appContext)
+        } else {
+            if (notifier.highShowing()) {
+                notifier.cancelHigh()
+                HighAck.clear(appContext)
+            }
+            if (sharing?.alerts?.clearStuckHigh() == true) alertChanged = true
+        }
+        if (alertChanged) {
+            sharing?.publishNow(current, "high_alert_config")
         }
     }
 
@@ -334,6 +354,7 @@ class GlucoseRepository(
             UrgentLow.Decision.ALERT ->
                 if (fresh) {
                     UrgentLowAck.startAlerting(appContext, latest.timeMillis)
+                    sharing?.alerts?.markUrgentLowActive(latest.timeMillis)
                     markLow(latest.timeMillis)
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
                     val minutes = UrgentLow.minutesUntil(latest, trend, lowConfig)
@@ -352,6 +373,7 @@ class GlucoseRepository(
             UrgentLow.Decision.CLEAR -> {
                 notifier.cancelUrgentLow()
                 UrgentLowAck.clear(appContext)
+                sharing?.alerts?.clearUrgentLow()
             }
         }
     }
@@ -411,6 +433,7 @@ class GlucoseRepository(
                 if (fresh) {
                     if (notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
                         LowAck.recordAlert(appContext, latest.timeMillis)
+                        sharing?.alerts?.markLowActive(latest.timeMillis)
                         markLow(latest.timeMillis)
                     }
                 } else {
@@ -424,14 +447,17 @@ class GlucoseRepository(
             LowAlert.Decision.RECOVERING -> {
                 SteadmoLog.event("low: rising after treatment; staying quiet")
                 notifier.cancelLow()
+                sharing?.alerts?.clearLow()
             }
             LowAlert.Decision.SUPERSEDED -> {
                 SteadmoLog.event("low: superseded by urgent low; hiding notification")
                 notifier.cancelLow()
+                sharing?.alerts?.clearLow()
             }
             LowAlert.Decision.CLEAR -> {
                 notifier.cancelLow()
                 LowAck.clear(appContext)
+                sharing?.alerts?.clearLow()
             }
         }
     }
@@ -457,6 +483,7 @@ class GlucoseRepository(
                 if (fresh) {
                     if (notifier.showVeryHigh(latest, trend, current.unit, current.swipeSnoozeMinutes, boostEndsAt = boostEndsAt)) {
                         VeryHighAck.recordAlert(appContext, latest.timeMillis)
+                        sharing?.alerts?.markVeryHighActive(latest.timeMillis)
                     }
                 } else {
                     SteadmoLog.event("very high: replayed reading; not sounding")
@@ -469,11 +496,16 @@ class GlucoseRepository(
             VeryHigh.Decision.FALLING -> {
                 SteadmoLog.event("very high: falling; hiding alarm")
                 notifier.cancelVeryHigh()
+                sharing?.alerts?.clearVeryHigh()
             }
-            VeryHigh.Decision.BELOW -> notifier.cancelVeryHigh()
+            VeryHigh.Decision.BELOW -> {
+                notifier.cancelVeryHigh()
+                sharing?.alerts?.clearVeryHigh()
+            }
             VeryHigh.Decision.CLEAR -> {
                 notifier.cancelVeryHigh()
                 VeryHighAck.clear(appContext)
+                sharing?.alerts?.clearVeryHigh()
             }
         }
     }
@@ -517,6 +549,7 @@ class GlucoseRepository(
             }
             HighAlert.BoostSnooze.NONE -> Unit
         }
+        sharing?.onCorrectiveAction(CorrectiveActionKind.BOOST, now, _state.value)
     }
 
     /**
@@ -546,6 +579,19 @@ class GlucoseRepository(
             LowAck.acknowledge(appContext, now)
             notifier.cancelLow()
         }
+        sharing?.onCorrectiveAction(CorrectiveActionKind.EASE_OFF, now, _state.value)
+    }
+
+    /** Records a meal/bolus tap as a corrective action for follower sharing. */
+    @Synchronized
+    fun onBolusTapped(now: Long = clock()) {
+        sharing?.onCorrectiveAction(CorrectiveActionKind.BOLUS, now, _state.value)
+    }
+
+    /** Records a corrective action triggered outside [GlucoseRepository] (e.g., notification buttons). */
+    @Synchronized
+    fun recordCorrectiveAction(kind: CorrectiveActionKind, now: Long = clock()) {
+        sharing?.onCorrectiveAction(kind, now, _state.value)
     }
 
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
@@ -570,6 +616,7 @@ class GlucoseRepository(
                     val minutes = maxOf(config.stuckHighMinutes.toLong(), (latest.timeMillis - highSince!!) / 60_000L)
                     if (notifier.showHigh(latest, trend, current.unit, config.stuckHighMmol, minutes, current.swipeSnoozeMinutes, boostEndsAt = boostEndsAt)) {
                         HighAck.recordAlert(appContext, latest.timeMillis)
+                        sharing?.alerts?.markStuckHighActive(latest.timeMillis)
                     }
                 } else {
                     SteadmoLog.event("high: replayed reading; not sounding")
@@ -583,15 +630,18 @@ class GlucoseRepository(
             HighAlert.Decision.FALLING -> {
                 SteadmoLog.event("high: falling; hiding alert")
                 notifier.cancelHigh()
+                sharing?.alerts?.clearStuckHigh()
             }
             HighAlert.Decision.SUPERSEDED -> {
                 SteadmoLog.event("high: superseded by very high; hiding alert")
                 notifier.cancelHigh()
+                sharing?.alerts?.clearStuckHigh()
             }
             HighAlert.Decision.WAITING -> Unit
             HighAlert.Decision.CLEAR -> {
                 notifier.cancelHigh()
                 HighAck.clear(appContext)
+                sharing?.alerts?.clearStuckHigh()
             }
         }
     }
@@ -609,6 +659,7 @@ class GlucoseRepository(
             if (lowAlarmShowing()) {
                 SteadmoLog.event("treated: repeat of %s; not recorded, but answering the alarm sounding again", last)
                 acknowledgeLows(at)
+                sharing?.onCorrectiveAction(CorrectiveActionKind.TREATED, at, _state.value)
             } else {
                 SteadmoLog.event("treated: repeat of %s; not recorded", last)
             }
@@ -638,6 +689,7 @@ class GlucoseRepository(
         _state.value.latest?.takeIf { it.belowThreshold(_state.value.lowConfig.lowMmol) }?.let { markLow(it.timeMillis) }
         // The status notification swaps its Treated button for the time treated.
         notifier.showStatus(_state.value, promote())
+        sharing?.onCorrectiveAction(CorrectiveActionKind.TREATED, at, _state.value)
     }
 
     private fun lowAlarmShowing(): Boolean =
@@ -705,6 +757,7 @@ class GlucoseRepository(
                 ) {
                     SteadmoLog.warning("treated: recheck — still urgently low (%s); alerting", reading.display)
                     UrgentLowAck.startAlerting(appContext, effectiveNow)
+                    sharing?.alerts?.markUrgentLowActive(effectiveNow)
                     markLow(reading.timeMillis)
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), effectiveNow)
                     val minutes = UrgentLow.minutesUntil(reading, trend, lowConfig)
@@ -716,6 +769,7 @@ class GlucoseRepository(
                         swipeSnoozeMinutes = current.swipeSnoozeMinutes,
                         fullScreen = takeOver,
                     )
+                    sharing?.publishNow(_state.value, "recheck_urgent_low")
                 }
             }
             Treatment.RecheckOutcome.LOW -> {
@@ -736,7 +790,9 @@ class GlucoseRepository(
                     SteadmoLog.warning("treated: recheck — still low (%s); alerting", reading.display)
                     if (notifier.showLow(reading, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
                         LowAck.recordAlert(appContext, effectiveNow)
+                        sharing?.alerts?.markLowActive(effectiveNow)
                         markLow(reading.timeMillis)
+                        sharing?.publishNow(_state.value, "recheck_low")
                     }
                 }
             }
@@ -848,6 +904,7 @@ class GlucoseRepository(
                 ActiveModeExpiry.schedule(appContext, null, now)
                 notifier.showStatus(_state.value, promote())
                 redrawHighNotifications(now)
+                sharing?.publishNow(_state.value, "mode_cleared")
             }
             is ModeObservation.Active -> {
                 val active = observation.active
@@ -855,6 +912,7 @@ class GlucoseRepository(
                 val prev = _state.value.activeMode?.takeIf { it.isActive(now) }
                 if (active.sameAs(prev)) return
                 val autoSnooze = active.isNewOrExtendedBoost(prev, now)
+                val newEaseOff = active.mode == CamapsMode.EASE_OFF && prev?.mode != CamapsMode.EASE_OFF
                 SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, active.remainingMinutes(now))
                 settings.edit()
                     .putString(KEY_ACTIVE_MODE, active.mode.name)
@@ -862,7 +920,11 @@ class GlucoseRepository(
                     .apply()
                 _state.update { it.copy(activeMode = active) }
                 ActiveModeExpiry.schedule(appContext, active, now)
-                if (autoSnooze) onBoostTapped(now)
+                when {
+                    autoSnooze -> onBoostTapped(now)
+                    newEaseOff -> sharing?.onCorrectiveAction(CorrectiveActionKind.EASE_OFF, now, _state.value)
+                    else -> sharing?.publishNow(_state.value, "mode_active")
+                }
                 notifier.showStatus(_state.value, promote())
                 redrawHighNotifications(now)
             }
@@ -890,6 +952,9 @@ class GlucoseRepository(
         ActiveModeExpiry.schedule(appContext, _state.value.activeMode, now)
         notifier.showStatus(_state.value, promote())
         if (!hadActiveMode) redrawHighNotifications(now)
+        if (hadActiveMode && _state.value.activeMode == null) {
+            sharing?.publishNow(_state.value, "mode_expired")
+        }
     }
 
     /** A Live Update while out of range, or while a low is on the way. */
@@ -919,6 +984,7 @@ class GlucoseRepository(
             _state.update { it.copy(lastDump = dump, camapsPackage = dump.packageName) }
             return
         }
+        val prevAutoMode = _state.value.status?.autoMode
         pruneActiveMode(clock())
         val mmol = status.mmol
         val added = mmol != null && log.add(Reading(dump.postTime, mmol, status.bound))
@@ -992,6 +1058,9 @@ class GlucoseRepository(
             }
         }
         notifier.showStatus(_state.value, promote())
+        if (added || status.autoMode != prevAutoMode) {
+            sharing?.publishNow(_state.value, if (added) "reading" else "auto_mode")
+        }
     }
 
     companion object {

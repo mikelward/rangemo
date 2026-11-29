@@ -20,6 +20,10 @@ open class SteadmoApp : Application() {
     lateinit var repository: GlucoseRepository
         private set
 
+    private lateinit var _sharing: PrimarySyncManager
+    open val sharing: PrimarySyncManager
+        get() = _sharing
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     open val updateChecker: UpdateChecker by lazy { createUpdateChecker() }
@@ -32,7 +36,9 @@ open class SteadmoApp : Application() {
         super.onCreate()
         installDiagnosticLog()
         SteadmoLog.pinnedEvent("app: started, version %s", BuildConfig.VERSION_NAME)
-        repository = GlucoseRepository(this, StatusNotifier(this))
+        _sharing = createSharing()
+        _sharing.retryPendingRevocation()
+        repository = GlucoseRepository(this, StatusNotifier(this), sharing = _sharing)
         logProcessExits()
         watchForWidgets()
         watchSignal()
@@ -45,6 +51,11 @@ open class SteadmoApp : Application() {
         Recheck.restore(this, repository.state.value.treatments)
         ActiveModeExpiry.schedule(this, repository.state.value.activeMode)
     }
+
+    protected open fun createSecretProtector(): SecretProtector = KeystoreSecretProtector()
+
+    protected open fun createSharing(): PrimarySyncManager =
+        PrimarySyncManager(this, SharingStore(this, createSecretProtector()))
 
     /** Checks GitHub Releases for a newer build on open (debug builds only; SPEC.md §5). */
     protected open fun createUpdateChecker(): UpdateChecker = UpdateChecker(appScope)
@@ -110,6 +121,9 @@ internal fun installDiagnosticSinks(log: DebugLog, context: Context, installCras
 
 val Context.repository: GlucoseRepository
     get() = (applicationContext as SteadmoApp).repository
+
+val Context.sharing: PrimarySyncManager
+    get() = (applicationContext as SteadmoApp).sharing
 
 val Context.updateChecker: UpdateChecker
     get() = (applicationContext as SteadmoApp).updateChecker

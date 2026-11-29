@@ -133,6 +133,8 @@ class SharingTest {
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://user@relay.example.com") }
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay.example.com?a=1") }
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay.example.com#frag") }
+        assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay example") }
+        assertThrows(IllegalArgumentException::class.java) { FollowInvite.parse("steadmo://follow with spaces#v=1") }
     }
 
     @Test fun `ReplayGuard accepts strictly increasing positive sequence numbers`() {

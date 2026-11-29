@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Debug builds check GitHub Releases for a newer test APK on app open (SPEC.md §5). -->
-    <uses-permission android:name="android.permission.INTERNET" />
-</manifest>

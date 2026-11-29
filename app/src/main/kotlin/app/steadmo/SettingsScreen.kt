@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,10 +87,19 @@ fun SettingsScreen(
     onOpenCamapsNotifications: () -> Unit = {},
     onOpenCamaps: () -> Unit = {},
     onTestAlert: (TestAlert) -> Unit = {},
+    sharingState: PrimarySharingUiState = PrimarySharingUiState(),
+    onStartSharing: (relayUrl: String, familyPhone: String) -> String? = { _, _ -> null },
+    onSetSharingPaused: (Boolean) -> Unit = {},
+    onSaveFamilyPhone: (String) -> Unit = {},
+    onCopyInviteLink: (String) -> Unit = {},
+    onShareInviteLink: (String) -> Unit = {},
+    onStopSharing: () -> Unit = {},
+    onRetryRevoke: () -> Unit = {},
+    initialDialog: String? = null,
 ) {
     BackHandler(onBack = onBack)
     // Saved, so a dialog stays open across rotation; back closes it.
-    var showing by rememberSaveable { mutableStateOf<String?>(null) }
+    var showing by rememberSaveable { mutableStateOf(initialDialog) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
             Row(
@@ -125,6 +137,7 @@ fun SettingsScreen(
                 "Off"
             }
             SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
+            SettingRow("Share with follower", sharingState.summary()) { showing = SHARING }
             SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
             SettingRow("CamAPS FX alerts", "Keep on, or open CamAPS FX's settings") { showing = CAMAPS_ALERTS }
             SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
@@ -171,6 +184,17 @@ fun SettingsScreen(
             onToggle = onWeeklyReportOn,
             onPickDay = onPickWeeklyReportDay,
             onPickTime = onPickWeeklyReportTime,
+            onDismiss = close,
+        )
+        SHARING -> ShareWithFollowerDialog(
+            state = sharingState,
+            onStart = onStartSharing,
+            onSetPaused = onSetSharingPaused,
+            onSavePhone = onSaveFamilyPhone,
+            onCopyInvite = onCopyInviteLink,
+            onShareInvite = onShareInviteLink,
+            onStopAndRevoke = onStopSharing,
+            onRetryRevoke = onRetryRevoke,
             onDismiss = close,
         )
         SHORTCUTS -> ShortcutsDialog(
@@ -530,12 +554,171 @@ internal fun SwipeSnoozeDialog(
     )
 }
 
+/** Configures end-to-end encrypted follower sharing and optional Help phone number (`docs/SHARING.md`). */
+@Composable
+internal fun ShareWithFollowerDialog(
+    state: PrimarySharingUiState,
+    onStart: (relayUrl: String, familyPhone: String) -> String?,
+    onSetPaused: (Boolean) -> Unit,
+    onSavePhone: (String) -> Unit,
+    onCopyInvite: (String) -> Unit,
+    onShareInvite: (String) -> Unit,
+    onStopAndRevoke: () -> Unit,
+    onRetryRevoke: () -> Unit = {},
+    onDismiss: () -> Unit,
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    var relayUrl by rememberSaveable(state.relayUrl) { mutableStateOf(state.relayUrl) }
+    var familyPhone by rememberSaveable(state.familyPhone) { mutableStateOf(state.familyPhone) }
+    var editingPhone by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Share with follower") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Sends encrypted glucose and unanswered urgent alerts through your own HTTPS relay. Plaintext stays on your phones.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.revokingPending) {
+                    val detail = state.revocationError?.let { ": $it" } ?: "."
+                    Text(
+                        "Previous channel revoke pending$detail Retries automatically; cached snapshots expire after 48h.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    OutlinedButton(
+                        onClick = onRetryRevoke,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Retry revoke") }
+                }
+                if (!state.enabled) {
+                    OutlinedTextField(
+                        value = relayUrl,
+                        onValueChange = { relayUrl = it; error = null },
+                        label = { Text("Relay URL") },
+                        placeholder = { Text("https://steadmo-relay.example.workers.dev") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = familyPhone,
+                        onValueChange = { familyPhone = it },
+                        label = { Text("Family phone (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Opened by Help on low alerts. Stays on this phone.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (familyPhone.trim() != state.familyPhone) {
+                        OutlinedButton(
+                            onClick = { onSavePhone(familyPhone) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save phone number") }
+                    }
+                    error?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        onClick = { error = onStart(relayUrl, familyPhone) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Start sharing") }
+                } else {
+                    Text(
+                        "Relay: ${state.relayUrl}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val statusLine = when {
+                        state.paused -> "Paused. No readings are being uploaded."
+                        state.lastError != null -> "Upload error: ${state.lastError}"
+                        state.lastUploadAt != null -> {
+                            val mins = maxOf(0L, (clock() - state.lastUploadAt) / 60_000L)
+                            if (mins == 0L) "Last uploaded just now." else "Last uploaded $mins min ago."
+                        }
+                        else -> "Waiting for first upload."
+                    }
+                    Text(
+                        statusLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.lastError != null && !state.paused) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    state.inviteUri?.let { uri ->
+                        Text(
+                            "Keep the invite link private — anyone with it can read your glucose.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = { onShareInvite(uri) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Share invite link") }
+                        OutlinedButton(
+                            onClick = { onCopyInvite(uri) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Copy invite link") }
+                    }
+                    val phoneLabel = state.familyPhone.ifBlank { "Not set" }
+                    Text(
+                        "Help phone: $phoneLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (editingPhone) {
+                        OutlinedTextField(
+                            value = familyPhone,
+                            onValueChange = { familyPhone = it },
+                            label = { Text("Family phone") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onSavePhone(familyPhone)
+                                editingPhone = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save phone number") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { editingPhone = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (state.familyPhone.isBlank()) "Set Help phone" else "Edit Help phone") }
+                    }
+                    OutlinedButton(
+                        onClick = { onSetPaused(!state.paused) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (state.paused) "Resume sharing" else "Pause sharing") }
+                    OutlinedButton(
+                        onClick = onStopAndRevoke,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Stop & revoke") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+internal const val SETTINGS_DIALOG_SHARING = "sharing"
 private const val UNITS = "units"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
 private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
+private const val SHARING = SETTINGS_DIALOG_SHARING
 private const val SHORTCUTS = "shortcuts"
 private const val CAMAPS_ALERTS = "camaps_alerts"
 private const val TEST_ALERTS = "test_alerts"

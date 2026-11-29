@@ -89,8 +89,9 @@ class UrgentLowActivity : ComponentActivity() {
                     },
                     onHelp = {
                         SteadmoLog.event("urgent low: Help from full screen")
+                        notifyFollowersOfHelp(this, state)
                         acknowledgeAlarm(this, StatusNotifier.ID_URGENT)
-                        EmergencyDialer.open(this)
+                        EmergencyDialer.open(this, sharing.familyPhone())
                         finish()
                     },
                 )

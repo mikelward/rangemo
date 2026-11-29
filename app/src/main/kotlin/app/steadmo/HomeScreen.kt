@@ -135,6 +135,8 @@ fun HomeScreen(
     onOpenLiveUpdatesSettings: () -> Unit = {},
     onReconnectListener: () -> Unit = {},
     onTreated: () -> Unit = {},
+    sharingFailing: Boolean = false,
+    onOpenSharingSettings: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
 ) {
@@ -330,6 +332,16 @@ fun HomeScreen(
                             body = "Out-of-range glucose won't show in the status bar chip until Live Updates are allowed.",
                             action = "Live Update settings",
                             onAction = onOpenLiveUpdatesSettings,
+                        ),
+                    )
+                }
+                if (sharingFailing) {
+                    add(
+                        ReliabilityIssue(
+                            title = "Follower sharing can't reach relay",
+                            body = "Recent uploads failed. Followers may not get live readings or alerts.",
+                            action = "Sharing settings",
+                            onAction = onOpenSharingSettings,
                         ),
                     )
                 }

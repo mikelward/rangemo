@@ -21,7 +21,7 @@ CamAPS FX. The integration research is in `docs/EXPLORATION.md`; mocks are in
 
 - Dosing. Steadmo never delivers insulin or confirms anything in CamAPS FX.
 - Replacing CamAPS FX or Dexcom alarms.
-- Cloud sync or accounts.
+- User accounts or a Steadmo-operated multi-tenant cloud server (optional follower sharing uses a bring-your-own end-to-end encrypted relay, `docs/SHARING.md`).
 - Wear OS, for the MVP.
 
 ### Disclaimer
@@ -268,10 +268,11 @@ notifications are off.
   (when not Off), both without snoozing Urgent low, so a subsequent drop into Urgent low breaks
   through immediately.
 - **Help**: all four alarm notifications (Urgent low, Low, Very high and Stuck high) and the
-  full-screen Urgent low screen offer **Help**. It opens the phone's emergency dialer
+  full-screen Urgent low screen offer **Help**. When follower sharing is active, it notifies
+  followers immediately (`helpRequestedAt`); it also opens the phone's emergency dialer
   (`com.android.phone.EmergencyDialer.DIAL` on Pixel/AOSP, even over the lock screen, falling
-  back to `Intent.ACTION_DIAL` on other phones) and acknowledges the alarm as a corrective
-  action so it stops sounding while you get help.
+  back to `Intent.ACTION_DIAL` — prefilled with the optional family phone number if set — on
+  other phones) and acknowledges the alarm locally so it stops sounding while you get help.
 - ⋮ → Settings → Low alerts adjusts both thresholds (formatted in the chosen display unit)
   and Snooze after acting, with a Reset button to restore defaults. Low soon (§4.2) and
   Treated (§4.10) follow the configured thresholds and snooze.
@@ -512,12 +513,17 @@ notification" card, with a button to that channel's settings, until it is minimi
 
 ## 5. Privacy
 
-Glucose data stays on the device. Delivery apps' notifications are read on the device and
-not stored; so is the calendar, when calendar meals are on. Release builds have no `INTERNET`
-permission; debug builds declare `INTERNET` solely to check GitHub's latest release tag
+Glucose data stays on the device by default. Delivery apps' notifications are read on the
+device and not stored; so is the calendar, when calendar meals are on. Release builds declare
+`INTERNET` solely for optional, user-enabled follower sharing (`docs/SHARING.md`), which is
+off by default (making zero network requests until turned on). When enabled, snapshots are
+encrypted end-to-end with AES-256-GCM before upload to the user's own HTTPS relay (48-hour
+TTL, deletable immediately via Stop & revoke), and all tokens, keys and invite links are
+kept out of `SteadmoLog` and bug reports. Debug builds also check GitHub's latest release tag
 (`HEAD .../releases/latest`) on app open, sending no glucose or user data. CamAPS FX shortcuts
-reads CamAPS FX's screens only while filling a meal, and logs them with digits masked. The only way
-anything leaves is a bug report or weekly report the user shares themselves (§6, §4.16).
+reads CamAPS FX's screens only while filling a meal, and logs them with digits masked. The
+only other way anything leaves is a bug report or weekly report the user shares themselves
+(§6, §4.16).
 
 ## 6. Debug log and bug reports
 

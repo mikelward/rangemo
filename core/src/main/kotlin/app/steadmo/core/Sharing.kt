@@ -156,7 +156,11 @@ class FollowInvite(
 
         fun parse(uri: String, allowHttpLocalhost: Boolean = false): FollowInvite {
             val trimmed = uri.trim()
-            val parsed = URI(trimmed)
+            val parsed = try {
+                URI(trimmed)
+            } catch (e: java.net.URISyntaxException) {
+                throw IllegalArgumentException("Invalid invite URI", e)
+            }
             require(parsed.scheme == SCHEME && parsed.host == HOST) {
                 "Invite URI must start with $SCHEME://$HOST#"
             }
@@ -186,7 +190,11 @@ class FollowInvite(
 
         fun validateRelayUrl(url: String, allowHttpLocalhost: Boolean = false): String {
             val trimmed = url.trim().trimEnd('/')
-            val parsed = URI(trimmed)
+            val parsed = try {
+                URI(trimmed)
+            } catch (e: java.net.URISyntaxException) {
+                throw IllegalArgumentException("Invalid relay URL", e)
+            }
             val scheme = parsed.scheme?.lowercase()
             val host = parsed.host?.lowercase()
             require(!host.isNullOrBlank()) { "Relay URL must include a host" }
