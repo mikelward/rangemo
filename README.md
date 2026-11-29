@@ -10,6 +10,7 @@ Steadmo never doses.
 - **Plan**: [TODO.md](TODO.md)
 - **Integration research and mocks**: [docs/EXPLORATION.md](docs/EXPLORATION.md),
   [docs/mocks.html](docs/mocks.html)
+- **Follower sharing plan**: [docs/SHARING.md](docs/SHARING.md)
 - **Known issues**: [GitHub issues](https://github.com/mikelward/steadmo/issues), or ⋮ → Known issues in the app
 - **Engineering conventions**: [AGENTS.md](AGENTS.md)
 - **Installing a release APK**: [docs/RELEASES.md](docs/RELEASES.md), or ⋮ → Get latest version
