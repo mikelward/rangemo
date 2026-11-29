@@ -87,6 +87,12 @@ class UrgentLowActivity : ComponentActivity() {
                         StatusNotifier(this).cancelUrgentLow()
                         finish()
                     },
+                    onHelp = {
+                        SteadmoLog.event("urgent low: Help from full screen")
+                        acknowledgeAlarm(this, StatusNotifier.ID_URGENT)
+                        EmergencyDialer.open(this)
+                        finish()
+                    },
                 )
             }
         }
@@ -107,6 +113,7 @@ internal fun UrgentLowScreen(
     stale: Boolean,
     onTreated: () -> Unit,
     onOk: () -> Unit,
+    onHelp: () -> Unit = {},
     minutesUntilUrgent: Int? = null,
     urgentThreshold: String = "3.0",
     swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
@@ -119,7 +126,7 @@ internal fun UrgentLowScreen(
         "Heading below $urgentThreshold in about $minutesUntilUrgent min. Treat it now."
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-      // Scrolls on short screens (landscape), so Treated and Snooze are always reachable.
+      // Scrolls on short screens (landscape), so Treated, Help and Snooze are always reachable.
       BoxWithConstraints(modifier = Modifier.safeDrawingPadding()) {
         Column(
             modifier = Modifier
@@ -151,6 +158,11 @@ internal fun UrgentLowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
             ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(
+                onClick = onHelp,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
+            ) { Text("Help", style = MaterialTheme.typography.titleMedium) }
             if (swipeSnoozeMinutes > 0) {
                 OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
                     Text("Snooze $swipeSnoozeMinutes min")

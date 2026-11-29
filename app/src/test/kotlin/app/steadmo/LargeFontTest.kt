@@ -223,6 +223,7 @@ class LargeFontTest {
             UrgentLowScreen("2.8 mmol/L", "just now", stale = false, onTreated = {}, onOk = {})
         }
         compose.onNodeWithText("2.8 mmol/L").performScrollTo().assertSingleLine("2.8 mmol/L")
+        compose.onNodeWithText("Help").performScrollTo().assertSingleLine("Help")
     }
 
     @Test fun aboutDialogButtons() {

@@ -58,7 +58,7 @@ class LowAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertNull(n.fullScreenIntent)
-        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
+        assertEquals(listOf("Treated", "Ease-off", "Help"), n.actions.map { it.title })
         val easeOff = shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_LOW, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))

@@ -5,12 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import app.steadmo.Camaps
 import app.steadmo.Disclaimer
-import app.steadmo.HighAck
-import app.steadmo.LowAck
 import app.steadmo.MainActivity
 import app.steadmo.StatusNotifier
-import app.steadmo.UrgentLowAck
-import app.steadmo.VeryHighAck
+import app.steadmo.acknowledgeAlarm
 import app.steadmo.core.CamapsGoal
 import app.steadmo.core.SteadmoLog
 import app.steadmo.repository
@@ -24,31 +21,7 @@ class WidgetActionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
-        cancelId.takeIf { it != 0 }?.let { id ->
-            val notifier = StatusNotifier(this)
-            notifier.cancel(id)
-            val now = System.currentTimeMillis()
-            when (id) {
-                StatusNotifier.ID_VERY_HIGH -> {
-                    VeryHighAck.acknowledge(this, now)
-                    HighAck.acknowledge(this, now)
-                    HighAck.recordBoost(this, now)
-                    notifier.cancelHigh()
-                }
-                StatusNotifier.ID_HIGH -> {
-                    HighAck.acknowledge(this, now)
-                    HighAck.recordBoost(this, now)
-                }
-                StatusNotifier.ID_LOW -> {
-                    LowAck.acknowledge(this, now)
-                    LowAck.recordEaseOff(this, now)
-                }
-                StatusNotifier.ID_URGENT -> {
-                    UrgentLowAck.acknowledge(this, now)
-                    LowAck.recordEaseOff(this, now)
-                }
-            }
-        }
+        acknowledgeAlarm(this, cancelId)
         val path = intent.data?.pathSegments.orEmpty()
         SteadmoLog.event("widget: %s", path.joinToString("/"))
         val seen = repository.state.value.camapsPackage
