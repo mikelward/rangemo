@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import app.steadmo.core.SteadmoLog
 
 /**
@@ -28,10 +29,13 @@ import app.steadmo.core.SteadmoLog
  * re-posts are what keep the alarm sounding.
  */
 object AlarmSound {
-    /** The alarms that loop, and their test versions. */
+    /**
+     * The alarms that loop, most urgent first: with more than one showing, the
+     * first is the one heard. Real alarms always come before their tests.
+     */
     val ALARM_IDS = listOf(
-        StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH,
-        StatusNotifier.ID_URGENT_TEST, StatusNotifier.ID_LOW_TEST, StatusNotifier.ID_VERY_HIGH_TEST,
+        StatusNotifier.ID_URGENT, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_LOW, StatusNotifier.ID_HIGH,
+        StatusNotifier.ID_URGENT_TEST, StatusNotifier.ID_VERY_HIGH_TEST, StatusNotifier.ID_LOW_TEST,
         StatusNotifier.ID_HIGH_TEST,
     )
 
@@ -90,7 +94,7 @@ object AlarmSound {
             player.stop()
         } catch (e: IllegalStateException) {
             // Expected after an error; releasing still frees it.
-            SteadmoLog.verbose("alarm sound: player couldn't stop (%s); releasing", e.message)
+            SteadmoLog.failure(e, "alarm sound: player couldn't stop; releasing it")
         } finally {
             player.release()
         }
@@ -101,13 +105,23 @@ object AlarmSound {
 
     /** How often the service checks the alarm is still showing. */
     const val CHECK_MILLIS = 1_000L
+
+    /** How long each check keeps the CPU awake: a few checks, so one late check doesn't let it sleep. */
+    const val WAKE_MILLIS = 10 * CHECK_MILLIS
 }
 
 class AlarmSoundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var playing: AutoCloseable? = null
-    private var playingChannel: String? = null
+    /** The channel, sound and audio settings the player was started with. */
+    private var playingKey: Triple<String, Uri?, AudioAttributes>? = null
     private val check = Runnable { update() }
+    /** Keeps the CPU awake while an alarm shows, so the sound and its checks run with the screen off. */
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "steadmo:alarm_sound")
+            .apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -137,26 +151,31 @@ class AlarmSoundService : Service() {
     /** Plays the showing alarm's sound, switches if another replaced it, and stops once none is left. */
     private fun update() {
         val manager = getSystemService(NotificationManager::class.java)
-        val shown = manager.activeNotifications.firstOrNull { it.id in AlarmSound.ALARM_IDS }
+        val active = manager.activeNotifications
+        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id -> active.firstOrNull { it.id == id } }
         if (shown == null) {
             SteadmoLog.event("alarm sound: no alarm showing; stopping")
             stopSelf()
             return
         }
+        // Renewed on every check; times out on its own if the checks ever stop.
+        wakeLock.acquire(AlarmSound.WAKE_MILLIS)
         val channel = shown.notification.channelId
-        if (channel != playingChannel) {
+        // The channel's sound as the user set it, read on every check so a change while it
+        // sounds takes effect: none if they made it silent, by removing its sound or lowering
+        // its importance below Default. Its own audio (alarm usage) as their settings have it.
+        val settings = manager.getNotificationChannel(channel)
+        val sound = settings?.sound?.takeIf { settings.importance >= NotificationManager.IMPORTANCE_DEFAULT }
+        val audio = settings?.audioAttributes ?: AlarmSound.ALARM_AUDIO
+        val wanted = Triple(channel, sound, audio)
+        if (wanted != playingKey) {
             stopPlaying()
-            playingChannel = channel
-            // The channel's sound as the user set it; none if they made it silent, by
-            // removing its sound or lowering its importance below Default.
-            val settings = manager.getNotificationChannel(channel)
-            val sound = settings?.sound?.takeIf { settings.importance >= NotificationManager.IMPORTANCE_DEFAULT }
+            playingKey = wanted
             playing = try {
-                // The channel's own audio (alarm usage), as the user's channel settings have it.
-                val audio = settings?.audioAttributes ?: AlarmSound.ALARM_AUDIO
                 sound?.let { AlarmSound.player(this, it, audio) { handler.post { playerFailed() } } }
             } catch (e: Exception) {
-                SteadmoLog.failure(e, "alarm sound: couldn't play the %s sound", channel)
+                SteadmoLog.failure(e, "alarm sound: couldn't play the %s sound; retrying at the next check", channel)
+                playingKey = null
                 null
             }
             AlarmSound.playing = playing != null
@@ -168,7 +187,7 @@ class AlarmSoundService : Service() {
     /** The player broke mid-alarm: drop it, so the next check starts a new one and the repeats sound meanwhile. */
     private fun playerFailed() {
         stopPlaying()
-        playingChannel = null
+        playingKey = null
     }
 
     private fun stopPlaying() {
@@ -184,6 +203,7 @@ class AlarmSoundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(check)
         stopPlaying()
+        if (wakeLock.isHeld) wakeLock.release()
         SteadmoLog.event("alarm sound: ended")
         super.onDestroy()
     }

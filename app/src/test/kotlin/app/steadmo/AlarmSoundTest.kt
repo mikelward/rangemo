@@ -67,6 +67,9 @@ class AlarmSoundTest {
         assertEquals(listOf(sound), played)
         assertTrue(AlarmSound.playing)
         assertNotNull(shadowOf(controller.get()).lastForegroundNotification)
+        // The CPU stays awake, so the loop keeps going with the screen off.
+        val wakeLock = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+        assertTrue(wakeLock.isHeld)
 
         // Still showing: keeps looping, no restart.
         ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
@@ -79,6 +82,7 @@ class AlarmSoundTest {
         controller.destroy()
         assertEquals(1, closed)
         assertFalse(AlarmSound.playing)
+        assertFalse(wakeLock.isHeld)
     }
 
     @Test fun `switches sound when another alarm replaces the one playing`() {
@@ -95,12 +99,18 @@ class AlarmSoundTest {
         )
     }
 
-    @Test fun `a sound that won't play leaves the repeats to it`() {
+    @Test fun `a sound that won't play leaves the repeats to it, and is retried`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val working = AlarmSound.player
         AlarmSound.player = { _, _, _, _ -> throw java.io.IOException("no such sound") }
         StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
         service().startCommand(0, 1)
         assertFalse(AlarmSound.playing)
+
+        // Once it loads again, the next check starts the loop.
+        AlarmSound.player = working
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(AlarmSound.playing)
     }
 
     @Test fun `a player that fails mid-alarm is replaced, and the repeats sound meanwhile`() {
@@ -163,6 +173,35 @@ class AlarmSoundTest {
         StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
         service().startCommand(0, 1)
         assertEquals(listOf(android.media.AudioAttributes.USAGE_ALARM), usages)
+    }
+
+    @Test fun `silencing the channel while it sounds stops the sound, and unsilencing starts it`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
+        service().startCommand(0, 1)
+        assertTrue(AlarmSound.playing)
+        fun setImportance(importance: Int) = manager.getNotificationChannel(StatusNotifier.CHANNEL_URGENT).let {
+            it.importance = importance
+            manager.createNotificationChannel(it)
+        }
+        setImportance(NotificationManager.IMPORTANCE_LOW)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertFalse(AlarmSound.playing)
+        assertEquals(1, closed)
+        setImportance(NotificationManager.IMPORTANCE_HIGH)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(AlarmSound.playing)
+        assertEquals(2, played.size)
+    }
+
+    @Test fun `a real alarm is heard over a test left showing`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val notifier = StatusNotifier(app)
+        notifier.showTestAlert(TestAlert.HIGH)
+        service().startCommand(0, 1)
+        notifier.showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(manager.getNotificationChannel(StatusNotifier.CHANNEL_URGENT).sound, played.last())
     }
 
     @Test fun `with no alarm showing the service stops at once`() {
