@@ -137,7 +137,9 @@ active Boost or Ease-off countdown has been observed on CamAPS FX's home screen 
 status notification shows its end time (e.g. "Boost until 15:30") until it expires or is
 cancelled. The notification is demoted once a reading is back in range and no low is on the
 way. It needs `POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On
-Android 15 the same notification posts unpromoted.
+Android 15 and Android 16.0 (before 16 QPR1) or devices without Live Updates settings, the
+same notification posts unpromoted and Steadmo does not prompt for it; on Android 16 QPR1+
+devices that expose Live Update settings, a dismissible home-screen card offers to open them.
 
 ### 4.5 Home screen widget
 
@@ -424,8 +426,6 @@ stretches without opening Steadmo:
     permission; opens battery optimization settings, falling back to App info).
   - "Pause app activity if unused" enabled (`PackageManager.isAutoRevokeWhitelisted`;
     opens unused-app restrictions / App info).
-  - Android 16+ Live Updates (`canPostPromotedNotifications`) disabled (opens Live Update
-    settings).
 
 ### 4.18 High and very high
 
