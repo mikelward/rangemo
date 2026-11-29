@@ -28,8 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.steadmo.core.SteadmoLog
 
@@ -102,38 +100,40 @@ fun DisclaimerScreen(onAccept: (() -> Unit)?, onLeave: () -> Unit) {
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Text(
-                "Before you use Steadmo",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
+            SteadmoAppBar(
+                title = "Before you use Steadmo",
+                onBack = if (onAccept == null) onLeave else null,
             )
-            Disclaimer.points.forEach { point ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("•", style = MaterialTheme.typography.bodyLarge)
-                    Text(point, style = MaterialTheme.typography.bodyLarge)
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Disclaimer.points.forEach { point ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("•", style = MaterialTheme.typography.bodyLarge)
+                        Text(point, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (onAccept != null) {
-                var agreed by rememberSaveable { mutableStateOf(false) }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = agreed, role = Role.Checkbox, onValueChange = { agreed = it }),
-                ) {
-                    Checkbox(checked = agreed, onCheckedChange = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(AGREEMENT, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+                if (onAccept != null) {
+                    var agreed by rememberSaveable { mutableStateOf(false) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = agreed, role = Role.Checkbox, onValueChange = { agreed = it }),
+                    ) {
+                        Checkbox(checked = agreed, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(AGREEMENT, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Button(onClick = onAccept, enabled = agreed, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+                    OutlinedButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Leave") }
+                } else {
+                    Button(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Close") }
                 }
-                Button(onClick = onAccept, enabled = agreed, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
-                OutlinedButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Leave") }
-            } else {
-                Button(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Close") }
             }
         }
     }

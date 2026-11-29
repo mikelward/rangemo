@@ -145,44 +145,48 @@ internal fun FollowerAlertScreen(
     stale: Boolean = false,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        BoxWithConstraints(modifier = Modifier.safeDrawingPadding()) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = LowColor,
-                    textAlign = TextAlign.Center,
-                )
-                if (body.isNotBlank()) {
+        Column(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {
+            SteadmoAppBar(title = "Steadmo")
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = maxHeight)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
-                        body,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = if (stale) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                        title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = LowColor,
                         textAlign = TextAlign.Center,
                     )
-                }
-                if (hasPhone) {
-                    Button(
-                        onClick = onCall,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = LowColor,
-                            contentColor = androidx.compose.ui.graphics.Color.White,
-                        ),
-                    ) { Text("Call", style = MaterialTheme.typography.titleMedium) }
-                }
-                OutlinedButton(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open Steadmo", style = MaterialTheme.typography.titleMedium)
-                }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Dismiss", style = MaterialTheme.typography.titleMedium)
+                    if (body.isNotBlank()) {
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (stale) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (hasPhone) {
+                        Button(
+                            onClick = onCall,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = LowColor,
+                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            ),
+                        ) { Text("Call", style = MaterialTheme.typography.titleMedium) }
+                    }
+                    OutlinedButton(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
+                        Text("Open Steadmo", style = MaterialTheme.typography.titleMedium)
+                    }
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                        Text("Dismiss", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
         }

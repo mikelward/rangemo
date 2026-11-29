@@ -165,9 +165,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
             // Saved, so a dialog stays open across rotation; back closes it.
             var showingShortcuts by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +183,10 @@ fun HomeScreen(
             if (showingAbout) {
                 AboutDialog(version = version, onSourceCode = onSourceCode, onDismiss = { showingAbout = false })
             }
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (!isFollower && !listenerAllowed && state.latest == null) {
                 SetupCard(
                     "Following someone instead?",
@@ -587,6 +589,7 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
         }
     }
 }
@@ -669,7 +672,7 @@ private fun Reading(state: GlucoseState, now: Long, stale: Boolean) {
     }
 }
 
-/** The app name, and a ⋮ menu for the things used rarely. */
+/** The logo, app name, and a ⋮ menu for the things used rarely. */
 @Composable
 private fun TopBar(
     onWeeklyReport: () -> Unit,
@@ -682,45 +685,47 @@ private fun TopBar(
     updateAvailable: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Steadmo", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        Box {
-            IconButton(onClick = { open = true }) {
-                if (updateAvailable) {
-                    BadgedBox(badge = { Badge(containerColor = LowColor) }) {
-                        Icon(
-                            painterResource(R.drawable.ic_more_vert),
-                            contentDescription = "More options, update available",
-                        )
-                    }
-                } else {
-                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
-                }
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("Weekly report") }, onClick = { open = false; onWeeklyReport() })
-                DropdownMenuItem(
-                    text = { Text("Get latest version") },
-                    trailingIcon = if (updateAvailable) {
-                        {
-                            Badge(
-                                containerColor = LowColor,
-                                modifier = Modifier.semantics { contentDescription = "Update available" },
+    SteadmoAppBar(
+        title = "Steadmo",
+        actions = {
+            Box {
+                IconButton(onClick = { open = true }) {
+                    if (updateAvailable) {
+                        BadgedBox(badge = { Badge(containerColor = LowColor) }) {
+                            Icon(
+                                painterResource(R.drawable.ic_more_vert),
+                                contentDescription = "More options, update available",
                             )
                         }
                     } else {
-                        null
-                    },
-                    onClick = { open = false; onGetLatest() },
-                )
-                DropdownMenuItem(text = { Text("Known issues") }, onClick = { open = false; onKnownIssues() })
-                DropdownMenuItem(text = { Text("Report a bug") }, onClick = { open = false; onReportBug() })
-                DropdownMenuItem(text = { Text("Settings") }, onClick = { open = false; onSettings() })
-                DropdownMenuItem(text = { Text("Disclaimer") }, onClick = { open = false; onShowDisclaimer() })
-                DropdownMenuItem(text = { Text("About") }, onClick = { open = false; onAbout() })
+                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+                    }
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    DropdownMenuItem(text = { Text("Weekly report") }, onClick = { open = false; onWeeklyReport() })
+                    DropdownMenuItem(
+                        text = { Text("Get latest version") },
+                        trailingIcon = if (updateAvailable) {
+                            {
+                                Badge(
+                                    containerColor = LowColor,
+                                    modifier = Modifier.semantics { contentDescription = "Update available" },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = { open = false; onGetLatest() },
+                    )
+                    DropdownMenuItem(text = { Text("Known issues") }, onClick = { open = false; onKnownIssues() })
+                    DropdownMenuItem(text = { Text("Report a bug") }, onClick = { open = false; onReportBug() })
+                    DropdownMenuItem(text = { Text("Settings") }, onClick = { open = false; onSettings() })
+                    DropdownMenuItem(text = { Text("Disclaimer") }, onClick = { open = false; onShowDisclaimer() })
+                    DropdownMenuItem(text = { Text("About") }, onClick = { open = false; onAbout() })
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 /**
