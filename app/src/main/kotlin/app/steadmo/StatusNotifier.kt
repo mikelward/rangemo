@@ -769,6 +769,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             return false
         }
         manager.notify(id, notification)
+        // An alarm keeps sounding until it's answered, even if another app's sound cuts it off.
+        if (notification.flags and Notification.FLAG_INSISTENT != 0) {
+            val now = clock()
+            val expiresAt = if (notification.timeoutAfter > 0) now + notification.timeoutAfter else Long.MAX_VALUE
+            AlarmRepeat.arm(context, id, expiresAt, now)
+        }
         return true
     }
 
