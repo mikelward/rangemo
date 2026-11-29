@@ -577,4 +577,24 @@ class HighAlertTest {
         assertTrue(vh2.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your tubing, insulin and ketones."))
         assertEquals(2, HighAck.episodeStep(app))
     }
+
+    @Test fun `increasing stuck-high duration preserves episode step until glucose recovers`() {
+        now = System.currentTimeMillis() - 120 * MINUTE
+        post("12.0", 0)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        val first = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(first.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site."))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        // Raising duration to 90 min hides the 60-min notification but preserves episodeStep = 1.
+        repo.setHighAlertConfig(HighAlertConfig(stuckHighMinutes = 90))
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertEquals(1, HighAck.episodeStep(app))
+
+        // Remaining high through 90 min advances to step 2 instead of repeating step 1.
+        for (i in 1..3) post("12.1", 10 * MINUTE)
+        val ninetyMin = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(ninetyMin.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your tubing, insulin and ketones."))
+        assertEquals(2, HighAck.episodeStep(app))
+    }
 }

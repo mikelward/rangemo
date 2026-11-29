@@ -374,7 +374,7 @@ class GlucoseRepository(
         } else {
             if (notifier.highShowing()) {
                 notifier.cancelHigh()
-                HighAck.clear(appContext)
+                HighAck.clear(appContext, resetEpisode = false)
             }
             if (sharing?.alerts?.clearStuckHigh() == true) alertChanged = true
         }
