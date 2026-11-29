@@ -15,11 +15,12 @@ import android.os.Looper
 import app.steadmo.core.SteadmoLog
 
 /**
- * Loops an unanswered alarm's sound (SPEC.md §4.8). Android stops a
+ * Loops an unanswered alert's sound (SPEC.md §4.8, §4.18). Android stops a
  * notification's own sound for good when another notification plays one, so
- * while an Urgent low, Low or Very high alarm is showing, Steadmo plays its
- * channel's sound itself, looping on the alarm stream, until the alarm is
- * answered (Treated, Ease-off, OK), swiped away or expires.
+ * while an Urgent low, Low, Very high or Stuck high alert is showing, Steadmo
+ * plays its channel's sound itself, looping with the channel's own audio
+ * settings, until it's answered (Treated, Ease-off, Boost, Bolus, OK), swiped
+ * away or expires.
  *
  * It runs as a foreground service of type `systemExempted`, which Android
  * allows apps holding the exact-alarm permission to use to keep an alarm
@@ -29,8 +30,9 @@ import app.steadmo.core.SteadmoLog
 object AlarmSound {
     /** The alarms that loop, and their test versions. */
     val ALARM_IDS = listOf(
-        StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH,
+        StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH,
         StatusNotifier.ID_URGENT_TEST, StatusNotifier.ID_LOW_TEST, StatusNotifier.ID_VERY_HIGH_TEST,
+        StatusNotifier.ID_HIGH_TEST,
     )
 
     /** Whether the service is looping a sound now. */
@@ -61,7 +63,7 @@ object AlarmSound {
      * Plays [uri] looping on the alarm stream, calling the third argument if it
      * fails while playing (e.g. the media server died); replaced in tests.
      */
-    internal var player: (Context, Uri, () -> Unit) -> AutoCloseable? = { context, uri, onError ->
+    internal var player: (Context, Uri, AudioAttributes, () -> Unit) -> AutoCloseable? = { context, uri, audio, onError ->
         val player = MediaPlayer()
         try {
             player.setOnErrorListener { _, what, extra ->
@@ -69,10 +71,7 @@ object AlarmSound {
                 onError()
                 true
             }
-            player.setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
-            )
+            player.setAudioAttributes(audio)
             player.setDataSource(context, uri)
             player.isLooping = true
             player.prepare()
@@ -96,6 +95,9 @@ object AlarmSound {
             player.release()
         }
     }
+
+    val ALARM_AUDIO: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
     /** How often the service checks the alarm is still showing. */
     const val CHECK_MILLIS = 1_000L
@@ -150,7 +152,9 @@ class AlarmSoundService : Service() {
             val settings = manager.getNotificationChannel(channel)
             val sound = settings?.sound?.takeIf { settings.importance >= NotificationManager.IMPORTANCE_DEFAULT }
             playing = try {
-                sound?.let { AlarmSound.player(this, it) { handler.post { playerFailed() } } }
+                // The channel's own audio (alarm usage), as the user's channel settings have it.
+                val audio = settings?.audioAttributes ?: AlarmSound.ALARM_AUDIO
+                sound?.let { AlarmSound.player(this, it, audio) { handler.post { playerFailed() } } }
             } catch (e: Exception) {
                 SteadmoLog.failure(e, "alarm sound: couldn't play the %s sound", channel)
                 null

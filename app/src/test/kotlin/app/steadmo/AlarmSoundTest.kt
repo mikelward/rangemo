@@ -30,11 +30,12 @@ class AlarmSoundTest {
     private val played = mutableListOf<Uri>()
     private var closed = 0
     private var failed: (() -> Unit)? = null
+    private val usages = mutableListOf<Int>()
     private val original = AlarmSound.player
 
     @Before fun setUp() {
         app.allowNotifications()
-        AlarmSound.player = { _, uri, onError -> played += uri; failed = onError; AutoCloseable { closed++ } }
+        AlarmSound.player = { _, uri, audio, onError -> played += uri; usages += audio.usage; failed = onError; AutoCloseable { closed++ } }
     }
 
     @After fun tearDown() {
@@ -96,7 +97,7 @@ class AlarmSoundTest {
 
     @Test fun `a sound that won't play leaves the repeats to it`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        AlarmSound.player = { _, _, _ -> throw java.io.IOException("no such sound") }
+        AlarmSound.player = { _, _, _, _ -> throw java.io.IOException("no such sound") }
         StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
         service().startCommand(0, 1)
         assertFalse(AlarmSound.playing)
@@ -145,8 +146,23 @@ class AlarmSoundTest {
 
     @Test fun `a sound that won't load is freed and leaves the repeats to it`() {
         AlarmSound.player = original
-        val result = runCatching { AlarmSound.player(app, Uri.parse("android.resource://nowhere/1")) {} }
+        val result = runCatching { AlarmSound.player(app, Uri.parse("android.resource://nowhere/1"), AlarmSound.ALARM_AUDIO) {} }
         assertTrue(result.isFailure)
+    }
+
+    @Test fun `stuck high loops too, as an alarm`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        StatusNotifier(app).showTestAlert(TestAlert.HIGH)
+        service().startCommand(0, 1)
+        assertEquals(listOf(manager.getNotificationChannel(StatusNotifier.CHANNEL_HIGH).sound), played)
+        assertEquals(listOf(android.media.AudioAttributes.USAGE_ALARM), usages)
+    }
+
+    @Test fun `low and urgent low loop on the alarm stream`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
+        service().startCommand(0, 1)
+        assertEquals(listOf(android.media.AudioAttributes.USAGE_ALARM), usages)
     }
 
     @Test fun `with no alarm showing the service stops at once`() {

@@ -277,7 +277,7 @@ internal fun HighAlertsDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Stuck high", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Alerts once (obeying Do Not Disturb) when glucose stays high without falling.",
+                        "A looping alarm when glucose stays high without falling.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -482,7 +482,7 @@ internal fun TestAlertsDialog(
                 DialogActionButton("Urgent low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.URGENT_LOW) }
                 DialogActionButton("Low", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.LOW) }
                 DialogActionButton("Very high", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.VERY_HIGH) }
-                DialogActionButton("Stuck high", "Plays once · obeys Do Not Disturb") { onTest(TestAlert.HIGH) }
+                DialogActionButton("Stuck high", "Looping alarm · bypasses Do Not Disturb") { onTest(TestAlert.HIGH) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },

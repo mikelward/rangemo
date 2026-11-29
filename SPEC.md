@@ -233,7 +233,7 @@ notifications are off.
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
   so it loops until Treated or Ease-off, or until swiped away. Android stops a
   notification's own sound for good when any other notification plays one (CamAPS FX's own
-  alerts often arrive seconds later), so while an Urgent low, Low or Very high alarm is
+  alerts often arrive seconds later), so while an Urgent low, Low, Very high or Stuck high alarm is
   showing, Steadmo loops the alarm channel's sound itself (as the user set it; none if
   silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
@@ -415,9 +415,11 @@ stretches without opening Steadmo:
 - **Stuck high**: continuously above the configured threshold (default > 10.0 mmol/L /
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
-  not visibly falling and not Very high. Sounds once (non-looping) on its own "High" channel:
-  a bundled three-note high chime (`G5 · G5 · G5`) with normal notification usage that obeys
-  Do Not Disturb. Boost, Bolus (when Boost is already active), or starting or extending Boost
+  not visibly falling and not Very high. An alarm like the others (the maintainer's call:
+  it's urgent too): loops (§4.8) on its own "High" channel until Boost, Bolus or a swipe, a
+  bundled three-note high chime (`G5 · G5 · G5`) on the alarm stream with the alarm category
+  and bypass-DND request. (It used to play once with notification usage, obeying Do Not
+  Disturb; the channel was replaced, as a channel's audio can't change.) Boost, Bolus (when Boost is already active), or starting or extending Boost
   directly in CamAPS FX quiets Stuck high for the configured high snooze and swiping it away
   snoozes only Stuck high for the configured Swipe to snooze duration (when not Off), both
   without blocking Very high if glucose climbs past the Very high threshold; ignored, it

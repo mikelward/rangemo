@@ -44,7 +44,7 @@ class HighAlertTest {
         repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
     }
 
-    @Test fun `Very high channel loops on the alarm stream bypassing DND, and High channel obeys DND`() {
+    @Test fun `Very high and Stuck high channels are alarms that bypass DND, replacing the old High channel`() {
         StatusNotifier(app)
         val manager = app.getSystemService(NotificationManager::class.java)
 
@@ -56,9 +56,10 @@ class HighAlertTest {
 
         val high = manager.getNotificationChannel(StatusNotifier.CHANNEL_HIGH)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, high.importance)
-        assertEquals(AudioAttributes.USAGE_NOTIFICATION, high.audioAttributes.usage)
-        assertFalse(high.canBypassDnd())
+        assertEquals(AudioAttributes.USAGE_ALARM, high.audioAttributes.usage)
+        assertTrue(high.canBypassDnd())
         assertEquals("android.resource://${app.packageName}/${R.raw.alert_high}", high.sound.toString())
+        assertNull(manager.getNotificationChannel("high"))
     }
 
     @Test fun `veryHighSilenced reports when the Very high channel is below Default`() {
@@ -159,14 +160,14 @@ class HighAlertTest {
             post("12.2", 10 * MINUTE)
             assertNull("should not alert at ${i * 10} min", app.posted(StatusNotifier.ID_HIGH))
         }
-        // At 60 min -> fires once (not insistent).
+        // At 60 min -> fires, as a looping alarm.
         post("12.3", 10 * MINUTE)
         val n = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals("High: 12.3 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h."))
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
-        assertEquals(Notification.CATEGORY_REMINDER, n.category)
-        assertTrue(n.flags and Notification.FLAG_INSISTENT == 0)
+        assertEquals(Notification.CATEGORY_ALARM, n.category)
+        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertEquals(listOf("Boost"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
