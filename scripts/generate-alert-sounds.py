@@ -58,6 +58,28 @@ def render_tone(
     return [max(-32767, min(32767, int(round(x * scale)))) for x in buf]
 
 
+def render_bell(freqs: list[float], total_sec: float, peak: float = 0.6) -> list[int]:
+    """Struck together, bell-like partials that fade on their own: a single soft chord."""
+    partials = [(1.0, 1.0, 3.0), (2.0, 0.35, 5.0), (3.0, 0.12, 8.0), (4.2, 0.05, 12.0)]
+    attack_sec = 0.02
+    total_samples = int(total_sec * SAMPLE_RATE)
+    buf = [0.0] * total_samples
+    for freq in freqs:
+        for i in range(total_samples):
+            t = i / SAMPLE_RATE
+            env = min(1.0, t / attack_sec)
+            buf[i] += env * sum(
+                amp * math.exp(-decay * t) * math.sin(2.0 * math.pi * freq * mult * t)
+                for mult, amp, decay in partials
+            )
+    fade = int(0.05 * SAMPLE_RATE)
+    for k in range(fade):
+        buf[total_samples - 1 - k] *= k / fade
+    top = max((abs(x) for x in buf), default=1.0)
+    scale = (peak * 32767.0) / max(top, 1e-6)
+    return [max(-32767, min(32767, int(round(x * scale)))) for x in buf]
+
+
 def write_wav(path: pathlib.Path, samples: list[int]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as wf:
@@ -113,6 +135,10 @@ def main() -> None:
         decay=0.72,
     )
     write_wav(raw_dir / "alert_high.wav", high)
+
+    # Back in range: one soft F-major chord (F5 + A5 + C6) struck together, played once and
+    # quieter than the alarms, so good news never sounds like another alert.
+    write_wav(raw_dir / "in_range.wav", render_bell([698.46, 880.0, 1046.5], total_sec=1.8))
 
 
 if __name__ == "__main__":
