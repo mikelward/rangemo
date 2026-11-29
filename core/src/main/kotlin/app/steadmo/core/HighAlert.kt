@@ -170,4 +170,26 @@ object HighAlert {
             else -> BoostSnooze.NONE
         }
     }
+
+    /**
+     * Next persistent-high episode alert step (`1` for the first alert, `2` for the second
+     * and later alerts in the same high episode, SPEC.md §4.18). A short swipe-snooze rebound
+     * or ignored-swipe repost keeps the current step instead of advancing early.
+     */
+    fun nextAlertStep(currentStep: Int, keepStep: Boolean): Int = when {
+        currentStep <= 0 -> 1
+        keepStep -> currentStep.coerceAtMost(2)
+        else -> (currentStep + 1).coerceAtMost(2)
+    }
+
+    /**
+     * Progressive troubleshooting prompt for persistent high notifications (SPEC.md §4.18):
+     * - 1st alert in a high episode: check the infusion site (plus ketones when very high).
+     * - 2nd+ alert in the same high episode: check tubing, insulin and ketones.
+     */
+    fun checkHint(alertStep: Int, veryHigh: Boolean): String = when {
+        alertStep >= 2 -> "Check your tubing, insulin and ketones."
+        veryHigh -> "Check your site and ketones."
+        else -> "Check your site."
+    }
 }

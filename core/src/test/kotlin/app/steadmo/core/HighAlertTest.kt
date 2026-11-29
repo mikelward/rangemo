@@ -312,4 +312,18 @@ class HighAlertTest {
         assertNull(policy.evaluate(Reading(t0 + 20 * min, 6.5), risingFast, highConfig = custom, boostAt = t0))
         assertEquals(AlertKind.RISING_FAST, policy.evaluate(Reading(t0 + 30 * min, 6.5), risingFast, highConfig = custom, boostAt = t0)?.kind)
     }
+
+    @Test fun `nextAlertStep and checkHint progress from site to tubing, insulin and ketones without advancing on swipe rebounds`() {
+        assertEquals(1, HighAlert.nextAlertStep(currentStep = 0, keepStep = false))
+        assertEquals(1, HighAlert.nextAlertStep(currentStep = 0, keepStep = true))
+        assertEquals(1, HighAlert.nextAlertStep(currentStep = 1, keepStep = true))
+        assertEquals(2, HighAlert.nextAlertStep(currentStep = 1, keepStep = false))
+        assertEquals(2, HighAlert.nextAlertStep(currentStep = 2, keepStep = false))
+        assertEquals(2, HighAlert.nextAlertStep(currentStep = 2, keepStep = true))
+
+        assertEquals("Check your site.", HighAlert.checkHint(1, veryHigh = false))
+        assertEquals("Check your site and ketones.", HighAlert.checkHint(1, veryHigh = true))
+        assertEquals("Check your tubing, insulin and ketones.", HighAlert.checkHint(2, veryHigh = false))
+        assertEquals("Check your tubing, insulin and ketones.", HighAlert.checkHint(2, veryHigh = true))
+    }
 }
