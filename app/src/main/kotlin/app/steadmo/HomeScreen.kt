@@ -133,6 +133,7 @@ fun HomeScreen(
     onOpenBatterySettings: () -> Unit = {},
     onOpenUnusedAppSettings: () -> Unit = {},
     onOpenLiveUpdatesSettings: () -> Unit = {},
+    onDismissLiveUpdates: () -> Unit = {},
     onReconnectListener: () -> Unit = {},
     onTreated: () -> Unit = {},
     sharingFailing: Boolean = false,
@@ -325,16 +326,6 @@ fun HomeScreen(
                         ),
                     )
                 }
-                if (notificationsAllowed && !liveUpdatesAllowed) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Allow Live Updates",
-                            body = "Out-of-range glucose won't show in the status bar chip until Live Updates are allowed.",
-                            action = "Live Update settings",
-                            onAction = onOpenLiveUpdatesSettings,
-                        ),
-                    )
-                }
                 if (sharingFailing) {
                     add(
                         ReliabilityIssue(
@@ -348,6 +339,16 @@ fun HomeScreen(
             }
             if (reliabilityIssues.isNotEmpty()) {
                 ReliabilityBanner(reliabilityIssues)
+            }
+            if (notificationsAllowed && !liveUpdatesAllowed) {
+                SetupCard(
+                    "Allow Live Updates",
+                    "Out-of-range glucose won't show in the status bar chip until Live Updates are allowed.",
+                    "Live Update settings",
+                    onOpenLiveUpdatesSettings,
+                    secondaryAction = "Not now",
+                    onSecondary = onDismissLiveUpdates,
+                )
             }
 
             val importance = state.camapsChannelImportance

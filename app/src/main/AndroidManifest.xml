@@ -20,12 +20,15 @@
     <!-- Re-arm alarms and nudge the notification listener after a reboot (SPEC.md §4.17). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Package visibility, to open CamAPS FX from the Boost, Ease-off and bolus buttons. -->
+    <!-- Package visibility, to open CamAPS FX and check whether this device exposes Live Updates settings. -->
     <queries>
         <package android:name="com.camdiab.fx_alert.mmoll" />
         <package android:name="com.camdiab.fx_alert.mgdl" />
         <package android:name="com.camdiab.fx_alert.hx.mmoll" />
         <package android:name="com.camdiab.fx_alert.hx.mgdl" />
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" />
+        </intent>
     </queries>
 
     <application

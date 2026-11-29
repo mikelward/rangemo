@@ -152,9 +152,25 @@ class MainActivityTest {
             "enabled_notification_listeners",
             android.content.ComponentName(app, CamapsListener::class.java).flattenToString(),
         )
+        val originalFull = android.os.Build.VERSION.SDK_INT_FULL
+        val promotionSettings = android.content.ComponentName("com.android.settings", "com.android.settings.PromotedNotifications")
+        shadowOf(app.packageManager).addActivityIfNotPresent(promotionSettings)
+        shadowOf(app.packageManager).addIntentFilterForActivity(
+            promotionSettings,
+            android.content.IntentFilter(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            },
+        )
         try {
+            org.robolectric.util.ReflectionHelpers.setStaticField(
+                android.os.Build.VERSION::class.java,
+                "SDK_INT_FULL",
+                android.os.Build.VERSION_CODES_FULL.BAKLAVA_1,
+            )
             app.repository.setListenerConnected(false)
             app.allowNotifications()
+            // Dismiss shortcuts card first so "Not now" uniquely targets Live Updates below.
+            compose.onNodeWithText("Not now").performScrollTo().performClick()
 
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -196,10 +212,29 @@ class MainActivityTest {
 
             compose.onNodeWithText("Live Update settings").performScrollTo().performClick()
             assertEquals(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS, shadowOf(app).nextStartedActivity.action)
+
+            // "Not now" hides the optional Live Updates card for good, even across onResume.
+            compose.onNodeWithText("Not now").performScrollTo().performClick()
+            compose.onNodeWithText("Allow Live Updates").assertDoesNotExist()
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            compose.onNodeWithText("Allow Live Updates").assertDoesNotExist()
         } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(
+                android.os.Build.VERSION::class.java,
+                "SDK_INT_FULL",
+                originalFull,
+            )
             android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
             androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app)
         }
+    }
+
+    @Test fun `Live Updates card does not appear on Android 16_0 or devices without promotion settings`() {
+        app.allowNotifications()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithText("Allow Live Updates").assertDoesNotExist()
     }
 
     @Test fun `Test alerts in Settings posts test notifications or warns when notifications are off`() {

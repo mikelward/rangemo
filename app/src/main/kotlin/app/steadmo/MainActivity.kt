@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var batteryUnrestricted by mutableStateOf(true)
     private var unusedAppRestrictionsDisabled by mutableStateOf(true)
     private var liveUpdatesAllowed by mutableStateOf(true)
+    private var liveUpdatesDismissed by mutableStateOf(false)
     private var mealReminderRules by mutableStateOf(listOf(app.steadmo.core.MealReminder.defaultRule()))
     private var calendarMealsOn by mutableStateOf(false)
     private val requestCalendar =
@@ -227,7 +228,7 @@ class MainActivity : ComponentActivity() {
                     exactAlarmsAllowed = remindersOnTime,
                     batteryUnrestricted = batteryUnrestricted,
                     unusedAppRestrictionsDisabled = unusedAppRestrictionsDisabled,
-                    liveUpdatesAllowed = liveUpdatesAllowed,
+                    liveUpdatesAllowed = liveUpdatesAllowed || liveUpdatesDismissed,
                     onAllowFullScreen = ::openFullScreenSettings,
                     onOpenAlertSettings = ::openAlertSettings,
                     onOpenLowSettings = ::openLowSettings,
@@ -239,6 +240,7 @@ class MainActivity : ComponentActivity() {
                     onOpenBatterySettings = ::openBatterySettings,
                     onOpenUnusedAppSettings = ::openUnusedAppSettings,
                     onOpenLiveUpdatesSettings = ::openLiveUpdatesSettings,
+                    onDismissLiveUpdates = ::dismissLiveUpdatesSuggestion,
                     onReconnectListener = ::reconnectListener,
                     onMinimizeCamaps = { Camaps.openChannelSettings(this, state.camapsPackage, state.camapsChannelId) },
                     onTreated = { repository.recordTreatment(System.currentTimeMillis()) },
@@ -288,7 +290,9 @@ class MainActivity : ComponentActivity() {
         batteryUnrestricted = Reliability.batteryUnrestricted(this)
         unusedAppRestrictionsDisabled = Reliability.unusedAppRestrictionsDisabled(this)
         liveUpdatesAllowed = Reliability.liveUpdatesAllowed(this)
-        suggestShortcuts = !shortcutsOn && !getSharedPreferences(PREFS_UI, MODE_PRIVATE).getBoolean(KEY_SHORTCUTS_DISMISSED, false)
+        val uiPrefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
+        liveUpdatesDismissed = uiPrefs.getBoolean(KEY_LIVE_UPDATES_DISMISSED, false)
+        suggestShortcuts = !shortcutsOn && !uiPrefs.getBoolean(KEY_SHORTCUTS_DISMISSED, false)
         SteadmoLog.event(
             "ui: resumed; notification access %s, notifications %s, CamAPS FX shortcuts %s, alerts silenced %s, " +
                 "low silenced %s, urgent low silenced %s, very high silenced %s, alarm muted %s, DND blocks alarms %s, " +
@@ -315,6 +319,13 @@ class MainActivity : ComponentActivity() {
         suggestShortcuts = false
     }
 
+    /** "Not now" on the Live Updates card: don't suggest it again (it's optional, and some OEMs lack the toggle). */
+    private fun dismissLiveUpdatesSuggestion() {
+        SteadmoLog.event("ui: Live Updates suggestion dismissed")
+        getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit().putBoolean(KEY_LIVE_UPDATES_DISMISSED, true).apply()
+        liveUpdatesDismissed = true
+    }
+
     private fun openSourceCode() {
         SteadmoLog.event("ui: opening the source code")
         launch("the source code", Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SOURCE_URL)))
@@ -333,6 +344,7 @@ class MainActivity : ComponentActivity() {
         const val SOURCE_URL = "https://github.com/mikelward/steadmo"
         private const val PREFS_UI = "ui"
         private const val KEY_SHORTCUTS_DISMISSED = "shortcuts_suggestion_dismissed"
+        private const val KEY_LIVE_UPDATES_DISMISSED = "live_updates_suggestion_dismissed"
     }
 
     private fun requestedScreen(intent: Intent?): Screen? =
