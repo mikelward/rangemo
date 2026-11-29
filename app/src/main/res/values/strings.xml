@@ -9,6 +9,9 @@
     <string name="channel_low_description">Low glucose (default below 3.9 mmol/L / 70 mg/dL), as a looping alarm until you tap Treated or Ease-off, or swipe to snooze</string>
     <string name="channel_very_high">Very high</string>
     <string name="channel_very_high_description">Very high glucose (default 15.0 mmol/L / 270 mg/dL or above), as a looping alarm until you tap Boost, or swipe to snooze</string>
+    <string name="channel_alarm_sound">Alarm sounding</string>
+    <string name="channel_alarm_sound_description">Shown while an alarm keeps sounding until you answer it</string>
+    <string name="alarm_sound_sounding">Alarm sounding</string>
     <string name="channel_high">High</string>
     <string name="channel_high_description">Sustained high glucose (default above 10.0 mmol/L / 180 mg/dL for 60 min), obeying Do Not Disturb</string>
     <string name="channel_reminders">Reminders</string>

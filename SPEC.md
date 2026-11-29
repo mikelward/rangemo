@@ -231,10 +231,16 @@ notifications are off.
   Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
-  so it loops until Treated or Ease-off, or until swiped away. Android stops an insistent
-  sound for good when any other notification plays a sound (CamAPS FX's own alerts often
-  arrive seconds later), so Steadmo posts each unanswered alarm (Urgent low, Low, Very high)
-  again every 30 seconds while it's showing, which starts the sound again; it keeps the
+  so it loops until Treated or Ease-off, or until swiped away. Android stops a
+  notification's own sound for good when any other notification plays one (CamAPS FX's own
+  alerts often arrive seconds later), so while an Urgent low, Low or Very high alarm is
+  showing, Steadmo loops the alarm channel's sound itself (as the user set it; none if
+  silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
+  Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
+  notification then sounds once itself, and a quiet "Alarm sounding" notification shows
+  while the loop runs. The loop stops once no alarm is showing. As a backup (no exact-alarm
+  permission, or the service can't start), Steadmo posts each unanswered alarm again every
+  30 seconds, which starts its sound again; it keeps the
   alarm's original expiry, and stops once it's answered, swiped away or expired. With
   "Alarms & reminders" allowed the repeat is an alarm clock alarm, which Doze never holds
   back (Android shows the alarm icon while one is set); without it the repeat is inexact

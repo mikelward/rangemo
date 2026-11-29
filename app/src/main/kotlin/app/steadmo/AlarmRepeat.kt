@@ -78,11 +78,23 @@ object AlarmRepeat {
             manager.cancel(id)
             return false
         }
+        // Steadmo is looping the sound itself: keep that going rather than sound it twice.
+        if (AlarmSound.playing) {
+            AlarmSound.start(context)
+            arm(context, id, expiresAt, now)
+            return true
+        }
         val again = Notification.Builder.recoverBuilder(context, old)
             .setOnlyAlertOnce(false)
             .apply { if (expiresAt != Long.MAX_VALUE) setTimeoutAfter(remaining) }
             .build()
-        again.flags = again.flags or Notification.FLAG_INSISTENT
+        // Started from an alarm, where Android lets a foreground service start. If the loop
+        // starts, the notification sounds once so the two don't play over each other.
+        again.flags = if (AlarmSound.start(context)) {
+            again.flags and Notification.FLAG_INSISTENT.inv()
+        } else {
+            again.flags or Notification.FLAG_INSISTENT
+        }
         SteadmoLog.event("alarm repeat: sounding %s again", id)
         manager.notify(id, again)
         arm(context, id, expiresAt, now)
