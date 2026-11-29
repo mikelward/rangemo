@@ -127,48 +127,52 @@ internal fun UrgentLowScreen(
         "Heading below $urgentThreshold in about $minutesUntilUrgent min. Treat it now."
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-      // Scrolls on short screens (landscape), so Treated, Help and Snooze are always reachable.
-      BoxWithConstraints(modifier = Modifier.safeDrawingPadding()) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(heading, style = MaterialTheme.typography.headlineMedium, color = LowColor)
-            Text(
-                value,
-                fontSize = 64.sp,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-                maxLines = 1,
-                softWrap = false,
-                autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 64.sp),
-            )
-            Text(
-                if (stale) "Taken $age, with nothing since. Check your glucose." else age,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(prompt, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Button(
-                onClick = onTreated,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
-            ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(
-                onClick = onHelp,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
-            ) { Text("Help", style = MaterialTheme.typography.titleMedium) }
-            if (swipeSnoozeMinutes > 0) {
-                OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
-                    Text("Snooze $swipeSnoozeMinutes min")
-                }
-            }
+      Column(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {
+        SteadmoAppBar(title = "Steadmo")
+        // Scrolls on short screens (landscape), so Treated, Help and Snooze are always reachable.
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+          Column(
+              modifier = Modifier
+                  .fillMaxWidth()
+                  .verticalScroll(rememberScrollState())
+                  .heightIn(min = maxHeight)
+                  .padding(horizontal = 24.dp, vertical = 16.dp),
+              verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+              horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+              Text(heading, style = MaterialTheme.typography.headlineMedium, color = LowColor)
+              Text(
+                  value,
+                  fontSize = 64.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = valueColor,
+                  maxLines = 1,
+                  softWrap = false,
+                  autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 64.sp),
+              )
+              Text(
+                  if (stale) "Taken $age, with nothing since. Check your glucose." else age,
+                  style = MaterialTheme.typography.titleMedium,
+                  textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                  color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(prompt, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+              Button(
+                  onClick = onTreated,
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
+              ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
+              OutlinedButton(
+                  onClick = onHelp,
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
+              ) { Text("Help", style = MaterialTheme.typography.titleMedium) }
+              if (swipeSnoozeMinutes > 0) {
+                  OutlinedButton(onClick = onOk, modifier = Modifier.fillMaxWidth()) {
+                      Text("Snooze $swipeSnoozeMinutes min")
+                  }
+              }
+          }
         }
       }
     }

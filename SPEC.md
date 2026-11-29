@@ -63,7 +63,8 @@ GitHub repository.
 ### Appearance
 
 The app follows the system light or dark setting, with Material You colors. Range colors
-(low, in range, high) are the same in both.
+(low, in range, high) are the same in both. Every screen's top app bar shows Steadmo's
+Target Ribbon logo in the top left (beside the Back button on child screens).
 
 ## 2. Key decisions
 
