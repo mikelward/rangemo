@@ -155,10 +155,14 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
 
 1. Accepts the Disclaimer (updated to note that Follower mode also depends on network access
    on both phones and relay availability).
-2. Chooses **My own CamAPS FX** (Primary) or **Follow someone** (Follower).
-3. Scans the QR code or pastes the invite link and sets a short name (e.g., "Alex").
-4. Skips Notification Access, CamAPS FX shortcuts (Accessibility), and CamAPS FX notification
-   minimization prompts — none are needed on a follower phone.
+2. Chooses **Follow someone** from the top of the setup screen or `⋮ → Settings → Mode`.
+3. Pastes the invite link (or taps a `steadmo://follow#...` link) and sets a short name (e.g., "Alex").
+4. Skips Notification Access, CamAPS FX shortcuts (Accessibility), CamAPS FX notification
+   minimization, and all meal bolus reminders — none are needed on a follower phone. Every
+   remaining Follower permission and reliability prompt (notifications, full-screen alerts,
+   Live Updates, exact alarms, unrestricted battery, unused-app restrictions) is optional and
+   dismissible via **Not now** (and restorable from `⋮ → Settings → Permission prompts`), while
+   relay connection failures stay visible.
 
 ## 5. Sync cadence and Doze reliability
 

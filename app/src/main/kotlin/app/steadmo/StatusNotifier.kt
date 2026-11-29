@@ -665,6 +665,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     /** The daily meal reminder: Bolus, or remind again in 30 or 60 minutes (SPEC.md §4.13). */
     fun showMealReminder(event: String? = null) {
+        if ((context.applicationContext as? SteadmoApp)?.follower?.isFollowerMode() == true) {
+            SteadmoLog.event("notify: follower mode; skipping meal reminder")
+            return
+        }
         val bolus = PendingIntent.getActivity(
             context, 5,
             Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)
@@ -706,6 +710,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     /** A delivery app says the rider is nearby: bolus now, so insulin is working by the time it's here. */
     fun showPreBolus(title: String, text: String) {
+        if ((context.applicationContext as? SteadmoApp)?.follower?.isFollowerMode() == true) {
+            SteadmoLog.event("notify: follower mode; skipping pre-bolus prompt")
+            return
+        }
         val bolus = PendingIntent.getActivity(
             context, 4,
             Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)

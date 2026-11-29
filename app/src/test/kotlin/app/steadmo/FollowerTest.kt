@@ -1133,4 +1133,28 @@ class FollowerTest {
             onNode(androidx.glance.testing.unit.hasText("Ease-off")).assertDoesNotExist()
             onNode(androidx.glance.testing.unit.hasText("20 g")).assertDoesNotExist()
         }
+
+    @Test fun `Follower mode suppresses meal snoozes and meal or pre-bolus notifications`() {
+        val steadmoApp = context.applicationContext as TestSteadmoApp
+        val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
+        val nm = shadowOf(context.getSystemService(NotificationManager::class.java))
+        steadmoApp.allowNotifications()
+        steadmoApp.follower.enterFollowerModeUnpaired()
+        try {
+            alarms.scheduledAlarms.toList().forEach {
+                it.operation?.let { op -> context.getSystemService(android.app.AlarmManager::class.java).cancel(op) }
+            }
+            MealReminders.snooze(context, 30, now = Samples.NOW)
+            assertEquals(0, alarms.scheduledAlarms.size)
+
+            val notifier = StatusNotifier(context) { Samples.NOW }
+            context.getSystemService(NotificationManager::class.java).cancelAll()
+            notifier.showMealReminder()
+            notifier.showMealReminder("Dinner at 19:00")
+            notifier.showPreBolus("Deliveroo is nearby", "Bolus before your food arrives.")
+            assertTrue(nm.allNotifications.isEmpty())
+        } finally {
+            steadmoApp.follower.switchToPrimary()
+        }
+    }
 }

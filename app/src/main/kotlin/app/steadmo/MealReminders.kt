@@ -129,6 +129,10 @@ object MealReminders {
 
     /** "In 30 min" or "In 60 min": once more, later. */
     fun snooze(context: Context, minutes: Int, event: String? = null, now: Long = System.currentTimeMillis()) {
+        if (context.follower.isFollowerMode()) {
+            suspend(context)
+            return
+        }
         SteadmoLog.event("meal reminder: again in %s min", minutes)
         val at = now + minutes * 60_000L
         prefs(context).edit().putLong(KEY_SNOOZE_AT, at).putString(KEY_SNOOZE_EVENT, event).apply()

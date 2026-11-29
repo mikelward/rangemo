@@ -102,6 +102,8 @@ fun SettingsScreen(
     onSaveFollowerDetails: (name: String, phone: String) -> Unit = { _, _ -> },
     onStopFollowing: () -> Unit = {},
     onSetFollowerAlertConfig: (app.steadmo.core.FollowerAlertConfig) -> Unit = {},
+    followerPromptsDismissed: Boolean = false,
+    onResetFollowerPrompts: () -> Unit = {},
     initialInviteUri: String? = null,
     initialDialog: String? = null,
 ) {
@@ -131,6 +133,9 @@ fun SettingsScreen(
                 }
                 SettingRow("Follower connection", connSummary) { showing = FOLLOWER_CONNECTION }
                 SettingRow("Follower alerts", followerState.alertsSummary()) { showing = FOLLOWER_ALERTS }
+                if (followerPromptsDismissed) {
+                    SettingRow("Permission prompts", "Some skipped · tap to show again") { onResetFollowerPrompts() }
+                }
                 SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
             } else {
                 SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
