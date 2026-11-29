@@ -290,19 +290,21 @@ class StatusNotifierTest {
             "Steady · Boost is on until $until — still very high. Check your site and ketones.",
             vh.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Help"), vh.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Changed", "Help"), vh.actions.map { it.title })
         val vhBolus = org.robolectric.Shadows.shadowOf(vh.actions[0].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/meal", vhBolus.dataString)
         assertEquals(StatusNotifier.ID_VERY_HIGH, vhBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        val vhChanged = org.robolectric.Shadows.shadowOf(vh.actions[1].actionIntent).savedIntent
+        assertEquals(HighAckReceiver.ACTION_VERY_HIGH_CHANGED, vhChanged.action)
 
         // Expired boostEndsAt reverts Very high back to Boost; step 2 escalates the check hint.
         notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = 7 * MINUTE, alertStep = 2)
         val vhStep2 = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals(
-            "Steady · Check your tubing, insulin and ketones. Tap Boost, or swipe to snooze 5 min.",
+            "Steady · Check your tubing, insulin and ketones. Swipe to snooze 5 min.",
             vhStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Boost", "Help"), vhStep2.actions.map { it.title })
+        assertEquals(listOf("Boost", "Changed", "Help"), vhStep2.actions.map { it.title })
 
         // Stuck high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_HIGH.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = endsAt)
@@ -311,10 +313,12 @@ class StatusNotifierTest {
             "Steady · Above 10.0 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Help"), high.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Changed", "Help"), high.actions.map { it.title })
         val highBolus = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
         assertEquals("steadmo://widget/camaps/meal", highBolus.dataString)
         assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        val highChanged = org.robolectric.Shadows.shadowOf(high.actions[1].actionIntent).savedIntent
+        assertEquals(HighAckReceiver.ACTION_HIGH_CHANGED, highChanged.action)
 
         // Expired boostEndsAt reverts Stuck high back to Boost; step 2 escalates the check hint.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = 7 * MINUTE, alertStep = 2)
@@ -323,6 +327,6 @@ class StatusNotifierTest {
             "Steady · Above 10.0 for 1 h. Check your tubing, insulin and ketones.",
             highStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Boost", "Help"), highStep2.actions.map { it.title })
+        assertEquals(listOf("Boost", "Changed", "Help"), highStep2.actions.map { it.title })
     }
 }

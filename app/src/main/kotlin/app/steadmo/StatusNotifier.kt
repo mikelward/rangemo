@@ -532,8 +532,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = true)
         val actionHint = when {
             boostUntil != null -> "Boost is on until $boostUntil — still very high. $checkHint"
-            swipeSnoozeMinutes > 0 -> "$checkHint Tap Boost, or swipe to snooze $swipeSnoozeMinutes min."
-            else -> "$checkHint Tap Boost."
+            swipeSnoozeMinutes > 0 -> "$checkHint Swipe to snooze $swipeSnoozeMinutes min."
+            else -> checkHint
         }
         val text = listOfNotNull(
             arrow?.label,
@@ -558,6 +558,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
                 },
             )
+            .addAction(changedAction(requestCode = 60, action = HighAckReceiver.ACTION_VERY_HIGH_CHANGED))
             .addAction(helpAction(requestCode = 38, cancelId = ID_VERY_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
@@ -569,7 +570,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
 
     /**
-     * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until Boost, Bolus or a swipe,
+     * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until Boost, Bolus, Changed, Help or a swipe,
      * when glucose has stayed above [thresholdMmol] for [highMinutes] without
      * falling, and lasts only while [latest] is fresh.
      */
@@ -623,16 +624,27 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 25, cancelId = ID_HIGH)
                 },
             )
+            .addAction(changedAction(requestCode = 61, action = HighAckReceiver.ACTION_HIGH_CHANGED))
             .addAction(helpAction(requestCode = 39, cancelId = ID_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
-        // Loops until Boost, Bolus, Help or a swipe, as the other alarms do.
+        // Loops until Boost, Bolus, Changed, Help or a swipe, as the other alarms do.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
         return post(ID_HIGH, notification)
     }
 
     fun cancelHigh() = manager.cancel(ID_HIGH)
+
+    private fun changedAction(requestCode: Int, action: String): Notification.Action =
+        Notification.Action.Builder(
+            null, "Changed",
+            PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, HighAckReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).build()
 
     private fun boostAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
         camapsModeAction("Boost", "boost", requestCode, cancelId)

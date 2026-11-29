@@ -3,6 +3,7 @@ package app.steadmo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import app.steadmo.core.SteadmoLog
 
 /** When the user last acted on, snoozed, or heard the very high alarm (SPEC.md §4.18). */
@@ -92,10 +93,20 @@ object HighAck {
             .apply()
 }
 
-/** Swiping away the Very high or Stuck high notification snoozes only that alert for 5 minutes (SPEC.md §4.18). */
+/**
+ * Handles the "Changed" button (configured high snooze without opening CamAPS FX)
+ * and swiping away (short swipe snooze) on Very high and Stuck high notifications
+ * (SPEC.md §4.18).
+ */
 class HighAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        if (action == ACTION_VERY_HIGH_CHANGED || action == ACTION_HIGH_CHANGED) {
+            val id = if (action == ACTION_VERY_HIGH_CHANGED) StatusNotifier.ID_VERY_HIGH else StatusNotifier.ID_HIGH
+            val said = context.repository.onHighChanged(id)
+            Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
+            return
+        }
         val expires = intent.getLongExtra(EXTRA_EXPIRES, Long.MAX_VALUE)
         if ((action == ACTION_VERY_HIGH_DISMISSED || action == ACTION_HIGH_DISMISSED) &&
             System.currentTimeMillis() >= expires - EXPIRY_SLACK_MILLIS
@@ -130,6 +141,8 @@ class HighAckReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_VERY_HIGH_DISMISSED = "app.steadmo.VERY_HIGH_DISMISSED"
         const val ACTION_HIGH_DISMISSED = "app.steadmo.HIGH_DISMISSED"
+        const val ACTION_VERY_HIGH_CHANGED = "app.steadmo.VERY_HIGH_CHANGED"
+        const val ACTION_HIGH_CHANGED = "app.steadmo.HIGH_CHANGED"
         const val EXTRA_EXPIRES = "expires"
 
         private const val EXPIRY_SLACK_MILLIS = 5_000L

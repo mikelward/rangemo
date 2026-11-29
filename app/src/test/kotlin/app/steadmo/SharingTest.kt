@@ -401,6 +401,19 @@ class SharingTest {
         repo.recordTreatment(clockNow)
         assertNull(manager.alerts.activeAlerts().urgentLowSince)
         assertEquals(CorrectiveActionKind.TREATED, manager.alerts.lastAction()!!.kind)
+
+        // "Changed" on Stuck high clears stuckHighSince without touching veryHighSince;
+        // "Changed" on Very high clears both.
+        manager.alerts.markStuckHighActive(clockNow)
+        manager.alerts.markVeryHighActive(clockNow)
+        manager.onHighChanged(includeVeryHigh = false, state = repo.state.value)
+        assertNull(manager.alerts.activeAlerts().stuckHighSince)
+        assertEquals(clockNow, manager.alerts.activeAlerts().veryHighSince)
+
+        manager.alerts.markStuckHighActive(clockNow + 60_000L)
+        manager.onHighChanged(includeVeryHigh = true, state = repo.state.value)
+        assertNull(manager.alerts.activeAlerts().stuckHighSince)
+        assertNull(manager.alerts.activeAlerts().veryHighSince)
     }
 
     @Test fun `EmergencyHelpActivity records help and opens emergency dialer`() {
