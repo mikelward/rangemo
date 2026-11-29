@@ -10,14 +10,15 @@ Steadmo never doses.
 - **Plan**: [TODO.md](TODO.md)
 - **Integration research and mocks**: [docs/EXPLORATION.md](docs/EXPLORATION.md),
   [docs/mocks.html](docs/mocks.html)
-- **Follower sharing plan**: [docs/SHARING.md](docs/SHARING.md)
+- **Follower sharing**: [docs/SHARING.md](docs/SHARING.md) and [relay/README.md](relay/README.md)
 - **Known issues**: [GitHub issues](https://github.com/mikelward/steadmo/issues), or ⋮ → Known issues in the app
 - **Engineering conventions**: [AGENTS.md](AGENTS.md)
 - **Installing a release APK**: [docs/RELEASES.md](docs/RELEASES.md), or ⋮ → Get latest version
   in the app
 
-**Status: MVP.** Reads CamAPS FX's "My diabetes info" notification. Not yet tried on a
-real phone.
+**Status: MVP.** Reads CamAPS FX's "My diabetes info" notification. Optional end-to-end
+encrypted follower sharing and read-only Follower mode are implemented; not yet tried on two
+real phones with a deployed relay.
 
 ## Disclaimer
 
@@ -44,8 +45,9 @@ treatment decisions on it, and keep CamAPS FX's and your CGM's alarms on.
 
 ## Modules
 
-`:core` is a plain Kotlin JVM module with the parser, trend and alert rules
-(`./gradlew :core:test` needs no Android SDK). `:app` holds the listener and UI.
+`:core` is a plain Kotlin JVM module with the parser, trend, sharing crypto/escalation, and
+alert rules (`./gradlew :core:test` needs no Android SDK). `:app` holds the listener,
+follower sync, and UI. `relay/` holds the bring-your-own Cloudflare Worker E2EE relay.
 
 ## Building
 

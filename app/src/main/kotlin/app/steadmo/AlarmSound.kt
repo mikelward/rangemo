@@ -35,6 +35,8 @@ object AlarmSound {
      */
     val ALARM_IDS = listOf(
         StatusNotifier.ID_URGENT, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_LOW, StatusNotifier.ID_HIGH,
+        StatusNotifier.ID_FOLLOWER_URGENT, StatusNotifier.ID_FOLLOWER_VERY_HIGH,
+        StatusNotifier.ID_FOLLOWER_LOW, StatusNotifier.ID_FOLLOWER_HIGH,
         StatusNotifier.ID_URGENT_TEST, StatusNotifier.ID_VERY_HIGH_TEST, StatusNotifier.ID_LOW_TEST,
         StatusNotifier.ID_HIGH_TEST,
     )

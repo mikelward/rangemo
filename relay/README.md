@@ -17,7 +17,25 @@ user accounts. Plaintext glucose values and encryption keys never touch the serv
 - If you ever need more headroom, Cloudflare Workers Paid is $5/month and supports Spend
   Management caps.
 
-### Steps
+### Deploy from a phone or browser (no laptop needed)
+
+1. Open <https://dash.cloudflare.com> and sign in (or create a free account).
+2. Go to **Workers & Pages** → **Create application** → **Import a repository** (connect GitHub).
+3. Pick `mikelward/steadmo` (or your fork) and configure:
+   - **Project name:** `steadmo-relay` (must match `wrangler.jsonc`)
+   - **Root directory / Path** (under **Advanced settings**): `relay`
+   - **Build command:** *(leave blank)*
+   - **Deploy command:** `npx wrangler deploy`
+   - Untick **Builds for non-production branches** (so PR branches don't run Durable Object migrations).
+4. Tap **Save and Deploy** (~2 minutes; stay on the Free plan).
+5. Open `https://steadmo-relay.<your-subdomain>.workers.dev/health` and confirm it returns `{"ok":true}`.
+6. Enter `https://steadmo-relay.<your-subdomain>.workers.dev` in Steadmo on the primary phone under
+   **⋮ → Settings → Share with follower**.
+
+Or use Cloudflare's one-tap deploy flow (clones `relay/` into a new repository on your GitHub account):
+<https://deploy.workers.cloudflare.com/?url=https://github.com/mikelward/steadmo/tree/main/relay>
+
+### Deploy from a laptop (CLI)
 
 1. Create a free Cloudflare account at <https://dash.cloudflare.com>.
 2. From this directory (`relay/`), deploy with Wrangler (requires Node.js 20+):

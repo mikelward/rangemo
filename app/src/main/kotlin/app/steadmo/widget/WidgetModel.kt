@@ -20,6 +20,9 @@ sealed interface WidgetModel {
     /** No reading from CamAPS FX yet. */
     data object Waiting : WidgetModel
 
+    /** Follower mode waiting for the first snapshot from the relay. */
+    data class WaitingFollower(val personName: String? = null) : WidgetModel
+
     data class Showing(
         val value: String,
         @param:DrawableRes val arrow: Int,
@@ -37,6 +40,9 @@ sealed interface WidgetModel {
         val readings: List<Reading>,
         val unit: GlucoseUnit = GlucoseUnit.MMOL,
         val treatments: List<Long> = emptyList(),
+        /** Read-only Follower mode: never shows CamAPS FX action buttons. */
+        val readOnly: Boolean = false,
+        val personName: String? = null,
     ) : WidgetModel
 
     companion object {
@@ -49,7 +55,11 @@ sealed interface WidgetModel {
             timeFormat: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT),
         ): WidgetModel {
             if (!disclaimerAccepted) return NeedsDisclaimer
-            val latest = state.latest ?: return Waiting
+            val latest = state.latest ?: return if (state.followerMode) {
+                WaitingFollower(state.followingName)
+            } else {
+                Waiting
+            }
             val trend = state.trend
             return Showing(
                 value = state.unit.reading(latest),
@@ -71,6 +81,8 @@ sealed interface WidgetModel {
                 readings = state.readings,
                 unit = state.unit,
                 treatments = state.treatments,
+                readOnly = state.followerMode,
+                personName = state.followingName,
             )
         }
     }

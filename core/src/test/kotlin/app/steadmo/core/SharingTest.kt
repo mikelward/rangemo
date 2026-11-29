@@ -134,7 +134,22 @@ class SharingTest {
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay.example.com?a=1") }
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay.example.com#frag") }
         assertThrows(IllegalArgumentException::class.java) { FollowInvite.validateRelayUrl("https://relay example") }
-        assertThrows(IllegalArgumentException::class.java) { FollowInvite.parse("steadmo://follow with spaces#v=1") }
+        val encodedKey = SharingCrypto.encodeKey(key)
+        val spacedInvite = uri.replace("steadmo://follow#", "steadmo://follow #")
+        val spaceErr = assertThrows(IllegalArgumentException::class.java) { FollowInvite.parse(spacedInvite) }
+        assertNull(spaceErr.cause)
+        assertFalse(spaceErr.message.orEmpty().contains(token))
+        assertFalse(spaceErr.message.orEmpty().contains(encodedKey))
+
+        val badPctInvite = uri.replace("rt=$token", "rt=%ZZ$token")
+        val pctErr = assertThrows(IllegalArgumentException::class.java) { FollowInvite.parse(badPctInvite) }
+        assertNull(pctErr.cause)
+        assertFalse(pctErr.message.orEmpty().contains(token))
+
+        val badKeyInvite = uri.replace("k=$encodedKey", "k=***$encodedKey")
+        val keyErr = assertThrows(IllegalArgumentException::class.java) { FollowInvite.parse(badKeyInvite) }
+        assertNull(keyErr.cause)
+        assertFalse(keyErr.message.orEmpty().contains(encodedKey))
     }
 
     @Test fun `ReplayGuard accepts strictly increasing positive sequence numbers`() {

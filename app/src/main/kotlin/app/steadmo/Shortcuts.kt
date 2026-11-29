@@ -42,4 +42,10 @@ object LauncherShortcuts {
         val ok = ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
         SteadmoLog.event("shortcuts: launcher shortcuts %s", if (ok) "published" else "rate-limited; kept the old ones")
     }
+
+    /** Removes CamAPS FX meal/Boost launcher shortcuts when in read-only Follower mode. */
+    fun clear(context: Context) {
+        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+        SteadmoLog.event("shortcuts: launcher shortcuts cleared")
+    }
 }

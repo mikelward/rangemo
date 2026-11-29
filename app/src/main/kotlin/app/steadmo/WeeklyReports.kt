@@ -57,6 +57,10 @@ object WeeklyReports {
 
     /** Sets (or clears) the next weekly report alarm; called on start, on change and after each report. */
     fun schedule(context: Context, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
+        if (context.follower.isFollowerMode()) {
+            suspend(context)
+            return
+        }
         val alarms = context.getSystemService(AlarmManager::class.java)
         val operation = pending(context)
         if (!enabled(context)) {
@@ -70,6 +74,12 @@ object WeeklyReports {
         prefs(context).edit().putLong(KEY_PENDING, at).apply()
         Alarms.set(context, at, operation)
         SteadmoLog.verbose("weekly report: next at %s", at)
+    }
+
+    /** Suspends the weekly report alarm without changing the saved setting. */
+    fun suspend(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(pending(context))
+        StatusNotifier(context).cancelWeeklyReport()
     }
 
     /** The clock or time zone changed: compute the next report afresh in local time. */
@@ -112,6 +122,10 @@ object WeeklyReports {
 /** Posts the weekly report notification when its alarm fires, then schedules next week's. */
 class WeeklyReportReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (context.follower.isFollowerMode()) {
+            SteadmoLog.event("weekly report: follower mode; skipping")
+            return
+        }
         if (!WeeklyReports.enabled(context)) {
             SteadmoLog.event("weekly report: off; not posting")
             return

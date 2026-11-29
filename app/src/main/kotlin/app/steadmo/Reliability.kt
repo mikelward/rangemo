@@ -91,10 +91,15 @@ object Reliability {
 
     /** Re-arms all scheduled alarms and calendar watches after a reboot, update, or permission change. */
     fun restoreAlarms(context: Context) {
+        if (context.follower.isFollowerMode()) {
+            ActiveModeExpiry.schedule(context, context.repository.state.value.activeMode)
+            WidgetUpdates.scheduleStale(context, context.repository.state.value)
+            context.follower.pollNow()
+            return
+        }
         MealReminders.schedule(context)
         MealReminders.restoreSnooze(context)
-        CalendarMealReminders.scan(context)
-        CalendarMealReminders.watch(context)
+        CalendarMealReminders.restore(context)
         WeeklyReports.schedule(context)
         Recheck.restore(context, context.repository.state.value.treatments)
         ActiveModeExpiry.schedule(context, context.repository.state.value.activeMode)
@@ -105,6 +110,7 @@ object Reliability {
     /** Restores alarms and nudges the notification listener if access is granted but not yet bound. */
     fun restoreAfterBootOrUpdate(context: Context) {
         restoreAlarms(context)
+        if (context.follower.isFollowerMode()) return
         val access = context.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(context, CamapsListener::class.java))
         if (access && !context.repository.state.value.listenerConnected) {

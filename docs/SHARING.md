@@ -1,6 +1,6 @@
-# Steadmo: Follower sharing plan
+# Steadmo: Follower sharing
 
-**Status:** Plan (not built yet) · **Date:** 2026-11-29 · **Platform:** Android 15+ (primary and follower)
+**Status:** Implemented (E2EE relay + Primary + Follower) · **Date:** 2026-11-29 · **Platform:** Android 15+ (primary and follower)
 
 A design for letting a parent or spouse on Android see live glucose, trend, loop state, and
 Steadmo alerts from a primary Steadmo phone — starting with a bring-your-own **end-to-end

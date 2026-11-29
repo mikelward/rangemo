@@ -26,13 +26,14 @@ CamAPS FX. The integration research is in `docs/EXPLORATION.md`; mocks are in
 
 ### Disclaimer
 
-On first open, and again whenever its wording changes (`Disclaimer.VERSION`, now 3),
+On first open, and again whenever its wording changes (`Disclaimer.VERSION`, now 4),
 Steadmo shows a disclaimer: use at your own risk, no warranty, made for the developer's
 family and not tested for anyone else's circumstances, not a medical device and not
 approved by any regulator; it can be wrong or out of date, its alerts can be late or
 missing, its alerts aim to be actionable and avoid false alarms (which can be unsafe if
-thresholds don't fit you or if you're inexperienced), and its trends are its own estimates;
-no treatment decisions from it, keep CamAPS FX and sensor alarms on, and it never doses.
+thresholds don't fit you or if you're inexperienced), its trends are its own estimates,
+and optional follower sharing or follower mode depends on the user's chosen relay and network
+connectivity; no treatment decisions from it, keep CamAPS FX and sensor alarms on, and it never doses.
 Continue stays disabled until the user ticks "I have read this and accept the risk"; Leave
 closes the app. The home screen links back to it. If Steadmo ever offers a flow to silence
 any CamAPS FX alert, it must show an explicit warning first: that doing so is potentially
@@ -547,5 +548,7 @@ Steadmo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 ## 6. Modules
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `TrendCalculator`,
-`AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SteadmoLog`. `:app`: the listener, repository, notifications, bug report
-and Compose UI.
+`AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
+`FollowerEscalationPolicy`, `FollowerPollPolicy`, `SteadmoLog`. `:app`: the listener,
+repository, primary/follower sync, notifications, bug report and Compose UI. `relay/`:
+optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay (`docs/SHARING.md`).

@@ -59,12 +59,41 @@ object CalendarMealReminders {
         scan(context)
     }
 
+    /** Suspends calendar meal alarms and workers without erasing the user's saved setting. */
+    fun suspend(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(pending(context, null, 0))
+        if (WorkManager.isInitialized()) {
+            val work = WorkManager.getInstance(context)
+            work.cancelUniqueWork(WORK)
+            work.cancelUniqueWork(WATCH)
+        }
+        MealReminders.cancelSnooze(context, calendar = true)
+        StatusNotifier(context).cancelMealReminder(calendar = true)
+    }
+
+    /** Re-arms calendar scan, watcher, and next alarm when returning to Primary mode or after reboot. */
+    fun restore(context: Context) {
+        if (!enabled(context) || !permitted(context) || context.follower.isFollowerMode()) return
+        if (WorkManager.isInitialized()) {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WORK, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<CalendarScanWorker>(3, TimeUnit.HOURS).build(),
+            )
+            watch(context)
+        }
+        scan(context)
+    }
+
     /** Sets the alarm for the next meal event, or clears it. */
     fun scan(
         context: Context,
         now: Long = System.currentTimeMillis(),
         events: () -> List<CalendarMeals.Event> = { query(context, now) },
     ) {
+        if (context.follower.isFollowerMode()) {
+            suspend(context)
+            return
+        }
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (!enabled(context) || !permitted(context)) {
             alarms.cancel(pending(context, null, 0))
@@ -137,7 +166,7 @@ object CalendarMealReminders {
      * the next ([again], after this one finishes).
      */
     fun watch(context: Context, again: Boolean = false) {
-        if (!enabled(context) || !permitted(context)) return
+        if (!enabled(context) || !permitted(context) || context.follower.isFollowerMode()) return
         val request = OneTimeWorkRequestBuilder<CalendarChangeWorker>()
             .setConstraints(
                 Constraints.Builder()
@@ -156,6 +185,10 @@ object CalendarMealReminders {
 /** The calendar changed: look again, and watch for the next change. */
 class CalendarChangeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (applicationContext.follower.isFollowerMode()) {
+            CalendarMealReminders.suspend(applicationContext)
+            return Result.success()
+        }
         SteadmoLog.event("calendar meals: the calendar changed; looking again")
         CalendarMealReminders.scan(applicationContext)
         CalendarMealReminders.watch(applicationContext, again = true)
@@ -166,6 +199,10 @@ class CalendarChangeWorker(context: Context, params: WorkerParameters) : Corouti
 /** Looks again every few hours, for events added since. */
 class CalendarScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (applicationContext.follower.isFollowerMode()) {
+            CalendarMealReminders.suspend(applicationContext)
+            return Result.success()
+        }
         CalendarMealReminders.scan(applicationContext)
         return Result.success()
     }

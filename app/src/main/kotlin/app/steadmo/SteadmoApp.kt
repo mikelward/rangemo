@@ -24,6 +24,10 @@ open class SteadmoApp : Application() {
     open val sharing: PrimarySyncManager
         get() = _sharing
 
+    private lateinit var _follower: FollowerSyncManager
+    open val follower: FollowerSyncManager
+        get() = _follower
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     open val updateChecker: UpdateChecker by lazy { createUpdateChecker() }
@@ -36,26 +40,52 @@ open class SteadmoApp : Application() {
         super.onCreate()
         installDiagnosticLog()
         SteadmoLog.pinnedEvent("app: started, version %s", BuildConfig.VERSION_NAME)
-        _sharing = createSharing()
+        val protector = createSecretProtector()
+        val followerStore = FollowerStore(this, protector)
+        val isFollower = followerStore.appMode() == AppMode.FOLLOWER
+        val initialPerson = followerStore.loadFollower()?.personName?.ifBlank { null }
+        _sharing = createSharing(SharingStore(this, protector))
         _sharing.retryPendingRevocation()
-        repository = GlucoseRepository(this, StatusNotifier(this), sharing = _sharing)
+        val notifier = StatusNotifier(this)
+        repository = GlucoseRepository(
+            this,
+            notifier,
+            sharing = _sharing,
+            initialFollowerMode = isFollower,
+            initialFollowingName = initialPerson,
+        )
+        _follower = createFollower(followerStore, repository, notifier)
         logProcessExits()
         watchForWidgets()
-        watchSignal()
-        LauncherShortcuts.publish(this)
-        MealReminders.schedule(this)
-        MealReminders.restoreSnooze(this)
-        CalendarMealReminders.scan(this)
-        CalendarMealReminders.watch(this)
-        WeeklyReports.schedule(this)
-        Recheck.restore(this, repository.state.value.treatments)
-        ActiveModeExpiry.schedule(this, repository.state.value.activeMode)
+        if (isFollower) {
+            LauncherShortcuts.clear(this)
+            followerStore.loadCachedSnapshot()?.let { cached ->
+                repository.onFollowerSnapshot(cached, initialPerson)
+            }
+            _follower.pollNow()
+        } else {
+            watchSignal()
+            LauncherShortcuts.publish(this)
+            MealReminders.schedule(this)
+            MealReminders.restoreSnooze(this)
+            CalendarMealReminders.scan(this)
+            CalendarMealReminders.watch(this)
+            WeeklyReports.schedule(this)
+            Recheck.restore(this, repository.state.value.treatments)
+            ActiveModeExpiry.schedule(this, repository.state.value.activeMode)
+        }
     }
 
     protected open fun createSecretProtector(): SecretProtector = KeystoreSecretProtector()
 
-    protected open fun createSharing(): PrimarySyncManager =
-        PrimarySyncManager(this, SharingStore(this, createSecretProtector()))
+    protected open fun createSharing(store: SharingStore): PrimarySyncManager =
+        PrimarySyncManager(this, store)
+
+    protected open fun createFollower(
+        store: FollowerStore,
+        repository: GlucoseRepository,
+        notifier: StatusNotifier,
+    ): FollowerSyncManager = FollowerSyncManager(this, store, repository, notifier)
 
     /** Checks GitHub Releases for a newer build on open (debug builds only; SPEC.md §5). */
     protected open fun createUpdateChecker(): UpdateChecker = UpdateChecker(appScope)
@@ -80,7 +110,12 @@ open class SteadmoApp : Application() {
         appScope.launch {
             repository.state
                 // statusTime too: a mode-only repost moves when the mode goes stale.
-                .map { listOf(it.latest, it.trend, it.status?.autoMode, it.statusTime, it.activeMode, it.unit, it.treatments) }
+                .map {
+                    listOf(
+                        it.latest, it.trend, it.status?.autoMode, it.statusTime,
+                        it.activeMode, it.unit, it.treatments, it.followerMode, it.followingName,
+                    )
+                }
                 .distinctUntilChanged()
                 .collect { WidgetUpdates.onState(this@SteadmoApp, repository.state.value) }
         }
@@ -124,6 +159,9 @@ val Context.repository: GlucoseRepository
 
 val Context.sharing: PrimarySyncManager
     get() = (applicationContext as SteadmoApp).sharing
+
+val Context.follower: FollowerSyncManager
+    get() = (applicationContext as SteadmoApp).follower
 
 val Context.updateChecker: UpdateChecker
     get() = (applicationContext as SteadmoApp).updateChecker

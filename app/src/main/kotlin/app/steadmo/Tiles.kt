@@ -64,11 +64,13 @@ class GlucoseTileService : TileService() {
     )
 }
 
-/** The meal tile: like Other, CamAPS FX's carbs box for the user to type into. */
+/** The meal tile: like Other, CamAPS FX's carbs box for the user to type into (unavailable in Follower mode). */
 class MealTileService : TileService() {
     override fun onStartListening() {
+        val followerMode = repository.state.value.followerMode
         qsTile?.apply {
-            state = Tile.STATE_INACTIVE
+            state = if (followerMode) Tile.STATE_UNAVAILABLE else Tile.STATE_INACTIVE
+            subtitle = if (followerMode) "Follower mode" else null
             updateTile()
         }
     }
@@ -78,12 +80,20 @@ class MealTileService : TileService() {
         startActivityAndCollapse(target())
     }
 
-    /** The widget's Other: copy nothing, open CamAPS FX's carbs box (with shortcuts on). */
-    internal fun target(): PendingIntent = PendingIntent.getActivity(
-        this, 1,
-        Intent(this, WidgetActionActivity::class.java)
-            .setData(Uri.parse("${WidgetActionActivity.SCHEME}://widget/camaps/meal"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_IMMUTABLE,
-    )
+    /** The widget's Other: copy nothing, open CamAPS FX's carbs box (or Steadmo in Follower mode). */
+    internal fun target(): PendingIntent = if (repository.state.value.followerMode) {
+        PendingIntent.getActivity(
+            this, 1,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    } else {
+        PendingIntent.getActivity(
+            this, 1,
+            Intent(this, WidgetActionActivity::class.java)
+                .setData(Uri.parse("${WidgetActionActivity.SCHEME}://widget/camaps/meal"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 }

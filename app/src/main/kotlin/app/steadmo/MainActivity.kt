@@ -51,12 +51,19 @@ class MainActivity : ComponentActivity() {
     private var shortcutsOn by mutableStateOf(false)
     private var disclaimerAccepted by mutableStateOf(false)
 
+    private var pendingInviteUri by mutableStateOf<String?>(null)
+
     private val requestNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsAllowed = it }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        requestedInviteUri(intent)?.let { uri ->
+            pendingInviteUri = uri
+            pendingScreen = Screen.SETTINGS
+            return
+        }
         requestedScreen(intent)?.let { pendingScreen = it }
     }
 
@@ -64,12 +71,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         disclaimerAccepted = Disclaimer.accepted(this)
-        val initialScreen = requestedScreen(intent) ?: Screen.HOME
+        val initialInvite = requestedInviteUri(intent)
+        val initialScreen = if (initialInvite != null) Screen.SETTINGS else (requestedScreen(intent) ?: Screen.HOME)
         setContent {
             // Which page is showing; saved, so rotation keeps it. Back returns home from each.
             var screen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialScreen) }
-            var settingsInitialDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-            androidx.compose.runtime.LaunchedEffect(pendingScreen) {
+            var settingsInitialDialog by androidx.compose.runtime.saveable.rememberSaveable {
+                mutableStateOf(if (initialInvite != null) SETTINGS_DIALOG_FOLLOWER_CONNECTION else null)
+            }
+            var inviteDraft by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialInvite) }
+            androidx.compose.runtime.LaunchedEffect(pendingScreen, pendingInviteUri) {
+                pendingInviteUri?.let { uri ->
+                    inviteDraft = uri
+                    settingsInitialDialog = SETTINGS_DIALOG_FOLLOWER_CONNECTION
+                    screen = Screen.SETTINGS
+                    pendingInviteUri = null
+                    pendingScreen = null
+                    return@LaunchedEffect
+                }
                 pendingScreen?.let {
                     screen = it
                     pendingScreen = null
@@ -97,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val state by repository.state.collectAsStateWithLifecycle()
                 val sharingState by sharing.uiState.collectAsStateWithLifecycle()
+                val followerState by follower.uiState.collectAsStateWithLifecycle()
                 val updateAvailable by updateChecker.updateAvailable.collectAsStateWithLifecycle()
                 if (screen == Screen.WEEKLY_REPORT) {
                     val zone = java.time.ZoneId.systemDefault()
@@ -125,7 +145,11 @@ class MainActivity : ComponentActivity() {
                     SettingsScreen(
                         unit = state.unit,
                         onSetUnit = repository::setUnit,
-                        onBack = { settingsInitialDialog = null; screen = Screen.HOME },
+                        onBack = {
+                            settingsInitialDialog = null
+                            inviteDraft = null
+                            screen = Screen.HOME
+                        },
                         lowAlertConfig = state.lowConfig,
                         onSetLowAlertConfig = repository::setLowAlertConfig,
                         highAlertConfig = state.highConfig,
@@ -178,6 +202,18 @@ class MainActivity : ComponentActivity() {
                         onShareInviteLink = ::shareInviteLink,
                         onStopSharing = sharing::stopAndRevoke,
                         onRetryRevoke = sharing::retryPendingRevocation,
+                        followerState = followerState,
+                        onSelectPrimaryMode = follower::switchToPrimary,
+                        onSelectFollowerMode = follower::enterFollowerModeUnpaired,
+                        onPairFollower = { uri, name, phone ->
+                            val result = follower.pair(uri, name, phone)
+                            if (result.isSuccess) inviteDraft = null
+                            result.exceptionOrNull()?.message
+                        },
+                        onSaveFollowerDetails = follower::setPersonDetails,
+                        onStopFollowing = follower::stopFollowing,
+                        onSetFollowerAlertConfig = follower::setAlertConfig,
+                        initialInviteUri = inviteDraft,
                         initialDialog = settingsInitialDialog,
                     )
                     return@SteadmoTheme
@@ -249,6 +285,17 @@ class MainActivity : ComponentActivity() {
                         settingsInitialDialog = SETTINGS_DIALOG_SHARING
                         screen = Screen.SETTINGS
                     },
+                    followerState = followerState,
+                    onFollowSomeone = {
+                        follower.enterFollowerModeUnpaired()
+                        settingsInitialDialog = SETTINGS_DIALOG_FOLLOWER_CONNECTION
+                        screen = Screen.SETTINGS
+                    },
+                    onRefreshFollower = { follower.pollNow() },
+                    onOpenFollowerSettings = {
+                        settingsInitialDialog = SETTINGS_DIALOG_FOLLOWER_CONNECTION
+                        screen = Screen.SETTINGS
+                    },
                 )
             }
         }
@@ -258,6 +305,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (disclaimerAccepted) {
             updateChecker.onAppOpen()
+            if (follower.isFollowerMode()) {
+                follower.pollNow()
+            }
         }
     }
 
@@ -349,6 +399,11 @@ class MainActivity : ComponentActivity() {
 
     private fun requestedScreen(intent: Intent?): Screen? =
         intent?.getStringExtra(EXTRA_SCREEN)?.let { name -> Screen.entries.firstOrNull { it.name == name } }
+
+    private fun requestedInviteUri(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        return if (data.scheme == "steadmo" && data.host == "follow") data.toString() else null
+    }
 
     /** Turning calendar meals on asks for calendar access first, if needed. */
     private fun setCalendarMeals(on: Boolean) {

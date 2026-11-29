@@ -141,8 +141,11 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 ## Not in the MVP
 
 - Wear OS: tile, complication and the takeaway prompt on the watch.
-- Follower mode for a parent or spouse on Android, starting with a bring-your-own E2EE relay
-  and leaving the door open for Nightscout (`docs/SHARING.md`).
+- [x] Follower mode for a parent or spouse on Android with bring-your-own E2EE relay,
+      unanswered-alert escalation, and Help alerts (`docs/SHARING.md`).
+- [ ] Verify Follower mode end-to-end on two real phones with a deployed Cloudflare Worker
+      relay (Keystore hardware backing, Doze polling, lock-screen Call/Help).
+- [ ] Nightscout `SyncSource` / `SyncPublisher` adapter behind the `:core` sharing interfaces.
 
 ## Decisions needing review
 

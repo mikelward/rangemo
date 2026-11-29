@@ -75,4 +75,34 @@ class DialogScrollTest {
             clock = { 1_700_000_060_000L },
         )
     }
+
+    @Test fun appMode() = scrollsTo("Follow someone") {
+        AppModeDialog(mode = AppMode.PRIMARY, onSelectPrimary = {}, onSelectFollower = {}, onDismiss = {})
+    }
+
+    @Test fun followerConnection() = scrollsTo("Stop following") {
+        FollowerConnectionDialog(
+            state = FollowerUiState(
+                mode = AppMode.FOLLOWER,
+                paired = true,
+                personName = "Alex",
+                patientPhone = "+1 555-0100",
+                relayUrl = "https://steadmo-relay.example.workers.dev",
+                lastSuccessAt = 1_700_000_000_000L,
+            ),
+            onPair = { _, _, _ -> null },
+            onSaveDetails = { _, _ -> },
+            onStopFollowing = {},
+            onDismiss = {},
+            clock = { 1_700_000_060_000L },
+        )
+    }
+
+    @Test fun followerAlerts() = scrollsTo("Stuck high") {
+        FollowerAlertsDialog(
+            config = app.steadmo.core.FollowerAlertConfig(),
+            onChange = {},
+            onDismiss = {},
+        )
+    }
 }
