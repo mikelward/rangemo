@@ -162,10 +162,15 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val color = rangeColor(latest.mmol).toArgb()
         val side = latest.side()
         val shown = "${unit.reading(latest)} ${unit.label}"
-        val title = when (side) {
+        val baseTitle = when (side) {
             RangeSide.LOW -> "Low: $shown"
             RangeSide.HIGH -> "High: $shown"
             RangeSide.IN_RANGE -> shown
+        }
+        val title = if (state.followerMode) {
+            state.followingName?.takeIf { it.isNotBlank() }?.let { "$it · $baseTitle" } ?: baseTitle
+        } else {
+            baseTitle
         }
         val since = outOfRangeSince(state.readings)?.let { start ->
             val minutes = (latest.timeMillis - start) / 60_000
@@ -193,18 +198,20 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .apply {
-                when {
-                    low -> {
-                        if (treatedAt == null) addAction(treatedAction())
-                        addAction(easeOffAction(requestCode = 27))
+                if (!state.followerMode) {
+                    when {
+                        low -> {
+                            if (treatedAt == null) addAction(treatedAction())
+                            addAction(easeOffAction(requestCode = 27))
+                        }
+                        side == RangeSide.HIGH -> addAction(
+                            if (activeMode?.mode == CamapsMode.BOOST) {
+                                bolusAction(requestCode = 34)
+                            } else {
+                                boostAction(requestCode = 26)
+                            },
+                        )
                     }
-                    side == RangeSide.HIGH -> addAction(
-                        if (activeMode?.mode == CamapsMode.BOOST) {
-                            bolusAction(requestCode = 34)
-                        } else {
-                            boostAction(requestCode = 26)
-                        },
-                    )
                 }
             }
         val promoted = promote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
@@ -212,6 +219,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         SteadmoLog.verbose("notify: status %s, arrow %s, live update %s (asked %s)", latest.display, arrow, promoted, promote)
         post(ID_STATUS, builder.build())
     }
+
+    fun cancelStatus() = manager.cancel(ID_STATUS)
 
     /** A Live Update: chip text, promotion request, and the range bar. */
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
@@ -718,6 +727,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         post(ID_PRE_BOLUS, notification)
     }
 
+    fun cancelPreBolus() = manager.cancel(ID_PRE_BOLUS)
+
     /** Weekly summary of trends and recurring issues (SPEC.md §4.16). */
     fun showWeeklyReport(summary: app.steadmo.core.WeeklyReport.Summary, unit: GlucoseUnit) {
         val title = app.steadmo.core.WeeklyReport.notificationTitle(summary)
@@ -826,6 +837,141 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelSignalLoss() = manager.cancel(ID_SIGNAL)
 
+    /**
+     * Loops an escalated alert or Help request on the Follower phone, with Call
+     * (`ACTION_DIAL`, when a phone number is saved) and local Dismiss only.
+     * Returns the notification ID posted.
+     */
+    fun showFollowerEscalation(
+        decision: app.steadmo.core.FollowerEscalationPolicy.Decision.Escalate,
+        message: app.steadmo.core.FollowerEscalationPolicy.Message,
+        patientPhone: String,
+        readingTimeMillis: Long? = null,
+    ): Int {
+        val (id, channel, icon, color, fullScreen) = when (decision.tier) {
+            app.steadmo.core.EscalationTier.HELP_REQUESTED,
+            app.steadmo.core.EscalationTier.URGENT_LOW,
+            -> FollowerAlarmSpec(ID_FOLLOWER_URGENT, CHANNEL_URGENT, R.drawable.ic_trend_double_down, LowColor.toArgb(), true)
+            app.steadmo.core.EscalationTier.LOW ->
+                FollowerAlarmSpec(ID_FOLLOWER_LOW, CHANNEL_LOW, R.drawable.ic_trend_down, LowColor.toArgb(), false)
+            app.steadmo.core.EscalationTier.VERY_HIGH ->
+                FollowerAlarmSpec(ID_FOLLOWER_VERY_HIGH, CHANNEL_VERY_HIGH, R.drawable.ic_trend_double_up, HighColor.toArgb(), false)
+            app.steadmo.core.EscalationTier.STUCK_HIGH ->
+                FollowerAlarmSpec(ID_FOLLOWER_HIGH, CHANNEL_HIGH, R.drawable.ic_trend_up, HighColor.toArgb(), false)
+        }
+        val alertKey = "${decision.tier.name}:${decision.alertSince}"
+        val alreadyShowing = manager.activeNotifications.any { active ->
+            active.id == id && active.notification.extras.getString(EXTRA_FOLLOWER_ALERT_KEY) == alertKey
+        }
+        val dismiss = PendingIntent.getBroadcast(
+            context, 41 + decision.tier.ordinal,
+            Intent(context, FollowerDismissReceiver::class.java)
+                .setAction(FollowerSyncManager.ACTION_DISMISS)
+                .putExtra(FollowerSyncManager.EXTRA_TIER, decision.tier.name)
+                .putExtra(FollowerSyncManager.EXTRA_ALERT_SINCE, decision.alertSince),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = Notification.Builder(context, channel)
+            .setSmallIcon(icon)
+            .setColor(color)
+            .setContentTitle(message.title)
+            .setContentText(message.body)
+            .setStyle(Notification.BigTextStyle().bigText(message.body))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setOnlyAlertOnce(alreadyShowing)
+            .setContentIntent(openApp())
+            .setDeleteIntent(dismiss)
+            .addExtras(android.os.Bundle().apply { putString(EXTRA_FOLLOWER_ALERT_KEY, alertKey) })
+            .apply {
+                if (readingTimeMillis != null) {
+                    setWhen(readingTimeMillis)
+                    setShowWhen(true)
+                }
+                val trimmedPhone = patientPhone.trim()
+                if (trimmedPhone.isNotEmpty()) {
+                    val call = PendingIntent.getActivity(
+                        context, 50 + decision.tier.ordinal,
+                        Intent(context, FollowerCallActivity::class.java)
+                            .putExtra(FollowerSyncManager.EXTRA_PHONE, trimmedPhone)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    addAction(Notification.Action.Builder(null, "Call", call).setAuthenticationRequired(false).build())
+                }
+                addAction(Notification.Action.Builder(null, "Dismiss", dismiss).build())
+                if (fullScreen && !alreadyShowing) {
+                    setFullScreenIntent(
+                        PendingIntent.getActivity(
+                            context, 55 + decision.tier.ordinal,
+                            Intent(context, FollowerAlertActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ),
+                        true,
+                    )
+                }
+            }
+            .build()
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        SteadmoLog.warning("notify: follower escalation %s", decision.tier)
+        post(id, notification)
+        return id
+    }
+
+    private data class FollowerAlarmSpec(
+        val id: Int,
+        val channel: String,
+        val icon: Int,
+        val color: Int,
+        val fullScreen: Boolean,
+    )
+
+    fun cancelFollowerEscalations(exceptId: Int? = null) {
+        FOLLOWER_ALARM_IDS
+            .filter { it != exceptId }
+            .forEach { manager.cancel(it) }
+    }
+
+    /**
+     * Follower-mode signal loss: distinguishes no new glucose from the primary
+     * phone vs. this phone failing to reach the sharing relay.
+     */
+    fun showFollowerSignalLoss(
+        quietMinutes: Long,
+        since: Long?,
+        personName: String,
+        relayUnreachable: Boolean,
+    ) {
+        val who = personName.trim().ifEmpty { "your family member" }
+        val at = since?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) }
+        val title = if (relayUnreachable) {
+            "Can't reach sharing relay"
+        } else {
+            "No glucose from $who for ${duration(quietMinutes)}"
+        }
+        val text = when {
+            relayUnreachable && at != null ->
+                "Steadmo couldn't reach your sharing relay. Last reading from $who was at $at."
+            relayUnreachable ->
+                "Steadmo couldn't reach your sharing relay. No readings from $who yet."
+            at != null ->
+                "Nothing from $who since $at. Their sensor, Bluetooth, or phone may be offline."
+            else ->
+                "No readings from $who yet. Their phone may not have shared a reading yet."
+        }
+        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon((null as TrendArrow?).drawable())
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setColor(HighColor.toArgb())
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .build()
+        post(ID_SIGNAL, notification)
+    }
+
     fun cancelAlert() {
         SteadmoLog.event("notify: alert cancelled")
         manager.cancel(ID_ALERT)
@@ -887,11 +1033,17 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_ALARM_SOUND = 16
         const val CHANNEL_ALARM_SOUND = "alarm_sound"
         const val ID_IN_RANGE = 17
+        const val ID_FOLLOWER_URGENT = 18
+        const val ID_FOLLOWER_LOW = 19
+        const val ID_FOLLOWER_VERY_HIGH = 20
+        const val ID_FOLLOWER_HIGH = 21
+        val FOLLOWER_ALARM_IDS = setOf(ID_FOLLOWER_URGENT, ID_FOLLOWER_LOW, ID_FOLLOWER_VERY_HIGH, ID_FOLLOWER_HIGH)
         const val CHANNEL_REMINDERS = "reminders"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */
         const val PRE_BOLUS_TIMEOUT_MILLIS = 45 * 60_000L
         private const val EXTRA_KIND = "app.steadmo.alert_kind"
+        private const val EXTRA_FOLLOWER_ALERT_KEY = "app.steadmo.follower_alert_key"
         private const val LEGACY_CHANNEL_URGENT = "urgent_low"
         const val CHANNEL_URGENT = "urgent_low_v2"
         const val CHANNEL_LOW = "low"

@@ -54,6 +54,7 @@ class CamapsListener : NotificationListenerService() {
     }
 
     private fun handle(sbn: StatusBarNotification) {
+        if (repository.state.value.followerMode) return
         DeliveryApp.of(sbn.packageName)?.let { app ->
             try {
                 val texts = NotificationDump.extrasTexts(sbn.notification)

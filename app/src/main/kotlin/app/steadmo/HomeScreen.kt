@@ -138,9 +138,14 @@ fun HomeScreen(
     onTreated: () -> Unit = {},
     sharingFailing: Boolean = false,
     onOpenSharingSettings: () -> Unit = {},
+    followerState: FollowerUiState = FollowerUiState(),
+    onFollowSomeone: () -> Unit = {},
+    onRefreshFollower: () -> Unit = {},
+    onOpenFollowerSettings: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
 ) {
+    val isFollower = followerState.isFollower || state.followerMode
     var now by remember { mutableLongStateOf(clock()) }
     if (ticking) {
         LaunchedEffect(Unit) {
@@ -175,7 +180,7 @@ fun HomeScreen(
             if (showingAbout) {
                 AboutDialog(version = version, onSourceCode = onSourceCode, onDismiss = { showingAbout = false })
             }
-            if (suggestShortcuts) {
+            if (!isFollower && suggestShortcuts) {
                 SetupCard(
                     "Go straight to CamAPS FX's screens",
                     "Steadmo's meal, Boost and Ease-off buttons can open the right screen in CamAPS FX " +
@@ -194,7 +199,7 @@ fun HomeScreen(
                     onDismiss = { showingShortcuts = false },
                 )
             }
-            if (!listenerAllowed) {
+            if (!isFollower && !listenerAllowed) {
                 SetupCard(
                     "Allow notification access",
                     "Steadmo reads your glucose from CamAPS FX's notification.",
@@ -209,7 +214,11 @@ fun HomeScreen(
             if (!notificationsAllowed) {
                 SetupCard(
                     "Allow notifications",
-                    "For the trend arrow in the status bar and fast rise and fall alerts.",
+                    if (isFollower) {
+                        "For the trend arrow in the status bar and escalated alerts."
+                    } else {
+                        "For the trend arrow in the status bar and fast rise and fall alerts."
+                    },
                     "Allow",
                     onAllowNotifications,
                 )
@@ -221,16 +230,28 @@ fun HomeScreen(
                     onOpenAlertSettings,
                 )
             }
+            if (!isFollower && !listenerAllowed && state.latest == null) {
+                SetupCard(
+                    "Following someone instead?",
+                    "Follow a family member's glucose and unanswered urgent alerts without CamAPS FX on this phone.",
+                    "Follow someone",
+                    onFollowSomeone,
+                )
+            }
             if (notificationsAllowed && !fullScreenAllowed) {
                 SetupCard(
                     "Let urgent lows fill the screen",
-                    "If an urgent low alarm goes unanswered for 5 minutes, Steadmo shows it full screen, even on the lock screen.",
+                    if (isFollower) {
+                        "So Help and escalated urgent low alerts can appear over the lock screen."
+                    } else {
+                        "If an urgent low alarm goes unanswered for 5 minutes, Steadmo shows it full screen, even on the lock screen."
+                    },
                     "Allow",
                     onAllowFullScreen,
                 )
             }
             val reliabilityIssues = buildList {
-                if (listenerAllowed && !state.listenerConnected) {
+                if (!isFollower && listenerAllowed && !state.listenerConnected) {
                     add(
                         ReliabilityIssue(
                             title = "Disconnected from CamAPS FX",
@@ -300,7 +321,11 @@ fun HomeScreen(
                     add(
                         ReliabilityIssue(
                             title = "Allow exact alarms",
-                            body = "Without Alarms & reminders, signal-loss alerts, hypo rechecks and meal reminders can be up to an hour late.",
+                            body = if (isFollower) {
+                                "Without Alarms & reminders, background checks and escalated alerts can be delayed."
+                            } else {
+                                "Without Alarms & reminders, signal-loss alerts, hypo rechecks and meal reminders can be up to an hour late."
+                            },
                             action = "Allow alarms",
                             onAction = onAllowExactAlarms,
                         ),
@@ -310,7 +335,11 @@ fun HomeScreen(
                     add(
                         ReliabilityIssue(
                             title = "Keep Steadmo running",
-                            body = "Battery optimization can delay alerts and reminders. Set Battery to Unrestricted.",
+                            body = if (isFollower) {
+                                "Battery optimization limits background checks to every 9 minutes in Doze. Set Battery to Unrestricted."
+                            } else {
+                                "Battery optimization can delay alerts and reminders. Set Battery to Unrestricted."
+                            },
                             action = "Battery settings",
                             onAction = onOpenBatterySettings,
                         ),
@@ -326,13 +355,23 @@ fun HomeScreen(
                         ),
                     )
                 }
-                if (sharingFailing) {
+                if (!isFollower && sharingFailing) {
                     add(
                         ReliabilityIssue(
                             title = "Follower sharing can't reach relay",
                             body = "Recent uploads failed. Followers may not get live readings or alerts.",
                             action = "Sharing settings",
                             onAction = onOpenSharingSettings,
+                        ),
+                    )
+                }
+                if (isFollower && followerState.relayFailing) {
+                    add(
+                        ReliabilityIssue(
+                            title = "Can't reach sharing relay",
+                            body = "Recent checks failed${followerState.lastError?.let { " ($it)" } ?: ""}. Readings and alerts may be out of date.",
+                            action = "Connection settings",
+                            onAction = onOpenFollowerSettings,
                         ),
                     )
                 }
@@ -351,8 +390,42 @@ fun HomeScreen(
                 )
             }
 
+            if (isFollower) {
+                val who = (followerState.personName.ifBlank { state.followingName.orEmpty() }).ifBlank { "someone" }
+                if (followerState.paired || state.latest != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Following $who", style = MaterialTheme.typography.titleMedium)
+                            followerState.lastSuccessAt?.let { checkedAt ->
+                                val mins = maxOf(0L, (now - checkedAt) / 60_000L)
+                                val whenChecked = if (mins < 1L) "just now" else "$mins min ago"
+                                Text(
+                                    "Checked $whenChecked · read-only",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (followerState.paired) {
+                            OutlinedButton(onClick = onRefreshFollower) { Text("Refresh") }
+                        }
+                    }
+                } else {
+                    SetupCard(
+                        "Follow someone",
+                        "Paste an invite link from the person you're following to see their glucose and unanswered urgent alerts.",
+                        "Paste invite link",
+                        onOpenFollowerSettings,
+                    )
+                }
+            }
+
             val importance = state.camapsChannelImportance
-            if (state.camapsChannelId != null && importance != null && importance > NotificationManager.IMPORTANCE_MIN) {
+            if (!isFollower && state.camapsChannelId != null && importance != null && importance > NotificationManager.IMPORTANCE_MIN) {
                 SetupCard(
                     "Minimize CamAPS FX's notification",
                     "Steadmo now shows your glucose. Set CamAPS FX's My diabetes info to Silent, " +
@@ -364,16 +437,36 @@ fun HomeScreen(
 
             val latest = state.latest
             if (latest == null) {
-                Text(
-                    "Waiting for CamAPS FX. In CamAPS FX's notification settings, turn on My diabetes info.",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                if (isFollower) {
+                    if (followerState.paired) {
+                        val who = followerState.personName.ifBlank { "their" }
+                        Text(
+                            "Waiting for $who's first reading from the relay.",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                } else {
+                    Text(
+                        "Waiting for CamAPS FX. In CamAPS FX's notification settings, turn on My diabetes info.",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             } else {
                 val stale = now - latest.timeMillis > STALE_MILLIS
                 Reading(state, now, stale)
                 if (!stale && latest.belowThreshold(state.lowConfig.lowMmol)) {
                     val recentTreatment = state.treatments.lastOrNull()?.takeIf { now - it in 0 until Treatment.RECHECK_MILLIS }
-                    if (recentTreatment == null) {
+                    if (isFollower) {
+                        if (recentTreatment != null) {
+                            val minsAgo = ((now - recentTreatment) / 60_000).toInt()
+                            val whenText = if (minsAgo < 1) "just now" else "$minsAgo min ago"
+                            Text(
+                                "Treated $whenText",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else if (recentTreatment == null) {
                         Button(
                             onClick = onTreated,
                             modifier = Modifier.fillMaxWidth(),
@@ -415,55 +508,57 @@ fun HomeScreen(
                 }
             }
 
-            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                // 2 buttons: 1 gap (8dp) + 2 * 48dp button padding + 2 * 60dp scaled label room.
-                if (maxWidth >= 104.dp + 120.dp * fontScale) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.weight(1f)) {
-                            Text("Boost", maxLines = 1, softWrap = false)
+            if (!isFollower) {
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    // 2 buttons: 1 gap (8dp) + 2 * 48dp button padding + 2 * 60dp scaled label room.
+                    if (maxWidth >= 104.dp + 120.dp * fontScale) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.weight(1f)) {
+                                Text("Boost", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.weight(1f)) {
+                                Text("Ease-off", maxLines = 1, softWrap = false)
+                            }
                         }
-                        OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.weight(1f)) {
-                            Text("Ease-off", maxLines = 1, softWrap = false)
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Boost", maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Ease-off", maxLines = 1, softWrap = false)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Boost", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Ease-off", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
-            }
-            Text("Meal", style = MaterialTheme.typography.titleSmall)
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                // 4 buttons: 3 gaps (24dp) + 4 * 48dp button padding + 4 * 40dp scaled label room.
-                val perRow = if (maxWidth >= 216.dp + 160.dp * fontScale) 4 else 2
-                val meals: List<Pair<String, () -> Unit>> = listOf(20, 40, 45).map { grams ->
-                    "$grams g" to { onMeal(grams) }
-                } + ("Other" to onOtherMeal)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    meals.chunked(perRow).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { (label, action) ->
-                                FilledTonalButton(onClick = action, modifier = Modifier.weight(1f)) {
-                                    Text(label, maxLines = 1, softWrap = false)
+                Text("Meal", style = MaterialTheme.typography.titleSmall)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    // 4 buttons: 3 gaps (24dp) + 4 * 48dp button padding + 4 * 40dp scaled label room.
+                    val perRow = if (maxWidth >= 216.dp + 160.dp * fontScale) 4 else 2
+                    val meals: List<Pair<String, () -> Unit>> = listOf(20, 40, 45).map { grams ->
+                        "$grams g" to { onMeal(grams) }
+                    } + ("Other" to onOtherMeal)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        meals.chunked(perRow).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { (label, action) ->
+                                    FilledTonalButton(onClick = action, modifier = Modifier.weight(1f)) {
+                                        Text(label, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            Text(
-                "These open CamAPS FX, where you check and confirm the dose.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                Text(
+                    "These open CamAPS FX, where you check and confirm the dose.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            state.lastDump?.let { NotificationDetails(it) }
+                state.lastDump?.let { NotificationDetails(it) }
+            }
             Text(
                 "Not a medical device. Use at your own risk.",
                 style = MaterialTheme.typography.bodySmall,

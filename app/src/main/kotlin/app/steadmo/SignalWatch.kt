@@ -19,6 +19,10 @@ object SignalWatch {
 
     /** Checks now and sets the next alarm; called by the alarm, on start, and after each reading. */
     fun run(context: Context, now: Long = System.currentTimeMillis(), notifier: StatusNotifier = StatusNotifier(context)) {
+        if (context.repository.state.value.followerMode) {
+            cancel(context)
+            return
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val warned = prefs.getLong(KEY_WARNED, 0L).takeIf { it > 0 }
         val latest = context.repository.state.value.latest?.timeMillis
@@ -64,7 +68,7 @@ object SignalWatch {
         Alarms.set(context, at, pending(context))
     }
 
-    private fun cancel(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(pending(context))
+    internal fun cancel(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(pending(context))
 
     private fun pending(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context, 0, Intent(context, SignalWatchReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

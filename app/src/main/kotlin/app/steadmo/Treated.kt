@@ -21,6 +21,7 @@ class TreatedReceiver : BroadcastReceiver() {
 /** The recheck 15 minutes after "Treated" (SPEC.md §4.10). */
 class RecheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (context.repository.state.value.followerMode) return
         SteadmoLog.event("treated: recheck alarm")
         context.repository.onTreatmentRecheck()
     }
@@ -45,5 +46,14 @@ internal object Recheck {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         Alarms.set(context, treatedAt + Treatment.RECHECK_MILLIS, pending)
+    }
+
+    fun cancel(context: Context) {
+        val pending = PendingIntent.getBroadcast(
+            context, 1, Intent(context, RecheckReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        ) ?: return
+        context.getSystemService(android.app.AlarmManager::class.java).cancel(pending)
+        pending.cancel()
     }
 }

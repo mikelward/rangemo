@@ -59,13 +59,17 @@ data class GlucoseState(
     val swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     /** Active Boost or Ease-off countdown observed on CamAPS FX's home screen (SPEC.md §4.6). */
     val activeMode: ActiveCamapsMode? = null,
+    /** True when Steadmo is following someone via relay instead of reading local CamAPS FX notifications. */
+    val followerMode: Boolean = false,
+    /** Display name of the person being followed in Follower mode. */
+    val followingName: String? = null,
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
 
 /**
  * The readings and CamAPS status, on the device only: 14 days of readings in
- * `files/readings.csv`, nothing sent anywhere (SPEC.md §5).
+ * `files/readings.csv`, nothing sent anywhere unless follower sharing is turned on (SPEC.md §5).
  */
 class GlucoseRepository(
     context: Context,
@@ -73,11 +77,13 @@ class GlucoseRepository(
     private val writer: Executor = Executors.newSingleThreadExecutor(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val sharing: PrimarySyncManager? = null,
+    initialFollowerMode: Boolean = false,
+    initialFollowingName: String? = null,
 ) {
     private val appContext = context.applicationContext
     private val file = File(context.filesDir, "readings.csv")
     private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val log = load()
+    private var log = load()
     private val alertPrefs = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     /** When each kind last alerted, kept across restarts so a restart can't repeat one early. */
     private val lastAlerted: MutableMap<AlertKind, Long> = AlertKind.entries
@@ -98,9 +104,113 @@ class GlucoseRepository(
             highConfig = loadHighConfig(),
             swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
             activeMode = loadActiveMode(),
+            followerMode = initialFollowerMode,
+            followingName = initialFollowingName,
         ),
     )
     val state: StateFlow<GlucoseState> = _state
+
+    /** Switches between Primary and Follower mode, optionally clearing cached readings to avoid mixing people. */
+    @Synchronized
+    fun setFollowerMode(follower: Boolean, personName: String?, clearReadings: Boolean) {
+        if (clearReadings) {
+            log = ReadingLog()
+            writer.execute {
+                try {
+                    if (file.exists() && !file.delete()) {
+                        SteadmoLog.warning("readings: couldn't delete readings file during mode switch")
+                    }
+                } catch (e: SecurityException) {
+                    SteadmoLog.failure(e, "readings: couldn't clear readings file during mode switch")
+                }
+            }
+            settings.edit()
+                .remove(KEY_TREATMENTS)
+                .remove(KEY_ACTIVE_MODE)
+                .remove(KEY_ACTIVE_MODE_ENDS_AT)
+                .apply()
+            ActiveModeExpiry.schedule(appContext, null)
+            notifier.cancelStatus()
+        }
+        _state.update { current ->
+            if (clearReadings) {
+                current.copy(
+                    readings = emptyList(),
+                    trend = null,
+                    status = null,
+                    statusTime = null,
+                    camapsPackage = null,
+                    lastDump = null,
+                    camapsChannelId = null,
+                    camapsChannelImportance = null,
+                    treatments = emptyList(),
+                    activeMode = null,
+                    followerMode = follower,
+                    followingName = personName,
+                )
+            } else {
+                current.copy(
+                    followerMode = follower,
+                    followingName = personName,
+                )
+            }
+        }
+        if (!clearReadings && _state.value.latest != null) {
+            notifier.showStatus(_state.value, promote())
+        }
+    }
+
+    /** Applies a decrypted snapshot fetched from the relay in Follower mode (read-only; never runs Primary alarms or uploads). */
+    @Synchronized
+    fun onFollowerSnapshot(snapshot: app.steadmo.core.SharedSnapshot, personName: String?) {
+        if (!_state.value.followerMode) return
+        val now = clock()
+        var addedAny = false
+        for (reading in snapshot.readings) {
+            if (log.add(reading)) addedAny = true
+        }
+        val readings = log.all
+        val trend = TrendCalculator.trend(readings)
+        if (addedAny) save(log.encode())
+        val cutoff = now - ReadingLog.RETENTION_MILLIS
+        val mergedTreatments = (_state.value.treatments + snapshot.treatments)
+            .filter { it >= cutoff }
+            .distinct()
+            .sorted()
+        val activeMode = snapshot.activeMode?.takeIf { it.isActive(now) }
+        settings.edit().apply {
+            putString(KEY_TREATMENTS, mergedTreatments.joinToString(","))
+            if (activeMode != null) {
+                putString(KEY_ACTIVE_MODE, activeMode.mode.name)
+                putLong(KEY_ACTIVE_MODE_ENDS_AT, activeMode.endsAtMillis)
+            } else {
+                remove(KEY_ACTIVE_MODE)
+                remove(KEY_ACTIVE_MODE_ENDS_AT)
+            }
+        }.apply()
+        val status = snapshot.autoMode?.let { mode ->
+            CamapsStatus(
+                mmol = snapshot.latest?.mmol,
+                bound = snapshot.latest?.bound,
+                unit = GlucoseUnit.MMOL,
+                autoMode = mode,
+            )
+        }
+        _state.update {
+            it.copy(
+                readings = readings,
+                trend = trend,
+                status = status,
+                statusTime = snapshot.statusTime ?: snapshot.latest?.timeMillis,
+                treatments = mergedTreatments,
+                activeMode = activeMode,
+                followerMode = true,
+                followingName = personName,
+            )
+        }
+        ActiveModeExpiry.schedule(appContext, activeMode, now)
+        notifier.showStatus(_state.value, promote())
+    }
 
     /** Shows glucose in [unit] from now on, and redraws the status notification in it. */
     @Synchronized
@@ -114,6 +224,7 @@ class GlucoseRepository(
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
         val boostEndsAt = activeBoostEndsAt()
         notifier.showStatus(current, promote())
+        if (current.followerMode) return
         // Redraw a shown alert in the new unit, quietly and with its original expiry.
         val time = shownAlertTime
         val redrawn = alerts.applying(latest, trend, unit, current.highConfig, highSince, current.lowConfig)
@@ -314,7 +425,7 @@ class GlucoseRepository(
     @Synchronized
     fun onSwipeDismissIgnored(notificationId: Int) {
         val current = _state.value
-        if (current.swipeSnoozeMinutes != 0) return
+        if (current.followerMode || current.swipeSnoozeMinutes != 0) return
         when (notificationId) {
             StatusNotifier.ID_LOW -> LowAck.clearLastAlerted(appContext)
             StatusNotifier.ID_VERY_HIGH -> VeryHighAck.clearLastAlerted(appContext)
@@ -718,6 +829,7 @@ class GlucoseRepository(
     @Synchronized
     fun onTreatmentRecheck(now: Long = clock()) {
         val current = _state.value
+        if (current.followerMode) return
         val treatedAt = current.treatments.lastOrNull()
         val effectiveNow = if (treatedAt != null && treatedAt + Treatment.RECHECK_MILLIS - now in 1..RECHECK_EARLY_SLACK_MILLIS) {
             // Exact alarms can fire a moment before the wall-clock boundary.
@@ -859,6 +971,7 @@ class GlucoseRepository(
      */
     private fun redrawHighNotifications(now: Long = clock()) {
         val current = _state.value
+        if (current.followerMode) return
         val latest = current.latest ?: return
         val trend = current.trend
         val boostEndsAt = activeBoostEndsAt(now)
@@ -894,6 +1007,7 @@ class GlucoseRepository(
      */
     @Synchronized
     fun onCamapsModeObserved(observation: ModeObservation, now: Long = clock()) {
+        if (_state.value.followerMode) return
         when (observation) {
             ModeObservation.Unknown -> return
             ModeObservation.Inactive -> {
@@ -952,7 +1066,7 @@ class GlucoseRepository(
         ActiveModeExpiry.schedule(appContext, _state.value.activeMode, now)
         notifier.showStatus(_state.value, promote())
         if (!hadActiveMode) redrawHighNotifications(now)
-        if (hadActiveMode && _state.value.activeMode == null) {
+        if (!_state.value.followerMode && hadActiveMode && _state.value.activeMode == null) {
             sharing?.publishNow(_state.value, "mode_expired")
         }
     }
@@ -978,6 +1092,7 @@ class GlucoseRepository(
 
     @Synchronized
     fun onCamapsNotification(dump: NotificationDump, status: CamapsStatus?) {
+        if (_state.value.followerMode) return
         if (status == null) {
             // Its channel isn't tracked: an unreadable post may be a CamAPS FX alarm, which the
             // minimize card must never point at.

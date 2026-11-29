@@ -42,7 +42,8 @@ class WidgetActionActivity : ComponentActivity() {
         SteadmoLog.event("widget: %s", path.joinToString("/"))
         val seen = repository.state.value.camapsPackage
         when {
-            !Disclaimer.accepted(this) -> startActivity(Intent(this, MainActivity::class.java))
+            !Disclaimer.accepted(this) || repository.state.value.followerMode ->
+                startActivity(Intent(this, MainActivity::class.java))
             path.firstOrNull() == "meal" -> {
                 val grams = path.getOrNull(1)?.toIntOrNull()
                 repository.onBolusTapped()

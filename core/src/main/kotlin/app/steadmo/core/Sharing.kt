@@ -158,8 +158,9 @@ class FollowInvite(
             val trimmed = uri.trim()
             val parsed = try {
                 URI(trimmed)
-            } catch (e: java.net.URISyntaxException) {
-                throw IllegalArgumentException("Invalid invite URI", e)
+            } catch (_: java.net.URISyntaxException) {
+                // Never wrap URISyntaxException as cause: its message echoes the full invite URI including tokens/keys.
+                throw IllegalArgumentException("Invalid invite URI")
             }
             require(parsed.scheme == SCHEME && parsed.host == HOST) {
                 "Invite URI must start with $SCHEME://$HOST#"
@@ -170,21 +171,34 @@ class FollowInvite(
             for (part in fragment.split('&')) {
                 val eq = part.indexOf('=')
                 require(eq > 0) { "Malformed invite parameter" }
-                val key = URLDecoder.decode(part.substring(0, eq), Charsets.UTF_8)
-                val value = URLDecoder.decode(part.substring(eq + 1), Charsets.UTF_8)
+                val key = try {
+                    URLDecoder.decode(part.substring(0, eq), Charsets.UTF_8)
+                } catch (_: IllegalArgumentException) {
+                    throw IllegalArgumentException("Malformed invite parameter")
+                }
+                val value = try {
+                    URLDecoder.decode(part.substring(eq + 1), Charsets.UTF_8)
+                } catch (_: IllegalArgumentException) {
+                    throw IllegalArgumentException("Malformed invite parameter")
+                }
                 params[key] = value
             }
-            require(params["v"] == "1") { "Unsupported invite version: ${params["v"]}" }
+            require(params["v"] == "1") { "Unsupported invite version" }
             val rawUrl = params["url"]?.trim()?.trimEnd('/') ?: throw IllegalArgumentException("Missing relay URL")
             validateRelayUrl(rawUrl, allowHttpLocalhost)
             val channelId = params["ch"]?.trim().orEmpty()
             val readToken = params["rt"]?.trim().orEmpty()
             val keyEncoded = params["k"]?.trim() ?: throw IllegalArgumentException("Missing encryption key")
+            val decodedKey = try {
+                SharingCrypto.decodeKey(keyEncoded)
+            } catch (_: IllegalArgumentException) {
+                throw IllegalArgumentException("Invalid encryption key")
+            }
             return FollowInvite(
                 relayUrl = rawUrl,
                 channelId = channelId,
                 readToken = readToken,
-                encryptionKey = SharingCrypto.decodeKey(keyEncoded),
+                encryptionKey = decodedKey,
             )
         }
 
@@ -192,8 +206,8 @@ class FollowInvite(
             val trimmed = url.trim().trimEnd('/')
             val parsed = try {
                 URI(trimmed)
-            } catch (e: java.net.URISyntaxException) {
-                throw IllegalArgumentException("Invalid relay URL", e)
+            } catch (_: java.net.URISyntaxException) {
+                throw IllegalArgumentException("Invalid relay URL")
             }
             val scheme = parsed.scheme?.lowercase()
             val host = parsed.host?.lowercase()

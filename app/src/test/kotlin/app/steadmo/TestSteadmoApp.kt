@@ -10,12 +10,16 @@ import app.steadmo.core.SteadmoLog
 class TestSteadmoApp : SteadmoApp() {
     var testUpdateChecker: UpdateChecker? = null
     var testSharing: PrimarySyncManager? = null
+    var testFollower: FollowerSyncManager? = null
 
     override val updateChecker: UpdateChecker
         get() = testUpdateChecker ?: super.updateChecker
 
     override val sharing: PrimarySyncManager
         get() = testSharing ?: super.sharing
+
+    override val follower: FollowerSyncManager
+        get() = testFollower ?: super.follower
 
     override fun installDiagnosticLog() {
         SteadmoLog.clearSinks()

@@ -95,6 +95,14 @@ fun SettingsScreen(
     onShareInviteLink: (String) -> Unit = {},
     onStopSharing: () -> Unit = {},
     onRetryRevoke: () -> Unit = {},
+    followerState: FollowerUiState = FollowerUiState(),
+    onSelectPrimaryMode: () -> Unit = {},
+    onSelectFollowerMode: () -> Unit = {},
+    onPairFollower: (inviteUri: String, name: String, phone: String) -> String? = { _, _, _ -> null },
+    onSaveFollowerDetails: (name: String, phone: String) -> Unit = { _, _ -> },
+    onStopFollowing: () -> Unit = {},
+    onSetFollowerAlertConfig: (app.steadmo.core.FollowerAlertConfig) -> Unit = {},
+    initialInviteUri: String? = null,
     initialDialog: String? = null,
 ) {
     BackHandler(onBack = onBack)
@@ -112,40 +120,72 @@ fun SettingsScreen(
                 }
                 Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             }
+            SettingRow("Mode", followerState.modeSummary()) { showing = MODE }
             SettingRow("Units", unit.label) { showing = UNITS }
-            SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
-            SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
-            SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
-            val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
-            val scheduledSummary = when (activeRules.size) {
-                0 -> null
-                1 -> {
-                    val rule = activeRules.single()
-                    val time = formatTime(rule.time)
-                    if (rule.days.size == DayOfWeek.entries.size) "At $time" else "At $time, ${MealReminder.formatDays(rule.days)}"
+            if (followerState.isFollower) {
+                val connSummary = when {
+                    !followerState.paired -> "Not connected"
+                    followerState.relayFailing -> "Can't reach relay"
+                    followerState.personName.isNotBlank() -> followerState.personName
+                    else -> "Connected"
                 }
-                else -> "${activeRules.size} scheduled"
-            }
-            val mealSummary = listOfNotNull(
-                scheduledSummary,
-                if (calendarMealsOn) "Calendar meals" else null,
-            ).joinToString(" · ").ifEmpty { "Off" }
-            SettingRow("Meal reminder", mealSummary) { showing = MEAL_REMINDER }
-            val weeklySummary = if (weeklyReportOn) {
-                "${weeklyReportDay.getDisplayName(TextStyle.SHORT, Locale.US)} at $weeklyReportTime"
+                SettingRow("Follower connection", connSummary) { showing = FOLLOWER_CONNECTION }
+                SettingRow("Follower alerts", followerState.alertsSummary()) { showing = FOLLOWER_ALERTS }
+                SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
             } else {
-                "Off"
+                SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
+                SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
+                SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
+                val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
+                val scheduledSummary = when (activeRules.size) {
+                    0 -> null
+                    1 -> {
+                        val rule = activeRules.single()
+                        val time = formatTime(rule.time)
+                        if (rule.days.size == DayOfWeek.entries.size) "At $time" else "At $time, ${MealReminder.formatDays(rule.days)}"
+                    }
+                    else -> "${activeRules.size} scheduled"
+                }
+                val mealSummary = listOfNotNull(
+                    scheduledSummary,
+                    if (calendarMealsOn) "Calendar meals" else null,
+                ).joinToString(" · ").ifEmpty { "Off" }
+                SettingRow("Meal reminder", mealSummary) { showing = MEAL_REMINDER }
+                val weeklySummary = if (weeklyReportOn) {
+                    "${weeklyReportDay.getDisplayName(TextStyle.SHORT, Locale.US)} at $weeklyReportTime"
+                } else {
+                    "Off"
+                }
+                SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
+                SettingRow("Share with follower", sharingState.summary()) { showing = SHARING }
+                SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
+                SettingRow("CamAPS FX alerts", "Keep on, or open CamAPS FX's settings") { showing = CAMAPS_ALERTS }
+                SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
             }
-            SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
-            SettingRow("Share with follower", sharingState.summary()) { showing = SHARING }
-            SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
-            SettingRow("CamAPS FX alerts", "Keep on, or open CamAPS FX's settings") { showing = CAMAPS_ALERTS }
-            SettingRow("Test alerts", "Check sounds, vibration and Do Not Disturb") { showing = TEST_ALERTS }
         }
     }
     val close = { showing = null }
     when (showing) {
+        MODE -> AppModeDialog(
+            mode = followerState.mode,
+            onSelectPrimary = { close(); onSelectPrimaryMode() },
+            onSelectFollower = { close(); onSelectFollowerMode() },
+            onDismiss = close,
+        )
         UNITS -> UnitsDialog(unit = unit, onPick = { close(); onSetUnit(it) }, onDismiss = close)
+        FOLLOWER_CONNECTION -> FollowerConnectionDialog(
+            state = followerState,
+            initialInviteUri = initialInviteUri,
+            onPair = onPairFollower,
+            onSaveDetails = onSaveFollowerDetails,
+            onStopFollowing = onStopFollowing,
+            onDismiss = close,
+        )
+        FOLLOWER_ALERTS -> FollowerAlertsDialog(
+            config = followerState.alertConfig,
+            onChange = onSetFollowerAlertConfig,
+            onDismiss = close,
+        )
         LOW_ALERTS -> LowAlertsDialog(
             config = lowAlertConfig,
             unit = unit,
@@ -711,8 +751,279 @@ internal fun ShareWithFollowerDialog(
     )
 }
 
+/** Switches between Primary (reads local CamAPS FX) and Follower (read-only relay view). */
+@Composable
+internal fun AppModeDialog(
+    mode: AppMode,
+    onSelectPrimary: () -> Unit,
+    onSelectFollower: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mode") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Switching clears cached readings on this phone so two people's data never mix.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ModeOptionRow(
+                    title = "My own CamAPS FX",
+                    subtitle = "Reads CamAPS FX on this phone.",
+                    selected = mode == AppMode.PRIMARY,
+                    onClick = if (mode == AppMode.PRIMARY) onDismiss else onSelectPrimary,
+                )
+                ModeOptionRow(
+                    title = "Follow someone",
+                    subtitle = "Read-only glucose and unanswered urgent alerts via invite link.",
+                    selected = mode == AppMode.FOLLOWER,
+                    onClick = if (mode == AppMode.FOLLOWER) onDismiss else onSelectFollower,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun ModeOptionRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.material3.RadioButton(selected = selected, onClick = null)
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Pairs or manages a Follower connection via an end-to-end encrypted invite link. */
+@Composable
+internal fun FollowerConnectionDialog(
+    state: FollowerUiState,
+    initialInviteUri: String? = null,
+    onPair: (inviteUri: String, name: String, phone: String) -> String?,
+    onSaveDetails: (name: String, phone: String) -> Unit,
+    onStopFollowing: () -> Unit,
+    onDismiss: () -> Unit,
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    var inviteUri by rememberSaveable(initialInviteUri) { mutableStateOf(initialInviteUri.orEmpty()) }
+    var personName by rememberSaveable(state.personName) { mutableStateOf(state.personName) }
+    var patientPhone by rememberSaveable(state.patientPhone) { mutableStateOf(state.patientPhone) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Follower connection") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                if (!state.paired) {
+                    Text(
+                        "Paste the invite link shared from their phone. Steadmo decrypts readings on this phone only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = inviteUri,
+                        onValueChange = { inviteUri = it; error = null },
+                        label = { Text("Invite link") },
+                        placeholder = { Text("steadmo://follow#...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = personName,
+                        onValueChange = { personName = it },
+                        label = { Text("Person's name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = patientPhone,
+                        onValueChange = { patientPhone = it },
+                        label = { Text("Their phone (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    error?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        onClick = { error = onPair(inviteUri, personName, patientPhone) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Connect") }
+                } else {
+                    Text(
+                        "Following: ${state.personName.ifBlank { "Unnamed" }}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Relay: ${state.relayUrl}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val statusLine = when {
+                        state.lastError != null -> "Check error: ${state.lastError}"
+                        state.lastSuccessAt != null -> {
+                            val mins = maxOf(0L, (clock() - state.lastSuccessAt) / 60_000L)
+                            if (mins == 0L) "Last checked just now." else "Last checked $mins min ago."
+                        }
+                        else -> "Waiting for first check."
+                    }
+                    Text(
+                        statusLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Call button phone: ${state.patientPhone.ifBlank { "Not set" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (editing) {
+                        OutlinedTextField(
+                            value = personName,
+                            onValueChange = { personName = it },
+                            label = { Text("Person's name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = patientPhone,
+                            onValueChange = { patientPhone = it },
+                            label = { Text("Their phone (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onSaveDetails(personName, patientPhone)
+                                editing = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save details") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { editing = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Edit details") }
+                    }
+                    OutlinedButton(
+                        onClick = onStopFollowing,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Stop following") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Configures unanswered-alert escalation delays on the Follower phone (`docs/SHARING.md` §6). */
+@Composable
+internal fun FollowerAlertsDialog(
+    config: app.steadmo.core.FollowerAlertConfig,
+    onChange: (app.steadmo.core.FollowerAlertConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Follower alerts") },
+        text = {
+            DialogBody(spacing = 14.dp) {
+                Text(
+                    "Help taps always alert immediately. Choose how long unanswered alerts wait before alerting you.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                EscalationDelayRow(
+                    label = "Urgent low",
+                    selected = config.urgentLowDelayMinutes,
+                    options = listOf(null, 0, 5, 10, 15),
+                    onPick = { onChange(config.copy(urgentLowDelayMinutes = it)) },
+                )
+                EscalationDelayRow(
+                    label = "Low",
+                    selected = config.lowDelayMinutes,
+                    options = listOf(null, 0, 5, 10, 15),
+                    onPick = { onChange(config.copy(lowDelayMinutes = it)) },
+                )
+                EscalationDelayRow(
+                    label = "Very high",
+                    selected = config.veryHighDelayMinutes,
+                    options = listOf(null, 0, 10, 15, 30),
+                    onPick = { onChange(config.copy(veryHighDelayMinutes = it)) },
+                )
+                EscalationDelayRow(
+                    label = "Stuck high",
+                    selected = config.stuckHighDelayMinutes,
+                    options = listOf(null, 0, 15, 30),
+                    onPick = { onChange(config.copy(stuckHighDelayMinutes = it)) },
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun EscalationDelayRow(
+    label: String,
+    selected: Int?,
+    options: List<Int?>,
+    onPick: (Int?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { option ->
+                val active = option == selected
+                val text = when (option) {
+                    null -> "Off"
+                    0 -> "Now"
+                    else -> "${option}m"
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 40.dp)
+                        .selectable(selected = active, role = Role.RadioButton) { onPick(option) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal const val SETTINGS_DIALOG_SHARING = "sharing"
+internal const val SETTINGS_DIALOG_FOLLOWER_CONNECTION = "follower_connection"
+private const val MODE = "mode"
 private const val UNITS = "units"
+private const val FOLLOWER_CONNECTION = SETTINGS_DIALOG_FOLLOWER_CONNECTION
+private const val FOLLOWER_ALERTS = "follower_alerts"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
 private const val SWIPE_SNOOZE = "swipe_snooze"

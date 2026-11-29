@@ -46,6 +46,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="follow"
+                    android:scheme="steadmo" />
+            </intent-filter>
         </activity>
 
         <!-- The widget's buttons: no UI, just copies the amount and opens CamAPS FX. -->
@@ -66,6 +74,34 @@
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Call button on Follower escalation alerts: opens the phone dialer (ACTION_DIAL), even over the lock screen. -->
+        <activity
+            android:name=".FollowerCallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Full-screen read-only follower alarm over the lock screen for Help and urgent low escalations. -->
+        <activity
+            android:name=".FollowerAlertActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+
+        <!-- Follower relay polling and local alert dismiss receivers (docs/SHARING.md §5, §6). -->
+        <receiver
+            android:name=".FollowerSyncReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".FollowerDismissReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widget.SteadmoWidgetReceiver"

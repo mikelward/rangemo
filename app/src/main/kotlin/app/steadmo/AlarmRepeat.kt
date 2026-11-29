@@ -78,15 +78,39 @@ object AlarmRepeat {
             manager.cancel(id)
             return false
         }
+        val refreshed = if (id in StatusNotifier.FOLLOWER_ALARM_IDS) {
+            (context.applicationContext as? SteadmoApp)?.follower?.refreshedEscalationMessage(now)
+        } else {
+            null
+        }
         // Steadmo is looping the sound itself: keep that going rather than sound it twice.
         if (AlarmSound.playing) {
+            if (refreshed != null &&
+                (old.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != refreshed.title ||
+                    old.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() != refreshed.body)
+            ) {
+                val updated = Notification.Builder.recoverBuilder(context, old)
+                    .setOnlyAlertOnce(true)
+                    .setContentTitle(refreshed.title)
+                    .setContentText(refreshed.body)
+                    .setStyle(Notification.BigTextStyle().bigText(refreshed.body))
+                    .build()
+                manager.notify(id, updated)
+            }
             AlarmSound.start(context)
             arm(context, id, expiresAt, now)
             return true
         }
         val again = Notification.Builder.recoverBuilder(context, old)
             .setOnlyAlertOnce(false)
-            .apply { if (expiresAt != Long.MAX_VALUE) setTimeoutAfter(remaining) }
+            .apply {
+                if (refreshed != null) {
+                    setContentTitle(refreshed.title)
+                    setContentText(refreshed.body)
+                    setStyle(Notification.BigTextStyle().bigText(refreshed.body))
+                }
+                if (expiresAt != Long.MAX_VALUE) setTimeoutAfter(remaining)
+            }
             .build()
         // Started from an alarm, where Android lets a foreground service start. If the loop
         // starts, the notification sounds once so the two don't play over each other.

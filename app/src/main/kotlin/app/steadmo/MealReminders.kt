@@ -82,6 +82,10 @@ object MealReminders {
 
     /** Sets (or clears) the soonest scheduled reminder; called on start, on change and after each one. */
     fun schedule(context: Context, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
+        if (context.follower.isFollowerMode()) {
+            suspend(context)
+            return
+        }
         val alarms = context.getSystemService(AlarmManager::class.java)
         val daily = pending(context, 0, Intent(context, MealReminderReceiver::class.java).setAction(ACTION_FIRE))
         val pending = prefs(context).getLong(KEY_PENDING, -1).takeIf { it >= 0 }
@@ -97,6 +101,21 @@ object MealReminders {
         // On time with "Alarms & reminders" allowed, else within about an hour; either way while idle.
         Alarms.set(context, at, daily)
         SteadmoLog.verbose("meal reminder: next at %s", at)
+    }
+
+    /** Suspends daily and snooze alarms without erasing saved reminder rules (e.g. in Follower mode). */
+    fun suspend(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        alarms.cancel(pending(context, 0, Intent(context, MealReminderReceiver::class.java).setAction(ACTION_FIRE)))
+        PendingIntent.getBroadcast(
+            context, 1,
+            Intent(context, MealReminderReceiver::class.java).setAction(ACTION_FIRE + ".AGAIN"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        )?.let {
+            alarms.cancel(it)
+            it.cancel()
+        }
+        StatusNotifier(context).cancelMealReminder()
     }
 
     /** The clock or time zone changed: work the next one out afresh, as the set one's local time has moved. */
@@ -121,6 +140,10 @@ object MealReminders {
      * Steadmo and cancels its exact alarms, and nothing else re-arms a snooze.
      */
     fun restoreSnooze(context: Context, now: Long = System.currentTimeMillis()) {
+        if (context.follower.isFollowerMode()) {
+            suspend(context)
+            return
+        }
         val at = prefs(context).getLong(KEY_SNOOZE_AT, -1).takeIf { it >= 0 } ?: return
         val event = prefs(context).getString(KEY_SNOOZE_EVENT, null)
         val on = if (event != null) CalendarMealReminders.enabled(context) else enabled(context)
@@ -172,6 +195,12 @@ class TimeChangeReceiver : BroadcastReceiver() {
             SteadmoLog.warning("meal reminder: ignoring unexpected %s", intent.action)
             return
         }
+        if (context.follower.isFollowerMode()) {
+            SteadmoLog.event("follower: %s; re-polling", intent.action)
+            val pending = goAsync()
+            context.follower.pollNow { pending?.finish() }
+            return
+        }
         SteadmoLog.event("meal reminder: %s; rescheduling", intent.action)
         MealReminders.clockChanged(context)
         CalendarMealReminders.scan(context)
@@ -186,6 +215,10 @@ internal fun calendarTitle(context: Context, title: String, start: Long): String
 /** The reminder itself, and its "In 30 min" and "In 60 min" actions. */
 class MealReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (context.follower.isFollowerMode()) {
+            SteadmoLog.event("meal reminder: follower mode; ignoring")
+            return
+        }
         val notifier = StatusNotifier(context)
         // Calendar meals have their own setting (SPEC.md §4.14).
         if (intent.action == CalendarMealReminders.ACTION) {

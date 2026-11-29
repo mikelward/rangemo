@@ -196,6 +196,79 @@ class HomeScreenScreenshotTest {
             clock = { Samples.NOW },
         )
     }
+    private val sampleFollowerState = FollowerUiState(
+        mode = AppMode.FOLLOWER,
+        paired = true,
+        personName = "Alex",
+        patientPhone = "+1 555-0100",
+        relayUrl = "https://steadmo-relay.example.workers.dev",
+        lastSuccessAt = Samples.NOW - 2 * MINUTE,
+    )
+    @Test fun followerHome() = both("home-follower") {
+        {
+            HomeScreen(
+                state = Samples.rising().copy(followerMode = true, followingName = "Alex"),
+                listenerAllowed = false,
+                notificationsAllowed = true,
+                onAllowListener = {},
+                onAllowNotifications = {},
+                onOpenCamaps = {},
+                onMeal = {},
+                followerState = sampleFollowerState,
+                clock = { Samples.NOW },
+                ticking = false,
+            )
+        }
+    }
+    @Test fun followerSettings() = both("settings-follower") {
+        { SettingsScreen(GlucoseUnit.MMOL, onSetUnit = {}, onBack = {}, followerState = sampleFollowerState) }
+    }
+    @Test fun followerConnectionDialogLight() = dialog("follower-connection-dialog", dark = false) {
+        FollowerConnectionDialog(
+            state = sampleFollowerState,
+            onPair = { _, _, _ -> null },
+            onSaveDetails = { _, _ -> },
+            onStopFollowing = {},
+            onDismiss = {},
+            clock = { Samples.NOW },
+        )
+    }
+    @Test fun followerConnectionDialogDark() = dialog("follower-connection-dialog", dark = true) {
+        FollowerConnectionDialog(
+            state = sampleFollowerState,
+            onPair = { _, _, _ -> null },
+            onSaveDetails = { _, _ -> },
+            onStopFollowing = {},
+            onDismiss = {},
+            clock = { Samples.NOW },
+        )
+    }
+    @Test fun followerAlertsDialogLight() = dialog("follower-alerts-dialog", dark = false) {
+        FollowerAlertsDialog(
+            config = app.steadmo.core.FollowerAlertConfig(),
+            onChange = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun followerAlertsDialogDark() = dialog("follower-alerts-dialog", dark = true) {
+        FollowerAlertsDialog(
+            config = app.steadmo.core.FollowerAlertConfig(),
+            onChange = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun followerAlert() = both("follower-alert") {
+        {
+            FollowerAlertScreen(
+                title = "Alex needs help",
+                body = "Alex tapped Help. Latest: 2.7 mmol/L (1 min ago).",
+                hasPhone = true,
+                onCall = {},
+                onOpenApp = {},
+                onDismiss = {},
+            )
+        }
+    }
     @Test fun weeklyReport() {
         val zone = java.time.ZoneId.of("UTC")
         val end = java.time.ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, zone).toInstant().toEpochMilli()

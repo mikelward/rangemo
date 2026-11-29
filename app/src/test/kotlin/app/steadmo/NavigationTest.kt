@@ -86,6 +86,7 @@ class NavigationTest {
     @Test fun `back closes each Settings dialog, then returns home`() {
         menu("Settings")
         for ((item, title) in listOf(
+            "Mode" to "Follow someone",
             "Units" to "mg/dL",
             "Low alerts" to "Urgent low",
             "High alerts" to "Stuck high",

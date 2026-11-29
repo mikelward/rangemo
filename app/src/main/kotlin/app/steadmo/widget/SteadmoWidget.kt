@@ -110,8 +110,8 @@ internal data class WidgetLayout(val buttons: Boolean, val mealRows: Int, val gr
         private val BUTTON_ROW = 52.dp
         private val GAP = 8.dp
 
-        fun of(size: DpSize, fontScale: Float = 1f): WidgetLayout {
-            val buttons = size.height >= 320.dp
+        fun of(size: DpSize, fontScale: Float = 1f, allowButtons: Boolean = true): WidgetLayout {
+            val buttons = allowButtons && size.height >= 320.dp
             val mealRows = if (size.width >= WIDE_MEAL_ROW * fontScale.coerceAtLeast(1f)) 1 else 2
             val buttonSpace = if (buttons) BUTTON_ROW * (1 + mealRows) + GAP else 0.dp
             val left = size.height - PADDING - HEADER - buttonSpace - GAP
@@ -151,6 +151,10 @@ fun WidgetContent(model: WidgetModel, now: Long) {
         when (model) {
             WidgetModel.NeedsDisclaimer -> Message("Steadmo", "Open Steadmo to accept the disclaimer.", openApp)
             WidgetModel.Waiting -> Message("Steadmo", "Waiting for CamAPS FX.", openApp)
+            is WidgetModel.WaitingFollower -> {
+                val who = model.personName?.takeIf { it.isNotBlank() }
+                Message(who?.let { "Following $it" } ?: "Steadmo", "Waiting for shared reading.", openApp)
+            }
             is WidgetModel.Showing -> Showing(model, now, size, openApp, context)
         }
     }
@@ -189,6 +193,7 @@ private fun ColumnScope.Showing(model: WidgetModel.Showing, now: Long, size: DpS
         }
     }
     val status = listOfNotNull(
+        model.personName?.takeIf { model.readOnly && it.isNotBlank() },
         model.activeMode,
         model.autoMode,
         if (model.stale) "No new reading for over 10 min" else null,
@@ -196,7 +201,11 @@ private fun ColumnScope.Showing(model: WidgetModel.Showing, now: Long, size: DpS
     if (status.isNotEmpty()) {
         Text(status, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp))
     }
-    val layout = WidgetLayout.of(size, fontScale = context.resources.configuration.fontScale)
+    val layout = WidgetLayout.of(
+        size,
+        fontScale = context.resources.configuration.fontScale,
+        allowButtons = !model.readOnly,
+    )
     if (layout.graph != null) {
         Spacer(GlanceModifier.height(8.dp))
         val density = context.resources.displayMetrics.density

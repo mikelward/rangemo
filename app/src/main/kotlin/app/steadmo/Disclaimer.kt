@@ -39,7 +39,7 @@ import app.steadmo.core.SteadmoLog
  */
 object Disclaimer {
     /** Bump when the wording changes, so everyone accepts the new text. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     val points = listOf(
         "Use Steadmo at your own risk. It comes with no warranty of any kind.",
@@ -59,6 +59,9 @@ object Disclaimer {
         "If you ever disable or uninstall Steadmo, remember to restore CamAPS FX's notification " +
             "settings and make sure its alerts are on — Android won't remind you.",
         "Steadmo never doses insulin. Its buttons open CamAPS FX, where you check and confirm.",
+        "If you turn on follower sharing or follower mode, encrypted snapshots travel through the " +
+            "relay URL you choose. Network delays, battery restrictions, or an unreachable relay " +
+            "can delay or stop follower alerts.",
     )
 
     private const val PREFS = "steadmo"

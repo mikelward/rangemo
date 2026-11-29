@@ -304,8 +304,8 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("At 18:00").assertIsDisplayed()
-        compose.onNodeWithText("Meal reminder").performClick()
+        compose.onNodeWithText("At 18:00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Meal reminder").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Remind at 18:00").performClick()
         assertEquals(listOf(false), toggles)
         compose.onNodeWithText("18:00").performClick()
@@ -353,7 +353,7 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Calendar meals").assertIsDisplayed()
+        compose.onNodeWithText("Calendar meals").performScrollTo().assertIsDisplayed()
 
         rules.value = listOf(
             app.steadmo.core.MealReminderRule(
@@ -363,14 +363,14 @@ class HomeScreenTest {
             ),
         )
         calendar.value = false
-        compose.onNodeWithText("At 12:30, Mon, Wed").assertIsDisplayed()
+        compose.onNodeWithText("At 12:30, Mon, Wed").performScrollTo().assertIsDisplayed()
 
         rules.value = listOf(
             app.steadmo.core.MealReminder.defaultRule(),
             app.steadmo.core.MealReminderRule(2L, java.time.LocalTime.of(12, 30)),
         )
         calendar.value = true
-        compose.onNodeWithText("2 scheduled · Calendar meals").assertIsDisplayed()
+        compose.onNodeWithText("2 scheduled · Calendar meals").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `Settings picks mmol per L or mg per dL, and Back returns`() {
