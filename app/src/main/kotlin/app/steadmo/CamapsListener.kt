@@ -6,6 +6,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.DeliveryApp
+import app.steadmo.core.ReservationApp
 
 /** Reads CamAPS FX's notifications as the system posts them (SPEC.md §3). */
 class CamapsListener : NotificationListenerService() {
@@ -59,6 +60,16 @@ class CamapsListener : NotificationListenerService() {
                 DeliveryPrompts.onNotification(this, app, texts, sbn.postTime, System.currentTimeMillis(), StatusNotifier(this))
             } catch (e: RuntimeException) {
                 // A delivery app's post is only a hint; failing to read one costs a suggestion, nothing more.
+                SteadmoLog.failure(e, "listener: couldn't read a %s notification", app.label)
+            }
+            return
+        }
+        ReservationApp.of(sbn.packageName)?.let { app ->
+            try {
+                val texts = NotificationDump.extrasTexts(sbn.notification)
+                DeliveryPrompts.onReservation(this, app, texts, sbn.postTime, System.currentTimeMillis(), StatusNotifier(this))
+            } catch (e: RuntimeException) {
+                // A reservation app's post is only a hint; failing to read one costs a suggestion, nothing more.
                 SteadmoLog.failure(e, "listener: couldn't read a %s notification", app.label)
             }
             return

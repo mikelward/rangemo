@@ -85,7 +85,30 @@ class DeliveryPromptsTest {
         assertNull(app.posted(6))
     }
 
-    @Test fun `other apps are ignored`() {
+    @Test fun `a reservation app saying the table is ready suggests a pre-bolus`() {
+        post("com.opentable", "Reminder", "Your reservation is tomorrow at 19:30")
+        assertNull(app.posted(6))
+        post("com.opentable", "Dishoom", "Your table is ready")
+        val n = app.posted(6)!!
+        assertEquals("Time to eat", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(
+            "OpenTable says your table is ready or due. Bolus before you eat?",
+            n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertEquals("steadmo://widget/camaps/meal", shadowOf(n.actions.single().actionIntent).savedIntent.dataString)
+        assertTrue(DeliveryPrompts.lastSeen!!.startsWith("OpenTable: "))
+        // Once per booking: a second update within the hour doesn't prompt again.
+        app.getSystemService(android.app.NotificationManager::class.java).cancel(6)
+        post("com.opentable", "Dishoom", "Your reservation starts now")
+        assertNull(app.posted(6))
+    }
+
+    @Test fun `an old reservation post replayed on reconnect doesn't prompt`() {
+        post("com.resy.android", "Resy", "Your table is ready", postTime = System.currentTimeMillis() - 60 * MINUTE)
+        assertNull(app.posted(6))
+    }
+
+        @Test fun `other apps are ignored`() {
         post("com.example.chat", "Your rider is nearby", "")
         assertNull(app.posted(6))
     }
