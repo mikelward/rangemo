@@ -85,9 +85,11 @@ object HighAck {
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
 
-    fun clear(context: Context) =
+    fun clear(context: Context, resetEpisode: Boolean = true) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).remove(KEY_EPISODE_STEP).apply()
+            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED)
+            .apply { if (resetEpisode) remove(KEY_EPISODE_STEP) }
+            .apply()
 }
 
 /** Swiping away the Very high or Stuck high notification snoozes only that alert for 5 minutes (SPEC.md §4.18). */
