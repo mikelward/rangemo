@@ -1,6 +1,8 @@
 package app.steadmo
 
 import app.steadmo.core.CamapsParser
+import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.Reading
 import android.app.Application
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -45,8 +47,9 @@ class UrgentLowActivityTest {
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = "w800dp-h360dp-land")
-    fun `on a short landscape screen, Treated and Snooze 5 min are still reachable`() {
+    fun `on a short landscape screen, Treated, Help and Snooze 5 min are still reachable`() {
         compose.onNodeWithText("Snooze 5 min").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Help").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Treated").performScrollTo().assertIsDisplayed()
     }
 
@@ -59,6 +62,20 @@ class UrgentLowActivityTest {
         compose.onNodeWithText("Urgent low").assertExists()
         compose.onNodeWithText("Snooze 5 min").performClick()
         assertNotNull(UrgentLowAck.snoozedAt(app))
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test fun `Help acknowledges the alarm, opens the emergency dialer, and closes`() {
+        app.allowNotifications()
+        StatusNotifier(app).showUrgentLow(Reading(System.currentTimeMillis(), 2.8), GlucoseUnit.MMOL)
+        UrgentLowAck.clear(app)
+        compose.onNodeWithText("Help").performClick()
+        assertNotNull(UrgentLowAck.get(app))
+        assertEquals(null, app.posted(StatusNotifier.ID_URGENT))
+        assertEquals(
+            EmergencyDialer.ACTION_EMERGENCY_DIALER,
+            org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity.action,
+        )
         assertTrue(compose.activity.isFinishing)
     }
 
@@ -90,6 +107,7 @@ class UrgentLowActivityTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Treated").assertExists()
+        compose.onNodeWithText("Help").assertExists()
         compose.onNodeWithText("Dismiss").assertDoesNotExist()
         compose.onNodeWithText("Snooze", substring = true).assertDoesNotExist()
     }

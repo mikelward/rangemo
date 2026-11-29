@@ -324,6 +324,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setDeleteIntent(dismissed)
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 31, cancelId = ID_URGENT))
+            .addAction(helpAction(requestCode = 36, cancelId = ID_URGENT))
             .setOnlyAlertOnce(quiet)
             .apply {
                 // Ignored for a while: take over the screen, even when locked (SPEC.md §4.8).
@@ -455,6 +456,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setDeleteIntent(dismissed)
             .addAction(treatedAction())
             .addAction(easeOffAction(requestCode = 30, cancelId = ID_LOW))
+            .addAction(helpAction(requestCode = 37, cancelId = ID_LOW))
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -545,6 +547,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
                 },
             )
+            .addAction(helpAction(requestCode = 38, cancelId = ID_VERY_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -606,9 +609,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 25, cancelId = ID_HIGH)
                 },
             )
+            .addAction(helpAction(requestCode = 39, cancelId = ID_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
-        // Loops until Boost, Bolus or a swipe, as the other alarms do.
+        // Loops until Boost, Bolus, Help or a swipe, as the other alarms do.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         SteadmoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
         return post(ID_HIGH, notification)
@@ -624,6 +628,18 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     private fun bolusAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
         camapsModeAction("Bolus", "meal", requestCode, cancelId)
+
+    private fun helpAction(requestCode: Int, cancelId: Int): Notification.Action =
+        Notification.Action.Builder(
+            null, "Help",
+            PendingIntent.getActivity(
+                context, requestCode,
+                Intent(context, EmergencyHelpActivity::class.java)
+                    .putExtra(EmergencyHelpActivity.EXTRA_CANCEL_NOTIFICATION, cancelId)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).setAuthenticationRequired(false).build()
 
     private fun camapsModeAction(label: String, modePath: String, requestCode: Int, cancelId: Int): Notification.Action =
         Notification.Action.Builder(

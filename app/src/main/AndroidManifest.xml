@@ -52,6 +52,16 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Help on alarm notifications: opens the emergency dialer, even over the lock screen (SPEC.md §4.8, §4.18). -->
+        <activity
+            android:name=".EmergencyHelpActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".widget.SteadmoWidgetReceiver"
             android:exported="true"
