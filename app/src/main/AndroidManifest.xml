@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Calendar meals and restaurant bookings, read on the device (SPEC.md §4.14); asked for only when turned on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Optional restaurant arrival pre-bolus prompts using an offline regional OpenStreetMap cache (SPEC.md §4.22); asked for only when turned on. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Reminders on time, once the user allows "Alarms & reminders" (SPEC.md §4.13); inexact without it. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Loops an unanswered alarm's sound (SPEC.md §4.8); system-exempted because Steadmo holds the exact-alarm permission. -->
@@ -189,6 +193,16 @@
         <!-- The daily meal reminder and its snoozes (SPEC.md §4.13). -->
         <receiver
             android:name=".MealReminderReceiver"
+            android:exported="false" />
+        <!-- Offline restaurant arrival geofences, fallback location updates, and "Ignore place" action (SPEC.md §4.22). -->
+        <receiver
+            android:name=".RestaurantGeofenceReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".RestaurantLocationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".RestaurantIgnoreReceiver"
             android:exported="false" />
         <!-- The weekly report alarm (SPEC.md §4.16). -->
         <receiver

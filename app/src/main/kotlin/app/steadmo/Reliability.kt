@@ -100,6 +100,7 @@ object Reliability {
         MealReminders.schedule(context)
         MealReminders.restoreSnooze(context)
         CalendarMealReminders.restore(context)
+        RestaurantReminders.restore(context)
         WeeklyReports.schedule(context)
         Recheck.restore(context, context.repository.state.value.treatments)
         ActiveModeExpiry.schedule(context, context.repository.state.value.activeMode)

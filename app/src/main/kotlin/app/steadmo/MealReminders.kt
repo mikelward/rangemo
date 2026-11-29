@@ -236,6 +236,7 @@ class MealReminderReceiver : BroadcastReceiver() {
                 else -> {
                     SteadmoLog.event("calendar meals: reminder")
                     notifier.showMealReminder(calendarTitle(context, title, start))
+                    RestaurantReminders.recordMealActivity(context)
                     intent.getStringExtra(CalendarMealReminders.EXTRA_KEY)?.let { CalendarMealReminders.reminded(context, it) }
                 }
             }
@@ -261,6 +262,7 @@ class MealReminderReceiver : BroadcastReceiver() {
             daily -> {
                 SteadmoLog.event("meal reminder: daily")
                 notifier.showMealReminder()
+                RestaurantReminders.recordMealActivity(context)
                 MealReminders.shown(context)
                 MealReminders.schedule(context)
             }
@@ -268,6 +270,7 @@ class MealReminderReceiver : BroadcastReceiver() {
                 MealReminders.snoozeDone(context)
                 SteadmoLog.event("meal reminder: again")
                 notifier.showMealReminder(intent.getStringExtra(MealReminders.EXTRA_EVENT))
+                RestaurantReminders.recordMealActivity(context)
             }
         }
     }

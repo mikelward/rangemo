@@ -374,6 +374,7 @@ class FollowerSyncManager(
         ActiveModeExpiry.schedule(appContext, null)
         MealReminders.suspend(appContext)
         CalendarMealReminders.suspend(appContext)
+        RestaurantReminders.suspend(appContext)
         Recheck.cancel(appContext)
         WeeklyReports.suspend(appContext)
         notifier.cancelAlert()

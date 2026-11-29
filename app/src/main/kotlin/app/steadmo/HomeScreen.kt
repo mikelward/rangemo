@@ -840,6 +840,13 @@ internal fun MealReminderDialog(
     formatTime: (LocalTime) -> String = { String.format(Locale.US, "%02d:%02d", it.hour, it.minute) },
     calendarOn: Boolean = false,
     onCalendar: (Boolean) -> Unit = {},
+    restaurantOn: Boolean = false,
+    restaurantSummary: String = "After 3 minutes at a restaurant.",
+    restaurantNeedsBackground: Boolean = false,
+    ignoredRestaurantCount: Int = 0,
+    onRestaurant: (Boolean) -> Unit = {},
+    onAllowRestaurantBackground: () -> Unit = {},
+    onClearIgnoredRestaurants: () -> Unit = {},
     onTime: Boolean = true,
     onAllowOnTime: () -> Unit = {},
 ) {
@@ -935,6 +942,46 @@ internal fun MealReminderDialog(
                     }
                     Switch(checked = calendarOn, onCheckedChange = null)
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .toggleable(value = restaurantOn, role = Role.Switch, onValueChange = onRestaurant)
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Restaurant arrival", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            restaurantSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = restaurantOn, onCheckedChange = null)
+                }
+                if (restaurantOn && restaurantNeedsBackground) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Background location", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Allow location all the time so restaurant reminders work when Steadmo is closed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = onAllowRestaurantBackground) { Text("Allow") }
+                    }
+                }
+                if (ignoredRestaurantCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Ignored places ($ignoredRestaurantCount)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onClearIgnoredRestaurants) { Text("Clear") }
+                    }
+                }
                 if (!onTime && (rules.any { it.enabled && it.days.isNotEmpty() } || calendarOn)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -951,6 +998,34 @@ internal fun MealReminderDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Prominent disclosure shown before requesting background location for restaurant arrival (SPEC.md §4.22). */
+@Composable
+internal fun RestaurantDisclosureDialog(
+    onContinue: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Location for restaurant arrival") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Steadmo checks your location in the background so it can suggest bolusing after " +
+                        "you've been at a restaurant for 3 minutes, even when the app is closed.",
+                )
+                Text(
+                    "Nearby restaurants (~10 km around a rounded area) are downloaded from OpenStreetMap " +
+                        "when you stop somewhere new and cached for your last 3 areas. Your exact spot and glucose are never sent.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onContinue) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

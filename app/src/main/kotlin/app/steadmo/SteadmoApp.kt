@@ -70,6 +70,7 @@ open class SteadmoApp : Application() {
             MealReminders.restoreSnooze(this)
             CalendarMealReminders.scan(this)
             CalendarMealReminders.watch(this)
+            RestaurantReminders.restore(this)
             WeeklyReports.schedule(this)
             Recheck.restore(this, repository.state.value.treatments)
             ActiveModeExpiry.schedule(this, repository.state.value.activeMode)

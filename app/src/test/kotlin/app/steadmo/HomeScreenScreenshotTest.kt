@@ -112,6 +112,12 @@ class HomeScreenScreenshotTest {
             onDeleteRule = {}, onAddRule = {}, onDismiss = {},
         )
     }
+    @Test fun restaurantDisclosureLight() = dialog("restaurant-disclosure", dark = false) {
+        RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
+    }
+    @Test fun restaurantDisclosureDark() = dialog("restaurant-disclosure", dark = true) {
+        RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
+    }
     @Test fun unitsLight() = dialog("units", dark = false) {
         UnitsDialog(GlucoseUnit.MMOL, onPick = {}, onDismiss = {})
     }

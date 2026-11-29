@@ -72,6 +72,14 @@ fun SettingsScreen(
     onAddMealRule: () -> Unit = {},
     calendarMealsOn: Boolean = false,
     onCalendarMealsOn: (Boolean) -> Unit = {},
+    restaurantArrivalOn: Boolean = false,
+    restaurantSummary: String = "After 3 minutes at a restaurant.",
+    restaurantNeedsBackground: Boolean = false,
+    restaurantLocationAllowed: Boolean = false,
+    ignoredRestaurantCount: Int = 0,
+    onRestaurantArrivalOn: (Boolean) -> Unit = {},
+    onAllowRestaurantBackground: () -> Unit = {},
+    onClearIgnoredRestaurants: () -> Unit = {},
     remindersOnTime: Boolean = true,
     onAllowRemindersOnTime: () -> Unit = {},
     weeklyReportOn: Boolean = true,
@@ -109,6 +117,7 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
     // Saved, so a dialog stays open across rotation; back closes it.
     var showing by rememberSaveable { mutableStateOf(initialDialog) }
+    var showRestaurantDisclosure by rememberSaveable { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
             SteadmoAppBar(title = "Settings", onBack = onBack)
@@ -145,6 +154,7 @@ fun SettingsScreen(
                 val mealSummary = listOfNotNull(
                     scheduledSummary,
                     if (calendarMealsOn) "Calendar meals" else null,
+                    if (restaurantArrivalOn) "Restaurants" else null,
                 ).joinToString(" · ").ifEmpty { "Off" }
                 SettingRow("Meal reminder", mealSummary) { showing = MEAL_REMINDER }
                 val weeklySummary = if (weeklyReportOn) {
@@ -214,6 +224,19 @@ fun SettingsScreen(
             onAddRule = onAddMealRule,
             calendarOn = calendarMealsOn,
             onCalendar = onCalendarMealsOn,
+            restaurantOn = restaurantArrivalOn,
+            restaurantSummary = restaurantSummary,
+            restaurantNeedsBackground = restaurantNeedsBackground,
+            ignoredRestaurantCount = ignoredRestaurantCount,
+            onRestaurant = { on ->
+                if (on && !restaurantLocationAllowed) {
+                    showRestaurantDisclosure = true
+                } else {
+                    onRestaurantArrivalOn(on)
+                }
+            },
+            onAllowRestaurantBackground = onAllowRestaurantBackground,
+            onClearIgnoredRestaurants = onClearIgnoredRestaurants,
             onTime = remindersOnTime,
             onAllowOnTime = onAllowRemindersOnTime,
             onDismiss = close,
@@ -250,6 +273,15 @@ fun SettingsScreen(
             onDismiss = close,
         )
         TEST_ALERTS -> TestAlertsDialog(onTest = onTestAlert, onDismiss = close)
+    }
+    if (showRestaurantDisclosure) {
+        RestaurantDisclosureDialog(
+            onContinue = {
+                showRestaurantDisclosure = false
+                onRestaurantArrivalOn(true)
+            },
+            onDismiss = { showRestaurantDisclosure = false },
+        )
     }
 }
 
