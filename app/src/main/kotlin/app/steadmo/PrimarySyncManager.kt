@@ -206,6 +206,13 @@ class PrimarySyncManager(
         publishNow(state, "action:${kind.name.lowercase()}")
     }
 
+    /** Clears answered high-alert timers after a "Changed" tap and publishes immediately. */
+    fun onHighChanged(includeVeryHigh: Boolean, state: GlucoseState) {
+        if (includeVeryHigh) alerts.clearVeryHigh()
+        alerts.clearStuckHigh()
+        publishNow(state, "action:changed")
+    }
+
     /** Queues an encrypted 24-hour snapshot upload on the serial background executor if active. */
     fun publishNow(
         state: GlucoseState,

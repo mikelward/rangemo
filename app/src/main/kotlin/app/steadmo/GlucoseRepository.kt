@@ -717,6 +717,41 @@ class GlucoseRepository(
         sharing?.onCorrectiveAction(kind, now, _state.value)
     }
 
+    /**
+     * "Changed" on a Stuck high or Very high notification (SPEC.md §4.18):
+     * dismisses the alarm without opening CamAPS FX, snoozes high alerts for
+     * the configured high snooze (Stuck high alone when tapped on Stuck high,
+     * so Very high still breaks through if glucose climbs), and clears the
+     * matching unanswered alert timer for followers.
+     */
+    @Synchronized
+    fun onHighChanged(notificationId: Int, now: Long = clock()): String {
+        val includeVeryHigh = notificationId == StatusNotifier.ID_VERY_HIGH
+        val snoozeMinutes = _state.value.highConfig.snoozeMinutes
+        SteadmoLog.event(
+            "%s: changed tapped; snoozing for %s min",
+            if (includeVeryHigh) "very high" else "high",
+            snoozeMinutes,
+        )
+        HighAck.recordBoost(appContext, now)
+        if (shownAlert?.isLow == false || notifier.shownAlertKind()?.isLow == false) {
+            notifier.cancelAlert()
+            shownAlert = null
+            shownAlertTime = null
+        }
+        if (includeVeryHigh) {
+            VeryHighAck.acknowledge(appContext, now)
+            HighAck.acknowledge(appContext, now)
+            notifier.cancelVeryHigh()
+            notifier.cancelHigh()
+        } else {
+            HighAck.acknowledge(appContext, now)
+            notifier.cancelHigh()
+        }
+        sharing?.onHighChanged(includeVeryHigh, _state.value)
+        return "Changed. High alerts snoozed for $snoozeMinutes min"
+    }
+
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
     private fun high(latest: Reading, trend: Trend?, highSince: Long?, fresh: Boolean, repost: Boolean = false) {
         val current = _state.value

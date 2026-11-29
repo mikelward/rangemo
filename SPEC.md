@@ -440,10 +440,12 @@ stretches without opening Steadmo:
   configurable from 12.0 to 22.0 in 0.5 mmol/L steps, always at least 0.5 above Stuck high)
   or above the sensor's range, when not visibly falling (`↘`/`↓`/`⇊`). Sounds on its own
   "Very high" channel: a bundled three-note ascending C-major chime (`C5 → E5 → G5`) on the
-  alarm stream with the alarm category and bypass-DND request, looping until Boost, Bolus or Help, or
+  alarm stream with the alarm category and bypass-DND request, looping until Boost, Bolus, Changed or Help, or
   until swiped away (no full-screen takeover). Boost (from the alarm, status notification,
   home screen or widget; opening CamAPS FX's Boost dialog to set and confirm manually), Bolus
-  (from the alarm when Boost is already active), Help (from the alarm; §4.8), or starting or
+  (from the alarm when Boost is already active), Changed (after changing the infusion site,
+  tubing or insulin; snoozes without opening CamAPS FX and clears unanswered high alerts for
+  followers), Help (from the alarm; §4.8), or starting or
   extending Boost directly in CamAPS FX (§4.6) quiets both Very high and Stuck high for the
   configured high snooze
   (default 60 minutes; 15, 30, 45, 60, 90 or 120 min); swiping it away snoozes only Very high
@@ -456,10 +458,10 @@ stretches without opening Steadmo:
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
   not visibly falling and not Very high. An alarm like the others (the maintainer's call:
-  it's urgent too): loops (§4.8) on its own "High" channel until Boost, Bolus, Help or a swipe, a
+  it's urgent too): loops (§4.8) on its own "High" channel until Boost, Bolus, Changed, Help or a swipe, a
   bundled three-note high chime (`G5 · G5 · G5`) on the alarm stream with the alarm category
   and bypass-DND request. (It used to play once with notification usage, obeying Do Not
-  Disturb; the channel was replaced, as a channel's audio can't change.) Boost, Bolus (when Boost is already active), Help (§4.8), or starting or extending Boost
+  Disturb; the channel was replaced, as a channel's audio can't change.) Boost, Bolus (when Boost is already active), Changed (snoozes without opening CamAPS FX and clears unanswered Stuck high alerts for followers), Help (§4.8), or starting or extending Boost
   directly in CamAPS FX quiets Stuck high for the configured high snooze and swiping it away
   snoozes only Stuck high for the configured Swipe to snooze duration (when not Off), both
   without blocking Very high if glucose climbs past the Very high threshold; ignored, it
