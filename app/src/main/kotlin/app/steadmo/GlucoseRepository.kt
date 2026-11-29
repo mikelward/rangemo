@@ -828,6 +828,7 @@ class GlucoseRepository(
     @Synchronized
     fun onBolusTapped(grams: Int? = null, now: Long = clock()) {
         addEvent(HistoryEvent(now, EventType.MEAL_TAPPED, carbsGrams = grams?.toDouble()))
+        RestaurantReminders.recordMealActivity(appContext, now)
         sharing?.onCorrectiveAction(CorrectiveActionKind.BOLUS, now, _state.value)
     }
 
@@ -841,6 +842,9 @@ class GlucoseRepository(
             CorrectiveActionKind.BOLUS -> EventType.MEAL_TAPPED
         }
         addEvent(HistoryEvent(now, type))
+        if (kind == CorrectiveActionKind.BOLUS) {
+            RestaurantReminders.recordMealActivity(appContext, now)
+        }
         sharing?.onCorrectiveAction(kind, now, _state.value)
     }
 

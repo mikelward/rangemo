@@ -140,6 +140,12 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.play.services.location)
+    constraints {
+        implementation(libs.androidx.fragment) {
+            because("play-services-base pulls fragment 1.0.0; activity-compose requires >= 1.3.0")
+        }
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -125,8 +125,15 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] Pre-bolus prompt from reservation apps (OpenTable, Resy, SevenRooms, TheFork, Tock)
       when the table is ready or the booking is due (SPEC.md §4.19).
 - [ ] Check the reservation apps' real wording and package names from bug reports.
-- [ ] Pre-bolus prompt on arriving at a restaurant, by location (needs location permission,
-      likely in the background; find an approach that works offline, without saved places).
+- [x] Pre-bolus prompt on arriving at a restaurant, by location: opt-in offline 3-area
+      OpenStreetMap cache (~10 km around a ~5.5 km snapped grid), Play Services dynamic
+      geofencing (nearest 60 venues + exit/stopped bubble, LocationManager fallback),
+      stopped-only downloads and retries, 3-min dwell, and per-venue Ignore place (SPEC.md §4.22).
+- [ ] Mark current location as not a restaurant (e.g., from Settings while at home or work,
+      without waiting for a false prompt).
+- [ ] Check restaurant arrival on a real phone (background location flow, Play Services
+      dynamic geofence DWELL/EXIT delivery with app closed, live Overpass CSV download) and
+      complete the Play background-location declaration before a Play release (maintainer's call).
 - [x] Pre-bolus prompt when calendar meals and restaurant bookings start ("Dinner with
       Sam", "Reservation at ..."), opt-in with calendar access (SPEC.md §4.14).
 - [x] Weekly report: 7-day trends and recurring issues (overnight lows, time-of-day highs/lows,

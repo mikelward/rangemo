@@ -72,6 +72,7 @@ object DeliveryPrompts {
         }
         SteadmoLog.event("pre-bolus: %s %s; suggesting a pre-bolus", label, what)
         prefs.edit().putLong(key, now).apply()
+        RestaurantReminders.recordMealActivity(context, now)
         show()
     }
 }

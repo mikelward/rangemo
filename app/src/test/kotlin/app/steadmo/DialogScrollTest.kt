@@ -32,12 +32,16 @@ class DialogScrollTest {
         AboutDialog(version = "1.0", onSourceCode = {}, onDismiss = {})
     }
 
-    @Test fun mealReminder() = scrollsTo("restaurant booking") {
+    @Test fun mealReminder() = scrollsTo("Restaurant arrival") {
         MealReminderDialog(
             rules = listOf(app.steadmo.core.MealReminder.defaultRule()),
             onToggleRule = { _, _ -> }, onPickRuleTime = {}, onToggleRuleDay = { _, _ -> },
             onDeleteRule = {}, onAddRule = {}, onDismiss = {},
         )
+    }
+
+    @Test fun restaurantDisclosure() = scrollsTo("never sent") {
+        RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }
 
     @Test fun units() = scrollsTo(GlucoseUnit.entries.last().label) {

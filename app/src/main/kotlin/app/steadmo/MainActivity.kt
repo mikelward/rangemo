@@ -61,6 +61,30 @@ class MainActivity : ComponentActivity() {
                 }
             }.start()
         }
+    private var restaurantArrivalOn by mutableStateOf(false)
+    private var restaurantLocationAllowed by mutableStateOf(false)
+    private var restaurantBackgroundAllowed by mutableStateOf(false)
+    private var restaurantSummary by mutableStateOf("")
+    private var ignoredRestaurantCount by mutableStateOf(0)
+    private val requestBackgroundLocation =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            SteadmoLog.event("ui: background location %s", if (granted) "granted" else "refused")
+            refreshRestaurantState()
+            if (granted && RestaurantReminders.enabled(this)) {
+                RestaurantReminders.restore(this)
+            }
+        }
+    private val requestLocation =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val fine = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                RestaurantReminders.foregroundPermitted(this)
+            SteadmoLog.event("ui: location access %s", if (fine) "granted" else "refused")
+            RestaurantReminders.set(this, fine)
+            refreshRestaurantState()
+            if (fine && !RestaurantReminders.backgroundPermitted(this)) {
+                requestBackgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
     private var remindersOnTime by mutableStateOf(true)
     private var weeklyReportOn by mutableStateOf(true)
     private var weeklyReportDay by mutableStateOf(app.steadmo.core.WeeklyReportSchedule.DEFAULT_DAY)
@@ -235,6 +259,17 @@ class MainActivity : ComponentActivity() {
                         onAddMealRule = ::addMealRule,
                         calendarMealsOn = calendarMealsOn,
                         onCalendarMealsOn = ::setCalendarMeals,
+                        restaurantArrivalOn = restaurantArrivalOn,
+                        restaurantSummary = restaurantSummary,
+                        restaurantNeedsBackground = !restaurantBackgroundAllowed,
+                        restaurantLocationAllowed = restaurantLocationAllowed,
+                        ignoredRestaurantCount = ignoredRestaurantCount,
+                        onRestaurantArrivalOn = ::setRestaurantArrival,
+                        onAllowRestaurantBackground = ::requestRestaurantBackground,
+                        onClearIgnoredRestaurants = {
+                            RestaurantReminders.clearIgnoredPlaces(this)
+                            refreshRestaurantState()
+                        },
                         remindersOnTime = remindersOnTime,
                         onAllowRemindersOnTime = ::openExactAlarmSettings,
                         weeklyReportOn = weeklyReportOn,
@@ -403,6 +438,7 @@ class MainActivity : ComponentActivity() {
         dndBlocksAlarms = Reliability.dndBlocksAlarms(this)
         mealReminderRules = MealReminders.rules(this)
         calendarMealsOn = CalendarMealReminders.enabled(this) && CalendarMealReminders.permitted(this)
+        refreshRestaurantState()
         weeklyReportOn = WeeklyReports.enabled(this)
         weeklyReportDay = WeeklyReports.day(this)
         weeklyReportTime = WeeklyReports.time(this)
@@ -519,6 +555,33 @@ class MainActivity : ComponentActivity() {
         }
         CalendarMealReminders.set(this, on)
         calendarMealsOn = on
+    }
+
+    /** Turning restaurant arrival on asks for fine then background location after disclosure. */
+    private fun setRestaurantArrival(on: Boolean) {
+        if (on && !RestaurantReminders.foregroundPermitted(this)) {
+            requestLocation.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+            return
+        }
+        RestaurantReminders.set(this, on)
+        refreshRestaurantState()
+        if (on && !RestaurantReminders.backgroundPermitted(this)) {
+            requestRestaurantBackground()
+        }
+    }
+
+    private fun requestRestaurantBackground() {
+        requestBackgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }
+
+    private fun refreshRestaurantState() {
+        restaurantLocationAllowed = RestaurantReminders.foregroundPermitted(this)
+        restaurantArrivalOn = RestaurantReminders.enabled(this) && restaurantLocationAllowed
+        restaurantBackgroundAllowed = RestaurantReminders.backgroundPermitted(this)
+        restaurantSummary = RestaurantReminders.statusSummary(this)
+        ignoredRestaurantCount = RestaurantReminders.ignoredCount(this)
     }
 
     /** A local time in the phone's 12- or 24-hour format. */

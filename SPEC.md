@@ -391,6 +391,41 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
   never double-count readings, while `event` rows sit chronologically right between their
   surrounding readings.
 
+### 4.22 Restaurant arrival prompts
+
+Off by default (Primary mode only; suspended automatically in Follower mode). Turning on
+**Restaurant arrival** in ⋮ → Settings → Meal reminder shows a prominent disclosure explaining
+background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
+`ACCESS_BACKGROUND_LOCATION` so checks run when Steadmo is closed).
+
+- **Offline 3-area cache**: Steadmo downloads named eating venues (`restaurant`, `cafe`,
+  `fast_food`, `pub`, `food_court`, `biergarten`) within a 10 km radius of a coarse
+  grid-snapped center (`0.05°` ≈ 5.5 km) using compact 5-column OpenStreetMap Overpass CSV
+  (`~250 KB` gzipped even in central London, `$0/mo`, no API key, over cellular or Wi-Fi once
+  enabled). It keeps the 3 most recently used areas on disk (e.g. home, work, and a regular
+  outing; 7-day TTL) and loads only the active area into memory.
+- **Closed-app arrival via dynamic geofencing**: uses Google Play Services `GeofencingClient`
+  (exempt from Android's background location throttle, zero persistent notification) to register
+  up to 60 nearest non-ignored restaurants as `DWELL` geofences (65 m radius, 3-minute dwell)
+  plus one `EXIT` bubble (65 m–1.5 km, kept inside the 60-venue coverage radius) that re-centers
+  the 60 nearest venues as you move, paired with `PASSIVE_PROVIDER` updates. On devices without Play Services (or if geofencing is
+  unavailable), Steadmo falls back automatically to balanced-power `LocationManager` updates
+  with 45-minute background-tolerant gap windows.
+- **Stopped-only downloads and retries**: outside cached areas, Steadmo monitors a single 500 m
+  `EXIT` + `DWELL` (1-minute) bubble (or 150 m stationary fixes in fallback mode) so highway and
+  train travel makes zero downloads and zero retries — moving cancels any pending download. Once
+  you stop for at least 1 minute outside cached areas, Steadmo downloads that single snapped
+  area, immediately arms geofences around your latest position, and checks your latest position
+  (never an earlier spot you walked past). If Overpass is unreachable, retries happen only while
+  stopped (5, 10, 20 min backoff) or on your next stop.
+- **Arrival rules (100% offline)**: prompts after 3 minutes of dwell at a restaurant (preferring
+  the exact closest venue within 35 m when accurate coordinates are available so overlapping
+  urban geofences pick the right venue), at most once every 3 hours and suppressed for 60 minutes
+  after a Bolus tap or another meal prompt.
+- **Notification**: posts `"At <Name>?"` on the Reminders channel with **Bolus** (opens
+  CamAPS FX's carbs box, never confirms) and **Ignore place** (permanently ignores that OSM
+  venue ID; Settings shows `"Ignored places (N)"` with Clear).
+
 ### 4.15 Navigation
 
 ⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
@@ -569,17 +604,22 @@ notification" card, with a button to that channel's settings, until it is minimi
 Glucose and event history data stay on the device by default (`files/readings.csv` and
 `files/events.csv`, 90-day retention). Delivery apps' notifications are read on the
 device and not stored; so is the calendar, when calendar meals are on. Release builds declare
-`INTERNET` solely for optional, user-enabled follower sharing (`docs/SHARING.md`), which is
-off by default (making zero network requests until turned on). When enabled, snapshots
-(including the last 24 hours of readings and primary/CamAPS FX events) are
-encrypted end-to-end with AES-256-GCM before upload to the user's own HTTPS relay (48-hour
-TTL, deletable immediately via Stop & revoke), and all tokens, keys and invite links are
-kept out of `SteadmoLog` and bug reports. Debug builds also check GitHub's latest release tag
-(`HEAD .../releases/latest`) on app open, sending no glucose or user data. CamAPS FX shortcuts
-reads CamAPS FX's screens only (for shortcut navigation, active Boost/Ease-off timers, and
-confirmed bolus/carb amounts), and logs screen structure with digits masked. The
-only other way anything leaves is a bug report, weekly report, or CSV history export the user
-saves or shares themselves (§6, §4.16, §4.21).
+`INTERNET` solely for two optional, user-enabled features that are off by default (making zero
+network requests until turned on):
+- **Follower sharing** (`docs/SHARING.md`): snapshots (including the last 24 hours of readings
+  and primary/CamAPS FX events) are encrypted end-to-end with AES-256-GCM before upload to the
+  user's own HTTPS relay (48-hour TTL, deletable immediately via Stop & revoke), and all tokens,
+  keys and invite links are kept out of `SteadmoLog` and bug reports.
+- **Restaurant arrival prompts** (§4.22): downloads a 10 km list of public OpenStreetMap
+  eating venues around a coarse grid-snapped area (`~5.5 km` spacing) only when stopped
+  outside the 3 cached areas, sending no exact coordinates, travel routes, visit timestamps
+  or glucose; coordinates and venue names are kept out of `SteadmoLog` and bug reports.
+
+Debug builds also check GitHub's latest release tag (`HEAD .../releases/latest`) on app open,
+sending no glucose or user data. CamAPS FX shortcuts reads CamAPS FX's screens only (for
+shortcut navigation, active Boost/Ease-off timers, and confirmed bolus/carb amounts), and logs
+screen structure with digits masked. The only other way anything leaves is a bug report, weekly
+report, or CSV history export the user saves or shares themselves (§6, §4.16, §4.21).
 
 ## 6. Debug log and bug reports
 
@@ -605,6 +645,7 @@ Steadmo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
 `AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
-`FollowerEscalationPolicy`, `FollowerPollPolicy`, `SteadmoLog`. `:app`: the listener,
-repository, primary/follower sync, notifications, bug report and Compose UI. `relay/`:
-optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay (`docs/SHARING.md`).
+`FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `SteadmoLog`. `:app`:
+the listener, repository, primary/follower sync, notifications, bug report and Compose UI.
+`relay/`: optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay
+(`docs/SHARING.md`).
