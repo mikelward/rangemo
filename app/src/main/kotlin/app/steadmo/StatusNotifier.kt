@@ -100,6 +100,11 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 },
         )
         manager.createNotificationChannel(
+            // The quiet notification Android requires while Steadmo loops an alarm's sound itself.
+            NotificationChannel(CHANNEL_ALARM_SOUND, context.getString(R.string.channel_alarm_sound), NotificationManager.IMPORTANCE_LOW)
+                .apply { description = context.getString(R.string.channel_alarm_sound_description); setShowBadge(false) },
+        )
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = context.getString(R.string.channel_reminders_description) },
         )
@@ -768,15 +773,22 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             SteadmoLog.warning("notify: notifications aren't allowed; not posting %s", id)
             return false
         }
+        // An alarm keeps sounding until it's answered, even if another app's sound cuts it off:
+        // Steadmo loops it itself, so the notification sounds once, with re-posts every 30
+        // seconds as a backup in case the loop can't run.
+        val alarm = notification.flags and Notification.FLAG_INSISTENT != 0
+        if (alarm && AlarmSound.start(context)) {
+            notification.flags = notification.flags and Notification.FLAG_INSISTENT.inv()
+        }
         manager.notify(id, notification)
-        // An alarm keeps sounding until it's answered, even if another app's sound cuts it off.
-        if (notification.flags and Notification.FLAG_INSISTENT != 0) {
+        if (alarm) {
             val now = clock()
             val expiresAt = if (notification.timeoutAfter > 0) now + notification.timeoutAfter else Long.MAX_VALUE
             AlarmRepeat.arm(context, id, expiresAt, now)
         }
         return true
     }
+
 
     private fun arrowBitmap(arrow: TrendArrow?, color: Int): Bitmap {
         val drawable = context.getDrawable(arrow.drawable())!!.mutate()
@@ -809,6 +821,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_LOW_TEST = 13
         const val ID_VERY_HIGH_TEST = 14
         const val ID_HIGH_TEST = 15
+        const val ID_ALARM_SOUND = 16
+        const val CHANNEL_ALARM_SOUND = "alarm_sound"
         const val CHANNEL_REMINDERS = "reminders"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */

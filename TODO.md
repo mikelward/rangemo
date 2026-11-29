@@ -104,6 +104,9 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       60 min Stuck high, 60 min snooze) and check Very high in Do Not Disturb on a real phone.
 - [x] Full-screen urgent low after 5 ignored minutes, over the lock screen, with Treated
       and OK (maintainer's call; SPEC.md §4.8).
+- [ ] Play policy check for the `systemExempted` foreground service that loops alarm
+      sounds (Play Console foreground service declaration) before a Play release.
+- [ ] Check on a real phone that an alarm keeps looping when CamAPS FX's alert sounds over it.
 - [ ] Play policy check for `USE_FULL_SCREEN_INTENT` before a Play release (Play grants it
       by default only to alarm and calling apps).
 - [x] In-app Settings → Test alerts for each tier (Urgent low, Low, Very high, Stuck high)
