@@ -100,11 +100,17 @@ encryption):
 - `readings`: last 24 hours of `(timeMillis, mmol, bound)` — keeps the 3-hour graph and
   Stuck-high duration intact even after the follower was offline or freshly paired (~288
   readings)
-- `status` & `statusTime`: CamAPS FX Auto mode (`On`, `Off`, `Attempting`)
+- `autoMode` & `statusTime`: CamAPS FX Auto mode (`On`, `Off`, `Attempting`)
 - `activeMode`: optional `(mode: BOOST | EASE_OFF, endsAt)`
 - `treatments`: *Treated* timestamps from the last 24 hours
-- `primaryAck`: optional lightweight status (`treatedAt`, `lowAckAt`, `urgentLowAckAt`,
-  `highAckAt`) so a parent can see whether the user is awake and responding
+- `activeAlerts`: timestamps when each unanswered alert started ringing on Primary
+  (`urgentLowSince`, `lowSince`, `veryHighSince`, `stuckHighSince`). Cleared only when the
+  user takes a **corrective action** or glucose recovers — **dismissing/swiping an alert does
+  not clear it**.
+- `lastAction`: optional latest corrective action (`TREATED`, `EASE_OFF`, `BOOST`, `BOLUS` +
+  timestamp).
+- `helpRequestedAt`: optional timestamp when the user tapped **Help** on an alert to notify
+  followers immediately.
 
 ### Minimal relay HTTP contract
 
@@ -157,9 +163,10 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
 ## 5. Sync cadence and Doze reliability
 
 - **Primary uploads:** triggered whenever `GlucoseRepository` accepts a new reading, Auto
-  mode change, Boost/Ease-off change, or *Treated* tap. Runs asynchronously with backoff on
-  transient failures; because every upload sends the full 24-hour snapshot, temporary offline
-  periods self-heal on the next upload with no per-reading queue drift.
+  mode change, Boost/Ease-off change, active-alert start/clear, corrective action (*Treated*,
+  *Ease-off*, *Boost*, *Bolus*), or **Help** tap. Runs asynchronously with backoff on transient
+  failures; because every upload sends the full 24-hour snapshot, temporary offline periods
+  self-heal on the next upload with no per-reading queue drift.
 - **Follower polling and Android Doze:**
   - `Alarms.set` uses `setExactAndAllowWhileIdle`, which Android Doze throttles to **at most
     once every 9 minutes per app** unless the user sets Steadmo to **Unrestricted battery**
@@ -167,31 +174,57 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
     allow-while-idle alarm alongside polling would also compete for that same quota.
   - **Consolidated wake-up (no `SignalWatch` contention):** in Follower mode, the separate
     `SignalWatch` alarm is not scheduled; instead, `FollowerSyncReceiver` runs
-    `Heartbeat.check` after every poll attempt (whether the fetch succeeded, returned `304`,
-    or failed) and on app start / reboot, so polling never starves the 15-minute Signal loss
-    check.
+    `Heartbeat.check` and `FollowerEscalationPolicy.evaluate` after every poll attempt (whether
+    the fetch succeeded, returned `304`, or failed) and on app start / reboot, so polling never
+    starves the 15-minute Signal loss check or the 5-minute escalation check.
   - **With Unrestricted battery (required prerequisite for 5-minute idle cadence):** Steadmo
     already checks `isIgnoringBatteryOptimizations` and links to battery settings without
     declaring `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`SPEC.md` §4.17). With Unrestricted
     battery enabled, Doze does not throttle `setExactAndAllowWhileIdle`, so after receiving a
     reading at time `T`, Follower schedules its next fetch for `T + 5m 20s`, with retries at
     `+30s`, `+60s`, `+2m`, then every `2m` until a new reading arrives or Signal loss fires at
-    15 minutes. Follower setup and the home-screen warning card call out Unrestricted battery
-    as required for timely alerts.
+    15 minutes. When an unanswered alert is pending escalation at `E`, Follower clamps its next
+    check to `E + 10s` so it verifies right on time whether a corrective action arrived.
   - **Without Unrestricted battery (Doze fallback):** `FollowerPollPolicy` spaces idle fetches
     to at least 9 minutes rather than scheduling sub-9-minute retries that Doze will defer
     (so readings can lag up to ~9 minutes and Signal loss can trigger around 15–18 minutes in
     deep Doze), while the home screen warns that alerts may be delayed.
   - `BootReceiver` re-arms the follower poll alarm on `BOOT_COMPLETED` and
     `MY_PACKAGE_REPLACED` (`SPEC.md` §4.17).
-  - **Why no FCM / foreground WebSocket in v1:** avoids Google Play Services / Firebase SDK
-    dependencies, keeps Steadmo 100% Apache 2.0 and reproducible from source, avoids sending
-    device tokens or alert timing metadata to Google, and avoids a new persistent foreground
-    service for Play review. If 5-minute idle delivery without Unrestricted battery (or
-    sub-minute *Treated* sync) is wanted later, push wake-ups (UnifiedPush or FCM) can trigger
-    the same `SyncSource` fetch.
+  - **Push wake-ups for instant Help / escalations:** v1 avoids Google Play Services / Firebase
+    SDK dependencies and persistent foreground services, so **Help** arrives on the follower's
+    next poll (within ~5 minutes with Unrestricted battery). Adding optional push wake-ups
+    (UnifiedPush or FCM) strictly for **Help** and unanswered escalations is the natural next
+    step for <2-second delivery.
 
 ## 6. Follower UI and alert behavior
+
+### Unanswered-alert escalation and Help (default)
+
+Instead of waking a parent or spouse for every alert the user is already handling, Follower
+mode defaults to **escalating only when the patient asks for Help or hasn't taken a corrective
+action**:
+
+- **Help button (notify + dial):** When sharing is enabled on Primary, Urgent low and Low
+  notifications (and the full-screen Urgent low screen) include a **Help** action that
+  immediately publishes `helpRequestedAt` so followers alarm right away without waiting for the
+  escalation timer — and, if a family phone number is configured, also opens the phone dialer
+  (`ACTION_DIAL`, needing no `CALL_PHONE` permission) prefilled with that number. Follower's
+  escalated notifications likewise offer a **Call** action (`ACTION_DIAL`) when a number is
+  configured.
+- **Default escalation:** Escalate **Urgent low** if no corrective action is recorded within
+  **5 minutes** (configurable: Immediate, 5 min, 10 min, or Off; Low, Very high, and Stuck
+  high are Off by default and optionally configurable with a delay or Immediate for parents of
+  younger kids).
+- **Corrective actions only:**
+  - Urgent low / Low: **Treated** or **Ease-off** (or glucose recovering above threshold).
+  - Very high / Stuck high: **Boost** (tapped in Steadmo or observed active in CamAPS FX) or
+    **Bolus** (or glucose recovering below threshold).
+  - **Dismissing / swiping away an alert on Primary does NOT count as a corrective action** and
+    does not cancel the escalation timer.
+- **Fail-safe if Primary goes offline:** Once Follower sees an active `urgentLowSince = T`, it
+  still escalates at `T + 5 min` if no corrective action or recovery arrives (even if the
+  primary phone loses network or battery dies).
 
 ### Reused from Primary
 
@@ -201,9 +234,8 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
   CamAPS FX action buttons).
 - Read-only home screen widget and Glucose Quick Settings tile.
 - Local 14-day `readings.csv` and Weekly report.
-- Full alert suite (`UrgentLow`, `LowAlert`, `HighAlert`, `VeryHigh`, `AlertPolicy`,
-  `AlarmSoundService` looping tones, DND bypass, full-screen Urgent low) using the
-  **follower's own** configurable thresholds, display unit, and snooze settings.
+- Alarm audio pipeline (`AlarmSoundService` looping tones, DND bypass, full-screen Urgent low)
+  using the **follower's own** display unit and escalation/alert settings.
 
 ### Changed or hidden in Follower mode
 
@@ -218,7 +250,7 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
     fresh reading.
   - *"Can't reach relay for 15 min"* — follower is offline or relay returned errors.
 - **Primary activity context:** Follower displays when Primary tapped *Treated* (tick on
-  graph + *"Treated X min ago"* in status/alert text) and holds off rise alerts for 45 min.
+  graph + *"Treated X min ago"* in status/alert text).
 
 ## 7. Privacy, permissions, and Play policy impact
 
@@ -242,41 +274,49 @@ sign-off before implementation and before any Google Play release:
    - Uses the existing `SCHEDULE_EXACT_ALARM` + `systemExempted` alarm-sound service already
      tracked in `TODO.md` for Play review, plus the existing user-guided Unrestricted battery
      check (`SPEC.md` §4.17, without declaring `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) for
-     5-minute idle polling. Consolidating Signal loss into the follower poll cycle preserves
-     Doze alarm quota and avoids adding a new persistent foreground service in v1.
+     5-minute idle polling. Consolidating Signal loss and escalation checks into the follower
+     poll cycle preserves Doze alarm quota and avoids adding a new persistent foreground
+     service in v1.
 
-## 8. Open product decisions (confirm before building)
+## 8. Decided and open product choices
 
-1. **Primary *Treated* vs Follower alarms:** When Primary taps *Treated*, should Follower's
-   active Low / Urgent low alarm quiet automatically, or stay sounding until the follower
-   dismisses it while showing *"Treated at HH:MM"*?
-2. **Multiple followers in v1:** Support per-follower revocable `readToken`s from day one, or
+### Decided
+
+- **Unanswered-alert escalation:** Follower defaults to escalating an Urgent low after 5
+  minutes without a **corrective action** (*Treated* or *Ease-off*; *Boost* or *Bolus* for
+  highs). Dismissing or swiping an alert on Primary does **not** count as a corrective action.
+
+### Still open (confirm before PR 3 / PR 4)
+
+1. **Multiple followers in v1:** Support per-follower revocable `readToken`s from day one, or
    start with a single shared read token per channel?
-3. **Single APK vs separate flavor:** Plan assumes one APK with a Primary / Follower mode
+2. **Single APK vs separate flavor:** Plan assumes one APK with a Primary / Follower mode
    switch (simplest maintenance and single Play listing). Confirm.
-4. **QR scanning in v1:** Start with QR code display + copy/paste invite URI (zero new
+3. **QR scanning in v1:** Start with QR code display + copy/paste invite URI (zero new
    permissions beyond `INTERNET`), or include an in-app camera QR scanner (`CAMERA` + ZXing)
    in v1?
-5. **Primary upload-failure visibility:** Silent warning card on Primary's home screen when
+4. **Primary upload-failure visibility:** Silent warning card on Primary's home screen when
    uploads fail for >15 min, or also a notification?
-6. **Follower idle delivery:** Confirm starting with Unrestricted-battery-backed polling
+5. **Follower idle delivery:** Confirm starting with Unrestricted-battery-backed polling
    (Doze-safe ≥9-min fallback when restricted, zero Play Services), or add push wake-ups
    (UnifiedPush or FCM) in v1?
 
 ## 9. Proposed implementation order
 
-1. **PR 1 (`:core`):** `SharedSnapshot` model & JSON codec, `E2eeCrypto` (AES-256-GCM + AAD +
-   replay guard), `SyncPublisher` / `SyncSource` interfaces, `FollowerPollPolicy`, and unit
-   tests (≥95% line coverage).
+1. **PR 1 (`:core`):** `SharedSnapshot` model & JSON/GZIP codec, `SharingCrypto` (AES-256-GCM +
+   AAD + replay guard), `SyncPublisher` / `SyncSource` interfaces, `FollowerEscalationPolicy`
+   (corrective-action-only escalation), `FollowerPollPolicy`, and unit tests (≥95% line
+   coverage).
 2. **PR 2 (`relay/`):** Minimal Cloudflare Worker + Durable Object E2EE relay (`PUT`/`GET`/
    `DELETE`, SHA-256 token checks, 48-hour TTL, 32 KB limit), automated tests, and deploy
    docs.
-3. **PR 3 (`:app` Primary sharing):** `INTERNET` permission in main manifest,
-   `E2eeRelayClient`, upload hook in `GlucoseRepository`, Settings → Share with follower UI
-   (URL, QR display, copy invite link, revoke), log redaction, unit tests, and light/dark
-   screenshots.
+3. **PR 3 (`:app` Primary sharing):** `INTERNET` permission in main manifest (after Play Data
+   Safety sign-off), `E2eeRelayClient`, upload hook in `GlucoseRepository`, Settings → Share
+   with follower UI (URL, QR display, copy invite link, revoke), log redaction, unit tests, and
+   light/dark screenshots.
 4. **PR 4 (`:app` Follower mode):** Primary/Follower mode onboarding and switching, read-only
-   Home/Widget/Live Update/Tile views, `FollowerSyncReceiver` cadence-aligned polling +
-   `BootReceiver` wiring, distinct Signal loss states, unit tests, and light/dark screenshots.
+   Home/Widget/Live Update/Tile views, `FollowerSyncReceiver` consolidated polling + escalation
+   + `Heartbeat.check` + `BootReceiver` wiring, distinct Signal loss states, unit tests, and
+   light/dark screenshots.
 5. **Follow-ups (as needed):** In-app QR camera scanner; optional `NightscoutSyncAdapter`
    implementing `SyncPublisher` / `SyncSource`.
