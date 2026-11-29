@@ -50,6 +50,9 @@ jobs:
       - name: Core tests, without Android
         run: ./gradlew :core:test
 
+      - name: Relay tests
+        run: node --test relay/test/*.test.mjs
+
       - name: Unit tests and screenshots
         # Re-records every screenshot; the drift check below fails if any changed.
         run: ./gradlew test -Proborazzi.test.record=true
