@@ -427,6 +427,12 @@ stretches without opening Steadmo:
     permission; opens battery optimization settings, falling back to App info).
   - "Pause app activity if unused" enabled (`PackageManager.isAutoRevokeWhitelisted`;
     opens unused-app restrictions / App info).
+  - In Follower mode, permission and reliability prompts (notifications, silenced alerts,
+    full-screen alerts, exact alarms, battery optimization, unused-app restrictions) are
+    optional and dismissible via **Not now** (and restorable from Settings); only disabled
+    channels for enabled Follower alert tiers are checked, and background/alarm checks wait
+    until paired and stay hidden if the follower declined notifications. Relay connection
+    failures remain visible.
 
 ### 4.18 High and very high
 

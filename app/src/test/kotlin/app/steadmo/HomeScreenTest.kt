@@ -120,8 +120,9 @@ class HomeScreenTest {
 
     @Test fun `asks for access it lacks`() {
         show(GlucoseState(), listener = false, notifications = false)
-        compose.onNodeWithText("Allow notification access").assertIsDisplayed()
-        compose.onNodeWithText("Allow notifications").assertIsDisplayed()
+        compose.onNodeWithText("Following someone instead?").assertIsDisplayed()
+        compose.onNodeWithText("Allow notification access").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Allow notifications").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Waiting for CamAPS FX. In CamAPS FX's notification settings, turn on My diabetes info.")
             .performScrollTo().assertIsDisplayed()
     }
@@ -711,5 +712,45 @@ class HomeScreenTest {
         assertEquals(1, appOpened)
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("CamAPS FX notification settings").assertDoesNotExist()
+    }
+
+    @Test fun `Follower HomeScreen allows dismissing single reliability and full-screen prompts while keeping relay failures`() {
+        var dismissedFullScreen = 0
+        var dismissedReliability = 0
+        val failingFollower = FollowerUiState(
+            mode = AppMode.FOLLOWER,
+            paired = true,
+            personName = "Alex",
+            consecutiveNetworkFailures = FollowerUiState.FAILURE_WARNING_THRESHOLD,
+            lastError = "offline",
+        )
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                HomeScreen(
+                    state = Samples.rising().copy(followerMode = true, followingName = "Alex"),
+                    listenerAllowed = false,
+                    notificationsAllowed = true,
+                    onAllowListener = {},
+                    onAllowNotifications = {},
+                    onOpenCamaps = {},
+                    onMeal = {},
+                    fullScreenAllowed = false,
+                    batteryUnrestricted = false,
+                    followerState = failingFollower,
+                    onDismissFollowerFullScreen = { dismissedFullScreen++ },
+                    onDismissFollowerReliability = { dismissedReliability++ },
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Can't reach sharing relay").assertExists()
+        compose.onNodeWithText("Let urgent lows fill the screen").assertExists()
+        compose.onNodeWithText("Keep Steadmo running").assertExists()
+        // Dismiss both full-screen and single-issue reliability card; relay failure stays.
+        compose.onAllNodesWithText("Not now")[0].performScrollTo().performClick()
+        compose.onAllNodesWithText("Not now")[1].performScrollTo().performClick()
+        assertEquals(1, dismissedFullScreen)
+        assertEquals(1, dismissedReliability)
     }
 }

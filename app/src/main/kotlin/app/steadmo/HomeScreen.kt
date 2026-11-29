@@ -139,9 +139,14 @@ fun HomeScreen(
     sharingFailing: Boolean = false,
     onOpenSharingSettings: () -> Unit = {},
     followerState: FollowerUiState = FollowerUiState(),
+    followerDismissed: FollowerDismissedPrompts = FollowerDismissedPrompts(),
     onFollowSomeone: () -> Unit = {},
     onRefreshFollower: () -> Unit = {},
     onOpenFollowerSettings: () -> Unit = {},
+    onDismissFollowerNotifications: () -> Unit = {},
+    onDismissFollowerAlertsSilenced: () -> Unit = {},
+    onDismissFollowerFullScreen: () -> Unit = {},
+    onDismissFollowerReliability: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
 ) {
@@ -180,6 +185,14 @@ fun HomeScreen(
             if (showingAbout) {
                 AboutDialog(version = version, onSourceCode = onSourceCode, onDismiss = { showingAbout = false })
             }
+            if (!isFollower && !listenerAllowed && state.latest == null) {
+                SetupCard(
+                    "Following someone instead?",
+                    "Follow a family member's glucose and unanswered urgent alerts without CamAPS FX on this phone.",
+                    "Follow someone",
+                    onFollowSomeone,
+                )
+            }
             if (!isFollower && suggestShortcuts) {
                 SetupCard(
                     "Go straight to CamAPS FX's screens",
@@ -211,7 +224,7 @@ fun HomeScreen(
                     onSecondary = onOpenAppInfo,
                 )
             }
-            if (!notificationsAllowed) {
+            if (!notificationsAllowed && (!isFollower || !followerDismissed.notifications)) {
                 SetupCard(
                     "Allow notifications",
                     if (isFollower) {
@@ -221,24 +234,21 @@ fun HomeScreen(
                     },
                     "Allow",
                     onAllowNotifications,
+                    secondaryAction = if (isFollower) "Not now" else null,
+                    onSecondary = onDismissFollowerNotifications,
                 )
-            } else if (alertsSilenced) {
+            } else if (notificationsAllowed && alertsSilenced && (!isFollower || !followerDismissed.alertsSilenced)) {
                 SetupCard(
                     "Alerts are silenced",
                     "Steadmo's alerts won't sound, including when glucose stops coming. Set Alerts to Default.",
                     "Open settings",
                     onOpenAlertSettings,
+                    secondaryAction = if (isFollower) "Not now" else null,
+                    onSecondary = onDismissFollowerAlertsSilenced,
                 )
             }
-            if (!isFollower && !listenerAllowed && state.latest == null) {
-                SetupCard(
-                    "Following someone instead?",
-                    "Follow a family member's glucose and unanswered urgent alerts without CamAPS FX on this phone.",
-                    "Follow someone",
-                    onFollowSomeone,
-                )
-            }
-            if (notificationsAllowed && !fullScreenAllowed) {
+            val showFollowerOptionalChecks = !isFollower || followerState.paired
+            if (notificationsAllowed && !fullScreenAllowed && showFollowerOptionalChecks && (!isFollower || !followerDismissed.fullScreen)) {
                 SetupCard(
                     "Let urgent lows fill the screen",
                     if (isFollower) {
@@ -248,138 +258,151 @@ fun HomeScreen(
                     },
                     "Allow",
                     onAllowFullScreen,
+                    secondaryAction = if (isFollower) "Not now" else null,
+                    onSecondary = onDismissFollowerFullScreen,
                 )
             }
-            val reliabilityIssues = buildList {
-                if (!isFollower && listenerAllowed && !state.listenerConnected) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Disconnected from CamAPS FX",
-                            body = "Notification access is on, but Android isn't connected to CamAPS FX's notification.",
-                            action = "Reconnect",
-                            onAction = onReconnectListener,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (notificationsAllowed && urgentLowSilenced) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Urgent low alarm is silenced",
-                            body = "Steadmo's urgent low alarm won't sound. Set Urgent low to High.",
-                            action = "Urgent low settings",
-                            onAction = onOpenUrgentLowSettings,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (notificationsAllowed && lowSilenced) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Low alarm is silenced",
-                            body = "Steadmo's low alarm won't sound. Set Low to High.",
-                            action = "Low settings",
-                            onAction = onOpenLowSettings,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (notificationsAllowed && veryHighSilenced) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Very high alarm is silenced",
-                            body = "Steadmo's very high alarm won't sound. Set Very high to High.",
-                            action = "Very high settings",
-                            onAction = onOpenVeryHighSettings,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (notificationsAllowed && alarmVolumeMuted) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Alarm volume is muted",
-                            body = "Low, urgent low and very high alarms use the alarm volume and won't be heard while it's at zero.",
-                            action = "Sound settings",
-                            onAction = onOpenSoundSettings,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (notificationsAllowed && dndBlocksAlarms) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Do Not Disturb blocks alarms",
-                            body = "Urgent low alarms won't sound while Do Not Disturb blocks alarms. Allow alarms in Do Not Disturb.",
-                            action = "Do Not Disturb",
-                            onAction = onOpenDndSettings,
-                            urgent = true,
-                        ),
-                    )
-                }
-                if (!exactAlarmsAllowed) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Allow exact alarms",
-                            body = if (isFollower) {
-                                "Without Alarms & reminders, background checks and escalated alerts can be delayed."
-                            } else {
-                                "Without Alarms & reminders, signal-loss alerts, hypo rechecks and meal reminders can be up to an hour late."
-                            },
-                            action = "Allow alarms",
-                            onAction = onAllowExactAlarms,
-                        ),
-                    )
-                }
-                if (!batteryUnrestricted) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Keep Steadmo running",
-                            body = if (isFollower) {
-                                "Battery optimization limits background checks to every 9 minutes in Doze. Set Battery to Unrestricted."
-                            } else {
-                                "Battery optimization can delay alerts and reminders. Set Battery to Unrestricted."
-                            },
-                            action = "Battery settings",
-                            onAction = onOpenBatterySettings,
-                        ),
-                    )
-                }
-                if (!unusedAppRestrictionsDisabled) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Keep Steadmo active when unused",
-                            body = "Android pauses apps you rarely open and revokes their permissions. Turn off Pause app activity if unused.",
-                            action = "App settings",
-                            onAction = onOpenUnusedAppSettings,
-                        ),
-                    )
-                }
-                if (!isFollower && sharingFailing) {
-                    add(
-                        ReliabilityIssue(
-                            title = "Follower sharing can't reach relay",
-                            body = "Recent uploads failed. Followers may not get live readings or alerts.",
-                            action = "Sharing settings",
-                            onAction = onOpenSharingSettings,
-                        ),
-                    )
-                }
-                if (isFollower && followerState.relayFailing) {
-                    add(
+            if (isFollower && followerState.relayFailing) {
+                ReliabilityBanner(
+                    listOf(
                         ReliabilityIssue(
                             title = "Can't reach sharing relay",
                             body = "Recent checks failed${followerState.lastError?.let { " ($it)" } ?: ""}. Readings and alerts may be out of date.",
                             action = "Connection settings",
                             onAction = onOpenFollowerSettings,
                         ),
-                    )
+                    ),
+                )
+            }
+            val includeReliabilityChecks = !isFollower || (followerState.paired && !followerDismissed.reliability)
+            val includeFollowerBackgroundChecks = !isFollower || notificationsAllowed || !followerDismissed.notifications
+            val reliabilityIssues = if (!includeReliabilityChecks) {
+                emptyList()
+            } else {
+                buildList {
+                    if (!isFollower && listenerAllowed && !state.listenerConnected) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Disconnected from CamAPS FX",
+                                body = "Notification access is on, but Android isn't connected to CamAPS FX's notification.",
+                                action = "Reconnect",
+                                onAction = onReconnectListener,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (notificationsAllowed && urgentLowSilenced) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Urgent low alarm is silenced",
+                                body = "Steadmo's urgent low alarm won't sound. Set Urgent low to High.",
+                                action = "Urgent low settings",
+                                onAction = onOpenUrgentLowSettings,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (notificationsAllowed && lowSilenced && (!isFollower || followerState.alertConfig.lowDelayMinutes != null)) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Low alarm is silenced",
+                                body = "Steadmo's low alarm won't sound. Set Low to High.",
+                                action = "Low settings",
+                                onAction = onOpenLowSettings,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (notificationsAllowed && veryHighSilenced && (!isFollower || followerState.alertConfig.veryHighDelayMinutes != null)) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Very high alarm is silenced",
+                                body = "Steadmo's very high alarm won't sound. Set Very high to High.",
+                                action = "Very high settings",
+                                onAction = onOpenVeryHighSettings,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (notificationsAllowed && alarmVolumeMuted) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Alarm volume is muted",
+                                body = "Low, urgent low and very high alarms use the alarm volume and won't be heard while it's at zero.",
+                                action = "Sound settings",
+                                onAction = onOpenSoundSettings,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (notificationsAllowed && dndBlocksAlarms) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Do Not Disturb blocks alarms",
+                                body = "Urgent low alarms won't sound while Do Not Disturb blocks alarms. Allow alarms in Do Not Disturb.",
+                                action = "Do Not Disturb",
+                                onAction = onOpenDndSettings,
+                                urgent = true,
+                            ),
+                        )
+                    }
+                    if (includeFollowerBackgroundChecks && !exactAlarmsAllowed) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Allow exact alarms",
+                                body = if (isFollower) {
+                                    "Without Alarms & reminders, background checks and escalated alerts can be delayed."
+                                } else {
+                                    "Without Alarms & reminders, signal-loss alerts, hypo rechecks and meal reminders can be up to an hour late."
+                                },
+                                action = "Allow alarms",
+                                onAction = onAllowExactAlarms,
+                            ),
+                        )
+                    }
+                    if (includeFollowerBackgroundChecks && !batteryUnrestricted) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Keep Steadmo running",
+                                body = if (isFollower) {
+                                    "Battery optimization limits background checks to every 9 minutes in Doze. Set Battery to Unrestricted."
+                                } else {
+                                    "Battery optimization can delay alerts and reminders. Set Battery to Unrestricted."
+                                },
+                                action = "Battery settings",
+                                onAction = onOpenBatterySettings,
+                            ),
+                        )
+                    }
+                    if (includeFollowerBackgroundChecks && !unusedAppRestrictionsDisabled) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Keep Steadmo active when unused",
+                                body = "Android pauses apps you rarely open and revokes their permissions. Turn off Pause app activity if unused.",
+                                action = "App settings",
+                                onAction = onOpenUnusedAppSettings,
+                            ),
+                        )
+                    }
+                    if (!isFollower && sharingFailing) {
+                        add(
+                            ReliabilityIssue(
+                                title = "Follower sharing can't reach relay",
+                                body = "Recent uploads failed. Followers may not get live readings or alerts.",
+                                action = "Sharing settings",
+                                onAction = onOpenSharingSettings,
+                            ),
+                        )
+                    }
                 }
             }
             if (reliabilityIssues.isNotEmpty()) {
-                ReliabilityBanner(reliabilityIssues)
+                ReliabilityBanner(
+                    reliabilityIssues,
+                    onDismiss = if (isFollower) onDismissFollowerReliability else null,
+                )
             }
-            if (notificationsAllowed && !liveUpdatesAllowed) {
+            if (notificationsAllowed && !liveUpdatesAllowed && showFollowerOptionalChecks) {
                 SetupCard(
                     "Allow Live Updates",
                     "Out-of-range glucose won't show in the status bar chip until Live Updates are allowed.",
@@ -977,6 +1000,16 @@ private fun SetupCard(
     }
 }
 
+/** Optional Follower mode permission prompts the user chose to skip ("Not now"). */
+data class FollowerDismissedPrompts(
+    val notifications: Boolean = false,
+    val alertsSilenced: Boolean = false,
+    val fullScreen: Boolean = false,
+    val reliability: Boolean = false,
+) {
+    val any: Boolean get() = notifications || alertsSilenced || fullScreen || reliability
+}
+
 private data class ReliabilityIssue(
     val title: String,
     val body: String,
@@ -989,10 +1022,11 @@ private data class ReliabilityIssue(
  * Surfaces reliability issues at the top of the home screen with a warning border
  * and icon. One issue shows directly; two or more collapse into an expandable
  * banner so warnings stay first without pushing the glucose reading below the fold
- * (SPEC.md §4.17).
+ * (SPEC.md §4.17). In Follower mode, [onDismiss] lets the user skip optional
+ * permission prompts cleanly.
  */
 @Composable
-private fun ReliabilityBanner(issues: List<ReliabilityIssue>) {
+private fun ReliabilityBanner(issues: List<ReliabilityIssue>, onDismiss: (() -> Unit)? = null) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1011,7 +1045,13 @@ private fun ReliabilityBanner(issues: List<ReliabilityIssue>) {
                     Text(issue.title, style = MaterialTheme.typography.titleMedium)
                 }
                 Text(issue.body, style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = issue.onAction) { Text(issue.action) }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(onClick = issue.onAction) { Text(issue.action) }
+                    onDismiss?.let { OutlinedButton(onClick = it) { Text("Not now") } }
+                }
             }
             return@Card
         }
@@ -1040,7 +1080,18 @@ private fun ReliabilityBanner(issues: List<ReliabilityIssue>) {
                     }
                     Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Review") }
+                if (onDismiss == null) {
+                    Button(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Review") }
+                }
+            }
+            if (onDismiss != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Review") }
+                    OutlinedButton(onClick = onDismiss) { Text("Not now") }
+                }
             }
             if (expanded) {
                 androidx.compose.material3.HorizontalDivider()

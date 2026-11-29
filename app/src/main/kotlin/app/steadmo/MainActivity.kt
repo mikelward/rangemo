@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private var unusedAppRestrictionsDisabled by mutableStateOf(true)
     private var liveUpdatesAllowed by mutableStateOf(true)
     private var liveUpdatesDismissed by mutableStateOf(false)
+    private var followerDismissed by mutableStateOf(FollowerDismissedPrompts())
     private var mealReminderRules by mutableStateOf(listOf(app.steadmo.core.MealReminder.defaultRule()))
     private var calendarMealsOn by mutableStateOf(false)
     private val requestCalendar =
@@ -54,7 +55,12 @@ class MainActivity : ComponentActivity() {
     private var pendingInviteUri by mutableStateOf<String?>(null)
 
     private val requestNotifications =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsAllowed = it }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationsAllowed = granted
+            if (!granted && follower.isFollowerMode()) {
+                dismissFollowerPrompt(KEY_FOLLOWER_NOTIFICATIONS_DISMISSED)
+            }
+        }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -213,6 +219,8 @@ class MainActivity : ComponentActivity() {
                         onSaveFollowerDetails = follower::setPersonDetails,
                         onStopFollowing = follower::stopFollowing,
                         onSetFollowerAlertConfig = follower::setAlertConfig,
+                        followerPromptsDismissed = followerDismissed.any || liveUpdatesDismissed,
+                        onResetFollowerPrompts = ::resetFollowerDismissedPrompts,
                         initialInviteUri = inviteDraft,
                         initialDialog = settingsInitialDialog,
                     )
@@ -286,6 +294,7 @@ class MainActivity : ComponentActivity() {
                         screen = Screen.SETTINGS
                     },
                     followerState = followerState,
+                    followerDismissed = followerDismissed,
                     onFollowSomeone = {
                         follower.enterFollowerModeUnpaired()
                         settingsInitialDialog = SETTINGS_DIALOG_FOLLOWER_CONNECTION
@@ -296,6 +305,10 @@ class MainActivity : ComponentActivity() {
                         settingsInitialDialog = SETTINGS_DIALOG_FOLLOWER_CONNECTION
                         screen = Screen.SETTINGS
                     },
+                    onDismissFollowerNotifications = { dismissFollowerPrompt(KEY_FOLLOWER_NOTIFICATIONS_DISMISSED) },
+                    onDismissFollowerAlertsSilenced = { dismissFollowerPrompt(KEY_FOLLOWER_ALERTS_SILENCED_DISMISSED) },
+                    onDismissFollowerFullScreen = { dismissFollowerPrompt(KEY_FOLLOWER_FULL_SCREEN_DISMISSED) },
+                    onDismissFollowerReliability = { dismissFollowerPrompt(KEY_FOLLOWER_RELIABILITY_DISMISSED) },
                 )
             }
         }
@@ -342,6 +355,7 @@ class MainActivity : ComponentActivity() {
         liveUpdatesAllowed = Reliability.liveUpdatesAllowed(this)
         val uiPrefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
         liveUpdatesDismissed = uiPrefs.getBoolean(KEY_LIVE_UPDATES_DISMISSED, false)
+        followerDismissed = loadFollowerDismissed(uiPrefs)
         suggestShortcuts = !shortcutsOn && !uiPrefs.getBoolean(KEY_SHORTCUTS_DISMISSED, false)
         SteadmoLog.event(
             "ui: resumed; notification access %s, notifications %s, CamAPS FX shortcuts %s, alerts silenced %s, " +
@@ -376,6 +390,36 @@ class MainActivity : ComponentActivity() {
         liveUpdatesDismissed = true
     }
 
+    private fun loadFollowerDismissed(prefs: android.content.SharedPreferences) = FollowerDismissedPrompts(
+        notifications = prefs.getBoolean(KEY_FOLLOWER_NOTIFICATIONS_DISMISSED, false),
+        alertsSilenced = prefs.getBoolean(KEY_FOLLOWER_ALERTS_SILENCED_DISMISSED, false),
+        fullScreen = prefs.getBoolean(KEY_FOLLOWER_FULL_SCREEN_DISMISSED, false),
+        reliability = prefs.getBoolean(KEY_FOLLOWER_RELIABILITY_DISMISSED, false),
+    )
+
+    /** "Not now" on an optional Follower permission prompt: hide it persistently without nagging. */
+    private fun dismissFollowerPrompt(key: String) {
+        SteadmoLog.event("ui: follower permission prompt dismissed (%s)", key)
+        val prefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
+        prefs.edit().putBoolean(key, true).apply()
+        followerDismissed = loadFollowerDismissed(prefs)
+    }
+
+    /** Restores skipped Follower permission prompts from Settings if the user changes their mind. */
+    private fun resetFollowerDismissedPrompts() {
+        SteadmoLog.event("ui: follower permission prompts restored")
+        getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+            .remove(KEY_FOLLOWER_NOTIFICATIONS_DISMISSED)
+            .remove(KEY_FOLLOWER_ALERTS_SILENCED_DISMISSED)
+            .remove(KEY_FOLLOWER_FULL_SCREEN_DISMISSED)
+            .remove(KEY_FOLLOWER_RELIABILITY_DISMISSED)
+            .remove(KEY_LIVE_UPDATES_DISMISSED)
+            .apply()
+        followerDismissed = FollowerDismissedPrompts()
+        liveUpdatesDismissed = false
+        android.widget.Toast.makeText(this, "Permission prompts restored", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun openSourceCode() {
         SteadmoLog.event("ui: opening the source code")
         launch("the source code", Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SOURCE_URL)))
@@ -395,6 +439,10 @@ class MainActivity : ComponentActivity() {
         private const val PREFS_UI = "ui"
         private const val KEY_SHORTCUTS_DISMISSED = "shortcuts_suggestion_dismissed"
         private const val KEY_LIVE_UPDATES_DISMISSED = "live_updates_suggestion_dismissed"
+        private const val KEY_FOLLOWER_NOTIFICATIONS_DISMISSED = "follower_notifications_dismissed"
+        private const val KEY_FOLLOWER_ALERTS_SILENCED_DISMISSED = "follower_alerts_silenced_dismissed"
+        private const val KEY_FOLLOWER_FULL_SCREEN_DISMISSED = "follower_full_screen_dismissed"
+        private const val KEY_FOLLOWER_RELIABILITY_DISMISSED = "follower_reliability_dismissed"
     }
 
     private fun requestedScreen(intent: Intent?): Screen? =

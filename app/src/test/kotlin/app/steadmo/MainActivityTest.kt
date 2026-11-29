@@ -8,6 +8,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.FollowInvite
+import app.steadmo.core.SharingCrypto
+import app.steadmo.core.SyncFetchResult
+import app.steadmo.core.SyncSource
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +31,7 @@ class MainActivityTest {
 
     @Test fun `Allow opens Steadmo's notification access page`() {
         compose.onNodeWithText("Allow notification access").assertExists()
-        compose.onAllNodesWithTextFirst("Allow").performClick()
+        compose.onAllNodesWithTextFirst("Allow").performScrollTo().performClick()
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, intent.action)
         assertEquals(
@@ -45,7 +49,7 @@ class MainActivityTest {
                 activityInfo = android.content.pm.ActivityInfo().apply { packageName = "com.android.settings"; name = "Listeners" }
             },
         )
-        compose.onAllNodesWithTextFirst("Allow").performClick()
+        compose.onAllNodesWithTextFirst("Allow").performScrollTo().performClick()
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(app).nextStartedActivity.action)
     }
 
@@ -57,7 +61,7 @@ class MainActivityTest {
     }
 
     @Test fun `Open App info opens Steadmo's app details`() {
-        compose.onNodeWithText("Open App info").performClick()
+        compose.onNodeWithText("Open App info").performScrollTo().performClick()
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
         assertEquals("package:${app.packageName}", intent.dataString)
@@ -261,6 +265,97 @@ class MainActivityTest {
         compose.onNodeWithText("Open CamAPS FX").performScrollTo().performClick()
         assertEquals("CamAPS FX isn't installed", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         compose.onNodeWithText("Close").performClick()
+    }
+
+    @Test fun `Follower mode lets users skip optional permission prompts and restore them in Settings`() {
+        val steadmoApp = app as TestSteadmoApp
+        val invite = FollowInvite(
+            relayUrl = "https://relay.example.com",
+            channelId = "chan12345678",
+            readToken = "read-token-1234",
+            encryptionKey = ByteArray(SharingCrypto.KEY_BYTES) { 7 },
+        )
+        val mgr = FollowerSyncManager(
+            context = steadmoApp,
+            store = FollowerStore(steadmoApp, InMemorySecretProtector()),
+            repository = steadmoApp.repository,
+            notifier = StatusNotifier(steadmoApp),
+            executor = java.util.concurrent.Executor { it.run() },
+            sourceFactory = { SyncSource { SyncFetchResult.Unchanged } },
+        )
+        steadmoApp.testFollower = mgr
+        try {
+            // Unpaired follower: sees "Allow notifications" with "Not now", and no premature background reliability nags.
+            mgr.enterFollowerModeUnpaired()
+            shadowOf(app.getSystemService(android.os.PowerManager::class.java))
+                .setIgnoringBatteryOptimizations(app.packageName, false)
+            shadowOf(app.packageManager).setAutoRevokeWhitelisted(false)
+            org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+            compose.onNodeWithText("Allow notifications").assertExists()
+            compose.onNodeWithText("Keep Steadmo running").assertDoesNotExist()
+            compose.onNodeWithText("Not now").performScrollTo().performClick()
+            compose.onNodeWithText("Allow notifications").assertDoesNotExist()
+
+            // Pair while notifications are still declined: background reliability nags stay hidden.
+            org.junit.Assert.assertTrue(mgr.pair(invite.toUri(), "Alex", "").isSuccess)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            compose.onNodeWithText("Allow notifications").assertDoesNotExist()
+            compose.onNodeWithText("Allow exact alarms").assertDoesNotExist()
+
+            // Restore permission prompts from Follower Settings.
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithText("Permission prompts").performScrollTo().performClick()
+            assertEquals("Permission prompts restored", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+            compose.onNodeWithText("Permission prompts").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
+
+            // With notifications granted, disabled Low/Very high follower tiers don't nag, while Alerts silenced / Full screen / Reliability can each be dismissed.
+            val nm = app.getSystemService(android.app.NotificationManager::class.java)
+            nm.deleteNotificationChannel(StatusNotifier.CHANNEL_ALERTS)
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(StatusNotifier.CHANNEL_ALERTS, "Alerts", android.app.NotificationManager.IMPORTANCE_LOW),
+            )
+            nm.deleteNotificationChannel(StatusNotifier.CHANNEL_LOW)
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(StatusNotifier.CHANNEL_LOW, "Low", android.app.NotificationManager.IMPORTANCE_LOW),
+            )
+            nm.deleteNotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH)
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(StatusNotifier.CHANNEL_VERY_HIGH, "Very high", android.app.NotificationManager.IMPORTANCE_LOW),
+            )
+            app.allowNotifications()
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+            compose.onNodeWithText("Alerts are silenced").assertExists()
+            compose.onNodeWithText("Review").performScrollTo().performClick()
+            compose.onNodeWithText("Low alarm is silenced").assertDoesNotExist()
+            compose.onNodeWithText("Very high alarm is silenced").assertDoesNotExist()
+            compose.onNodeWithText("Allow exact alarms").assertExists()
+
+            // Dismiss Alerts are silenced, Full screen, and Reliability banner; all stay hidden across onResume.
+            compose.onAllNodesWithTextFirst("Not now").performScrollTo().performClick()
+            compose.onNodeWithText("Alerts are silenced").assertDoesNotExist()
+            compose.onNodeWithText("Let urgent lows fill the screen").assertExists()
+            compose.onAllNodesWithTextFirst("Not now").performScrollTo().performClick()
+            compose.onNodeWithText("Let urgent lows fill the screen").assertDoesNotExist()
+            compose.onAllNodesWithTextFirst("Not now").performScrollTo().performClick()
+            compose.onNodeWithText("Allow exact alarms").assertDoesNotExist()
+
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            compose.onNodeWithText("Alerts are silenced").assertDoesNotExist()
+            compose.onNodeWithText("Let urgent lows fill the screen").assertDoesNotExist()
+            compose.onNodeWithText("Allow exact alarms").assertDoesNotExist()
+        } finally {
+            mgr.switchToPrimary()
+            steadmoApp.testFollower = null
+        }
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextFirst(text: String) =
