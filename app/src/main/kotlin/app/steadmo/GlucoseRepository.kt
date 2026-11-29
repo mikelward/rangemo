@@ -15,6 +15,7 @@ import app.steadmo.core.Reading
 import app.steadmo.core.ReadingLog
 import app.steadmo.core.HighAlert
 import app.steadmo.core.HighAlertConfig
+import app.steadmo.core.BackInRange
 import app.steadmo.core.LowAlert
 import app.steadmo.core.LowAlertConfig
 import app.steadmo.core.Trend
@@ -333,6 +334,7 @@ class GlucoseRepository(
             UrgentLow.Decision.ALERT ->
                 if (fresh) {
                     UrgentLowAck.startAlerting(appContext, latest.timeMillis)
+                    markLow(latest.timeMillis)
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
                     val minutes = UrgentLow.minutesUntil(latest, trend, lowConfig)
                     notifier.showUrgentLow(
@@ -350,6 +352,39 @@ class GlucoseRepository(
             UrgentLow.Decision.CLEAR -> {
                 notifier.cancelUrgentLow()
                 UrgentLowAck.clear(appContext)
+            }
+        }
+    }
+
+    /** A low the user was alarmed about or treated: "Back in range" will follow it (SPEC.md §4.20). */
+    private fun markLow(at: Long) {
+        val last = BackInRangeMark.lastLowAt(appContext)
+        if (last == null || at > last) BackInRangeMark.mark(appContext, at)
+        notifier.cancelBackInRange()
+    }
+
+    /** "Back in range" once after a low (SPEC.md §4.20). */
+    private fun backInRange(latest: Reading, trend: Trend?, fresh: Boolean) {
+        val lastLowAt = BackInRangeMark.lastLowAt(appContext)
+        val lowMmol = _state.value.lowConfig.lowMmol
+        // Still low: keep the mark on the latest low reading, so the gap counts from there.
+        if (lastLowAt != null && latest.belowThreshold(lowMmol)) {
+            if (latest.timeMillis > lastLowAt) BackInRangeMark.mark(appContext, latest.timeMillis)
+            return
+        }
+        when (BackInRange.decide(latest, trend, lastLowAt, lowMmol)) {
+            BackInRange.Decision.NONE -> Unit
+            BackInRange.Decision.FORGET -> {
+                SteadmoLog.event("back in range: last low at %s is too long ago; not announcing", lastLowAt)
+                BackInRangeMark.clear(appContext)
+            }
+            BackInRange.Decision.NOTIFY -> {
+                if (fresh) {
+                    notifier.showBackInRange(latest, trend, _state.value.unit)
+                } else {
+                    SteadmoLog.event("back in range: replayed reading; not announcing")
+                }
+                BackInRangeMark.clear(appContext)
             }
         }
     }
@@ -376,6 +411,7 @@ class GlucoseRepository(
                 if (fresh) {
                     if (notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
                         LowAck.recordAlert(appContext, latest.timeMillis)
+                        markLow(latest.timeMillis)
                     }
                 } else {
                     SteadmoLog.event("low: replayed reading; not sounding")
@@ -599,6 +635,7 @@ class GlucoseRepository(
         acknowledgeLows(at)
         notifier.cancelRecheck()
         Recheck.schedule(appContext, at)
+        _state.value.latest?.takeIf { it.belowThreshold(_state.value.lowConfig.lowMmol) }?.let { markLow(it.timeMillis) }
         // The status notification swaps its Treated button for the time treated.
         notifier.showStatus(_state.value, promote())
     }
@@ -668,6 +705,7 @@ class GlucoseRepository(
                 ) {
                     SteadmoLog.warning("treated: recheck — still urgently low (%s); alerting", reading.display)
                     UrgentLowAck.startAlerting(appContext, effectiveNow)
+                    markLow(reading.timeMillis)
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), effectiveNow)
                     val minutes = UrgentLow.minutesUntil(reading, trend, lowConfig)
                     notifier.showUrgentLow(
@@ -698,6 +736,7 @@ class GlucoseRepository(
                     SteadmoLog.warning("treated: recheck — still low (%s); alerting", reading.display)
                     if (notifier.showLow(reading, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
                         LowAck.recordAlert(appContext, effectiveNow)
+                        markLow(reading.timeMillis)
                     }
                 }
             }
@@ -928,6 +967,7 @@ class GlucoseRepository(
                 if (fresh) notifier.cancelRecheck()
                 urgentLow(it, trend, fresh)
                 low(it, trend, fresh)
+                backInRange(it, trend, fresh)
                 veryHigh(it, trend, fresh)
                 high(it, trend, highSince, fresh)
             }

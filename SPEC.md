@@ -336,6 +336,17 @@ only for posts under 15 minutes old, expiring after 45 minutes, and what the app
 never stored or logged. It needs no new permission. (The maintainer chose this before a
 location-based arrival prompt, which stays in TODO.)
 
+### 4.20 Back in range
+
+After a low that sounded Low or Urgent low (§4.8), or that the user marked Treated (§4.10)
+while below Low, Steadmo posts "Back in range: 4.4 mmol/L" once, on the first fresh reading
+at or above the configured Low threshold that isn't visibly falling (`↘`/`↓`/`⇊`; with no
+trend yet, it waits for one). It's good news, not an alarm: its own "Back in range" channel
+plays a soft bundled chord (`F5 + A5 + C6` struck together) once on the notification stream
+and obeys Do Not Disturb. It clears when tapped, when the reading goes stale, or when Low or
+Urgent low sounds again. A low last seen over an hour before the recovering reading (e.g.
+after a long signal gap) isn't announced, and a replayed reading never announces.
+
 ### 4.15 Navigation
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.

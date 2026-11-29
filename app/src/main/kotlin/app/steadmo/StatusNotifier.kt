@@ -109,6 +109,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .apply { description = context.getString(R.string.channel_alarm_sound_description); setShowBadge(false) },
         )
         manager.createNotificationChannel(
+            // Good news: a soft chord played once on the notification stream, obeying Do Not Disturb.
+            NotificationChannel(CHANNEL_IN_RANGE, context.getString(R.string.channel_in_range), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply {
+                    description = context.getString(R.string.channel_in_range_description)
+                    setSound(rawSoundUri(R.raw.in_range), notificationAudio)
+                },
+        )
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = context.getString(R.string.channel_reminders_description) },
         )
@@ -455,6 +463,34 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     }
 
     fun cancelLow() = manager.cancel(ID_LOW)
+
+    /**
+     * "Back in range" (SPEC.md §4.20): once, after a low, and only while
+     * [latest] is fresh.
+     */
+    fun showBackInRange(latest: Reading, trend: Trend?, unit: GlucoseUnit): Boolean {
+        val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
+        if (remaining <= 0) return false
+        val arrow = trend?.arrow
+        val color = rangeColor(latest.mmol).toArgb()
+        val notification = Notification.Builder(context, CHANNEL_IN_RANGE)
+            .setSmallIcon(arrow.drawable())
+            .setLargeIcon(arrowBitmap(arrow, color))
+            .setColor(color)
+            .setContentTitle("Back in range: ${unit.reading(latest)} ${unit.label}")
+            .apply { arrow?.let { setContentText(it.label) } }
+            .setWhen(latest.timeMillis)
+            .setShowWhen(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setTimeoutAfter(remaining)
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .build()
+        SteadmoLog.event("notify: back in range %s", unit.reading(latest))
+        return post(ID_IN_RANGE, notification)
+    }
+
+    fun cancelBackInRange() = manager.cancel(ID_IN_RANGE)
 
     /**
      * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
@@ -834,6 +870,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_HIGH_TEST = 15
         const val ID_ALARM_SOUND = 16
         const val CHANNEL_ALARM_SOUND = "alarm_sound"
+        const val ID_IN_RANGE = 17
         const val CHANNEL_REMINDERS = "reminders"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */
@@ -845,6 +882,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val CHANNEL_VERY_HIGH = "very_high"
         const val CHANNEL_HIGH = "high_v2"
         private const val LEGACY_CHANNEL_HIGH = "high"
+        const val CHANNEL_IN_RANGE = "in_range"
 
         /** e.g. "15 min", "1 h 15 min". */
         fun duration(minutes: Long): String =
