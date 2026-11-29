@@ -13,7 +13,8 @@
 - [x] Follow the system light or dark setting.
 - [x] Try on a real phone: check the parsed text and the arrow against CamAPS FX's own.
 - [ ] Map CamAPS FX's arrow image (logged as a pixel hash) to `TrendArrow`, and show
-      both if they disagree.
+      both if they disagree. Low priority: on the maintainer's phone Steadmo's arrow has
+      matched CamAPS FX's so far.
 - [x] Read Boost and Ease-off state: CamAPS FX's notification still says "Auto mode On",
       so Steadmo reads the active mode and countdown from CamAPS FX's home screen when
       CamAPS FX shortcuts are on, caches the end time locally, and displays it on the home
@@ -119,8 +120,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       Bolus, In 30 min and In 60 min (SPEC.md §4.13).
 - [ ] Pre-bolus prompt on arriving at a restaurant, by location (needs location permission,
       likely in the background; find an approach that works offline, without saved places).
-- [x] Pre-bolus prompt 15 minutes before calendar meals and restaurant bookings ("Dinner
-      with Sam", "Reservation at ..."), opt-in with calendar access (SPEC.md §4.14).
+- [x] Pre-bolus prompt when calendar meals and restaurant bookings start ("Dinner with
+      Sam", "Reservation at ..."), opt-in with calendar access (SPEC.md §4.14).
 - [x] Weekly report: 7-day trends and recurring issues (overnight lows, time-of-day highs/lows,
       urgent lows, variability, signal gaps, week-over-week change), scheduled Saturday at 11:00
       by default and adjustable in Settings (SPEC.md §4.16).
