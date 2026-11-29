@@ -152,7 +152,6 @@ class MainActivityTest {
             "enabled_notification_listeners",
             android.content.ComponentName(app, CamapsListener::class.java).flattenToString(),
         )
-        val originalFull = android.os.Build.VERSION.SDK_INT_FULL
         val promotionSettings = android.content.ComponentName("com.android.settings", "com.android.settings.PromotedNotifications")
         shadowOf(app.packageManager).addActivityIfNotPresent(promotionSettings)
         shadowOf(app.packageManager).addIntentFilterForActivity(
@@ -162,11 +161,6 @@ class MainActivityTest {
             },
         )
         try {
-            org.robolectric.util.ReflectionHelpers.setStaticField(
-                android.os.Build.VERSION::class.java,
-                "SDK_INT_FULL",
-                android.os.Build.VERSION_CODES_FULL.BAKLAVA_1,
-            )
             app.repository.setListenerConnected(false)
             app.allowNotifications()
             // Dismiss shortcuts card first so "Not now" uniquely targets Live Updates below.
@@ -220,17 +214,12 @@ class MainActivityTest {
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             compose.onNodeWithText("Allow Live Updates").assertDoesNotExist()
         } finally {
-            org.robolectric.util.ReflectionHelpers.setStaticField(
-                android.os.Build.VERSION::class.java,
-                "SDK_INT_FULL",
-                originalFull,
-            )
             android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
             androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app)
         }
     }
 
-    @Test fun `Live Updates card does not appear on Android 16_0 or devices without promotion settings`() {
+    @Test fun `Live Updates card does not appear on devices without promotion settings`() {
         app.allowNotifications()
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
