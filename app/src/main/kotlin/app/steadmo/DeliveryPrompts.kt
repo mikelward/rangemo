@@ -3,12 +3,15 @@ package app.steadmo
 import android.content.Context
 import app.steadmo.core.DeliveryApp
 import app.steadmo.core.DeliveryPrompt
+import app.steadmo.core.ReservationApp
+import app.steadmo.core.ReservationPrompt
 import app.steadmo.core.SteadmoLog
 
 /**
  * Suggests a pre-bolus when a delivery app says the rider is nearby
- * (SPEC.md §4.12). What the app's notification says is read, never stored
- * or logged: only the app, and whether it matched, are.
+ * (SPEC.md §4.12), or a reservation app says the table is ready (§4.19).
+ * What the app's notification says is read, never stored or logged: only the
+ * app, and whether it matched, are.
  */
 object DeliveryPrompts {
     private const val PREFS = "delivery"
@@ -24,24 +27,51 @@ object DeliveryPrompts {
         postTime: Long,
         now: Long,
         notifier: StatusNotifier,
+    ) = prompt(context, app.name, app.label, texts, postTime, now, DeliveryPrompt.nearby(texts), "rider nearby") {
+        notifier.showPreBolus("Food nearly here", "${app.label} says your rider is nearby. Bolus now?")
+    }
+
+    /** A reservation app says the table is ready or the booking is now (SPEC.md §4.19). */
+    fun onReservation(
+        context: Context,
+        app: ReservationApp,
+        texts: List<String>,
+        postTime: Long,
+        now: Long,
+        notifier: StatusNotifier,
+    ) = prompt(context, app.name, app.label, texts, postTime, now, ReservationPrompt.soon(texts), "table soon") {
+        notifier.showPreBolus("Time to eat", "${app.label} says your table is ready or due. Bolus before you eat?")
+    }
+
+    /** Shared by delivery and reservation apps: fresh posts only, at most one per app an hour. */
+    private fun prompt(
+        context: Context,
+        key: String,
+        label: String,
+        texts: List<String>,
+        postTime: Long,
+        now: Long,
+        matched: Boolean,
+        what: String,
+        show: () -> Unit,
     ) {
-        lastSeen = "${app.label}: ${texts.joinToString(" | ")}"
+        lastSeen = "$label: ${texts.joinToString(" | ")}"
         if (!DeliveryPrompt.fresh(postTime, now)) {
-            SteadmoLog.event("delivery: %s post is %s ms old; not prompting", app.label, now - postTime)
+            SteadmoLog.event("pre-bolus: %s post is %s ms old; not prompting", label, now - postTime)
             return
         }
-        if (!DeliveryPrompt.nearby(texts)) {
-            SteadmoLog.event("delivery: %s update, rider not nearby", app.label)
+        if (!matched) {
+            SteadmoLog.event("pre-bolus: %s update, not %s", label, what)
             return
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val last = prefs.getLong(app.name, 0L).takeIf { it > 0 }
+        val last = prefs.getLong(key, 0L).takeIf { it > 0 }
         if (!DeliveryPrompt.due(last, now)) {
-            SteadmoLog.event("delivery: %s rider nearby; prompted %s ms ago", app.label, now - last!!)
+            SteadmoLog.event("pre-bolus: %s %s; prompted %s ms ago", label, what, now - last!!)
             return
         }
-        SteadmoLog.event("delivery: %s rider nearby; suggesting a pre-bolus", app.label)
-        prefs.edit().putLong(app.name, now).apply()
-        notifier.showPreBolus(app.label)
+        SteadmoLog.event("pre-bolus: %s %s; suggesting a pre-bolus", label, what)
+        prefs.edit().putLong(key, now).apply()
+        show()
     }
 }

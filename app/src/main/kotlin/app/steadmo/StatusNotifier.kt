@@ -628,7 +628,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     }
 
     /** A delivery app says the rider is nearby: bolus now, so insulin is working by the time it's here. */
-    fun showPreBolus(appLabel: String) {
+    fun showPreBolus(title: String, text: String) {
         val bolus = PendingIntent.getActivity(
             context, 4,
             Intent(context, app.steadmo.widget.WidgetActionActivity::class.java)
@@ -639,8 +639,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         )
         val notification = Notification.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_shortcut_meal)
-            .setContentTitle("Food nearly here")
-            .setContentText("$appLabel says your rider is nearby. Bolus now?")
+            .setContentTitle(title)
+            .setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(bolus)

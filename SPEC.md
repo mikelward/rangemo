@@ -303,6 +303,18 @@ after 45 minutes. It is for a pre-bolus only: Steadmo doesn't try to detect unan
 meals from a rise. What the delivery app says is never stored or logged; the last one is
 kept in memory for a bug report the user sends.
 
+### 4.19 Reservation pre-bolus prompts
+
+The notification listener also sees OpenTable, Resy, SevenRooms, TheFork and Tock (package
+names to be confirmed from bug reports). When one says the table is ready, you've checked
+in, or the booking is now or within 15 minutes, and not that it was cancelled, changed or
+is about a past meal, Steadmo posts "Time to eat" on the Reminders channel with Bolus,
+which opens CamAPS FX's carbs box like Other. Reminders the day before or hours ahead
+don't prompt. It shares the delivery prompts' rules (§4.12): at most one per app per hour,
+only for posts under 15 minutes old, expiring after 45 minutes, and what the app says is
+never stored or logged. It needs no new permission. (The maintainer chose this before a
+location-based arrival prompt, which stays in TODO.)
+
 ### 4.15 Navigation
 
 ⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
