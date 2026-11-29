@@ -160,18 +160,36 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
   mode change, Boost/Ease-off change, or *Treated* tap. Runs asynchronously with backoff on
   transient failures; because every upload sends the full 24-hour snapshot, temporary offline
   periods self-heal on the next upload with no per-reading queue drift.
-- **Follower polling (cadence-aligned exact alarms, no Firebase/FCM in v1):**
-  - Dexcom G7 via CamAPS FX updates on a predictable 5-minute clock. After receiving a
-    reading at time `T`, Follower schedules its next fetch via `Alarms.set`
-    (`SCHEDULE_EXACT_ALARM`, already used by `SignalWatch`) for `T + 5m 20s`.
-  - If the reading hasn't arrived yet (`304`), Follower retries at `+30s`, `+60s`, `+2m`,
-    then every `2m` until a new reading arrives or `SignalWatch` fires at 15 minutes.
+- **Follower polling and Android Doze:**
+  - `Alarms.set` uses `setExactAndAllowWhileIdle`, which Android Doze throttles to **at most
+    once every 9 minutes per app** unless the user sets Steadmo to **Unrestricted battery**
+    (`PowerManager.isIgnoringBatteryOptimizations`). Running a separate `SignalWatch`
+    allow-while-idle alarm alongside polling would also compete for that same quota.
+  - **Consolidated wake-up (no `SignalWatch` contention):** in Follower mode, the separate
+    `SignalWatch` alarm is not scheduled; instead, `FollowerSyncReceiver` runs
+    `Heartbeat.check` after every poll attempt (whether the fetch succeeded, returned `304`,
+    or failed) and on app start / reboot, so polling never starves the 15-minute Signal loss
+    check.
+  - **With Unrestricted battery (required prerequisite for 5-minute idle cadence):** Steadmo
+    already checks `isIgnoringBatteryOptimizations` and links to battery settings without
+    declaring `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`SPEC.md` §4.17). With Unrestricted
+    battery enabled, Doze does not throttle `setExactAndAllowWhileIdle`, so after receiving a
+    reading at time `T`, Follower schedules its next fetch for `T + 5m 20s`, with retries at
+    `+30s`, `+60s`, `+2m`, then every `2m` until a new reading arrives or Signal loss fires at
+    15 minutes. Follower setup and the home-screen warning card call out Unrestricted battery
+    as required for timely alerts.
+  - **Without Unrestricted battery (Doze fallback):** `FollowerPollPolicy` spaces idle fetches
+    to at least 9 minutes rather than scheduling sub-9-minute retries that Doze will defer
+    (so readings can lag up to ~9 minutes and Signal loss can trigger around 15–18 minutes in
+    deep Doze), while the home screen warns that alerts may be delayed.
   - `BootReceiver` re-arms the follower poll alarm on `BOOT_COMPLETED` and
     `MY_PACKAGE_REPLACED` (`SPEC.md` §4.17).
-  - **Why no FCM in v1:** avoids Google Play Services / Firebase SDK dependencies, keeps
-    Steadmo 100% Apache 2.0 and reproducible from source, and avoids sending device tokens or
-    alert timing metadata to Google. Optional push wake-ups (UnifiedPush or FCM) can be added
-    later if sub-minute *Treated* notifications are wanted.
+  - **Why no FCM / foreground WebSocket in v1:** avoids Google Play Services / Firebase SDK
+    dependencies, keeps Steadmo 100% Apache 2.0 and reproducible from source, avoids sending
+    device tokens or alert timing metadata to Google, and avoids a new persistent foreground
+    service for Play review. If 5-minute idle delivery without Unrestricted battery (or
+    sub-minute *Treated* sync) is wanted later, push wake-ups (UnifiedPush or FCM) can trigger
+    the same `SyncSource` fetch.
 
 ## 6. Follower UI and alert behavior
 
@@ -222,8 +240,10 @@ sign-off before implementation and before any Google Play release:
      display on Primary + copy/paste invite link on Follower avoids adding `CAMERA` in v1.
 4. **Background execution:**
    - Uses the existing `SCHEDULE_EXACT_ALARM` + `systemExempted` alarm-sound service already
-     tracked in `TODO.md` for Play review; no new persistent foreground service is required for
-     polling.
+     tracked in `TODO.md` for Play review, plus the existing user-guided Unrestricted battery
+     check (`SPEC.md` §4.17, without declaring `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) for
+     5-minute idle polling. Consolidating Signal loss into the follower poll cycle preserves
+     Doze alarm quota and avoids adding a new persistent foreground service in v1.
 
 ## 8. Open product decisions (confirm before building)
 
@@ -239,6 +259,9 @@ sign-off before implementation and before any Google Play release:
    in v1?
 5. **Primary upload-failure visibility:** Silent warning card on Primary's home screen when
    uploads fail for >15 min, or also a notification?
+6. **Follower idle delivery:** Confirm starting with Unrestricted-battery-backed polling
+   (Doze-safe ≥9-min fallback when restricted, zero Play Services), or add push wake-ups
+   (UnifiedPush or FCM) in v1?
 
 ## 9. Proposed implementation order
 
