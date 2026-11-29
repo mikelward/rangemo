@@ -238,7 +238,7 @@ notifications are off.
   silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
   notification then sounds once itself, and a quiet "Alarm sounding" notification shows
-  while the loop runs. The loop stops once no alarm is showing. As a backup (no exact-alarm
+  while the loop runs. A partial wake lock keeps it going with the screen off. The loop stops once no alarm is showing. As a backup (no exact-alarm
   permission, or the service can't start), Steadmo posts each unanswered alarm again every
   30 seconds, which starts its sound again; it keeps the
   alarm's original expiry, and stops once it's answered, swiped away or expired. With

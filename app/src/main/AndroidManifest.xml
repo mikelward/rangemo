@@ -13,6 +13,8 @@
     <!-- Loops an unanswered alarm's sound (SPEC.md §4.8); system-exempted because Steadmo holds the exact-alarm permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- Keeps an alarm looping with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Re-arm alarms and nudge the notification listener after a reboot (SPEC.md §4.17). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
