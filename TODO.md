@@ -128,7 +128,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] Pre-bolus prompt on arriving at a restaurant, by location: opt-in offline 3-area
       OpenStreetMap cache (~10 km around a ~5.5 km snapped grid), Play Services dynamic
       geofencing (nearest 60 venues + exit/stopped bubble, LocationManager fallback),
-      stopped-only downloads and retries, 3-min dwell, and per-venue Ignore place (SPEC.md §4.22).
+      stopped-only downloads and retries, configurable 5–30 min dwell (default 15 min) and reminder
+      message, In 10 min snooze, and per-venue Ignore place (SPEC.md §4.22).
 - [ ] Mark current location as not a restaurant (e.g., from Settings while at home or work,
       without waiting for a false prompt).
 - [ ] Check restaurant arrival on a real phone (background location flow, Play Services

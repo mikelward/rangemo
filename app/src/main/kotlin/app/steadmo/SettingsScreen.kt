@@ -42,6 +42,7 @@ import app.steadmo.core.HighAlertConfig
 import app.steadmo.core.LowAlertConfig
 import app.steadmo.core.MealReminder
 import app.steadmo.core.MealReminderRule
+import app.steadmo.core.RestaurantArrival
 import app.steadmo.core.WeeklyReportSchedule
 import app.steadmo.core.value
 import java.time.DayOfWeek
@@ -73,11 +74,15 @@ fun SettingsScreen(
     calendarMealsOn: Boolean = false,
     onCalendarMealsOn: (Boolean) -> Unit = {},
     restaurantArrivalOn: Boolean = false,
-    restaurantSummary: String = "After 3 minutes at a restaurant.",
+    restaurantSummary: String = "After ${RestaurantArrival.DEFAULT_DWELL_MINUTES} minutes at a restaurant.",
+    restaurantDwellMinutes: Int = RestaurantArrival.DEFAULT_DWELL_MINUTES,
+    restaurantPromptMessage: String? = null,
     restaurantNeedsBackground: Boolean = false,
     restaurantLocationAllowed: Boolean = false,
     ignoredRestaurantCount: Int = 0,
     onRestaurantArrivalOn: (Boolean) -> Unit = {},
+    onRestaurantDwellMinutes: (Int) -> Unit = {},
+    onRestaurantPromptMessage: (String?) -> Unit = {},
     onAllowRestaurantBackground: () -> Unit = {},
     onClearIgnoredRestaurants: () -> Unit = {},
     remindersOnTime: Boolean = true,
@@ -226,6 +231,8 @@ fun SettingsScreen(
             onCalendar = onCalendarMealsOn,
             restaurantOn = restaurantArrivalOn,
             restaurantSummary = restaurantSummary,
+            restaurantDwellMinutes = restaurantDwellMinutes,
+            restaurantPromptMessage = restaurantPromptMessage,
             restaurantNeedsBackground = restaurantNeedsBackground,
             ignoredRestaurantCount = ignoredRestaurantCount,
             onRestaurant = { on ->
@@ -235,6 +242,8 @@ fun SettingsScreen(
                     onRestaurantArrivalOn(on)
                 }
             },
+            onRestaurantDwellMinutes = onRestaurantDwellMinutes,
+            onRestaurantPromptMessage = onRestaurantPromptMessage,
             onAllowRestaurantBackground = onAllowRestaurantBackground,
             onClearIgnoredRestaurants = onClearIgnoredRestaurants,
             onTime = remindersOnTime,
@@ -281,6 +290,7 @@ fun SettingsScreen(
                 onRestaurantArrivalOn(true)
             },
             onDismiss = { showRestaurantDisclosure = false },
+            dwellMinutes = restaurantDwellMinutes,
         )
     }
 }
@@ -523,7 +533,7 @@ internal fun AlertMessagesDialog(
 }
 
 @Composable
-private fun AlertMessageField(
+internal fun AlertMessageField(
     label: String,
     placeholder: String,
     value: String,
@@ -545,7 +555,7 @@ private fun AlertMessageField(
 }
 
 @Composable
-private fun MinuteChips(
+internal fun MinuteChips(
     options: List<Int>,
     selected: Int,
     onSelect: (Int) -> Unit,
