@@ -138,7 +138,12 @@ internal fun widgetAction(context: Context, path: String): Action =
     )
 
 @Composable
-fun WidgetContent(model: WidgetModel, now: Long) {
+fun WidgetContent(
+    model: WidgetModel,
+    now: Long,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    is24Hour: Boolean? = null,
+) {
     val context = LocalContext.current
     val size = LocalSize.current
     val openApp: Action = actionStartActivity<MainActivity>()
@@ -156,7 +161,7 @@ fun WidgetContent(model: WidgetModel, now: Long) {
                 val who = model.personName?.takeIf { it.isNotBlank() }
                 Message(who?.let { "Following $it" } ?: "Rangemo", "Waiting for shared reading.", openApp)
             }
-            is WidgetModel.Showing -> Showing(model, now, size, openApp, context)
+            is WidgetModel.Showing -> Showing(model, now, size, openApp, context, zone, is24Hour)
         }
     }
 }
@@ -170,7 +175,15 @@ private fun Message(title: String, text: String, onClick: Action) {
 }
 
 @Composable
-private fun ColumnScope.Showing(model: WidgetModel.Showing, now: Long, size: DpSize, openApp: Action, context: Context) {
+private fun ColumnScope.Showing(
+    model: WidgetModel.Showing,
+    now: Long,
+    size: DpSize,
+    openApp: Action,
+    context: Context,
+    zone: java.time.ZoneId,
+    is24Hour: Boolean?,
+) {
     val tint = color(model.side, model.stale)
     Row(
         modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
@@ -224,6 +237,8 @@ private fun ColumnScope.Showing(model: WidgetModel.Showing, now: Long, size: DpS
             model.unit,
             model.treatments,
             model.events,
+            zone = zone,
+            is24Hour = is24Hour ?: android.text.format.DateFormat.is24HourFormat(context),
         )
         Image(
             provider = ImageProvider(bitmap),

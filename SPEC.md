@@ -304,7 +304,7 @@ Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status n
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
 "Treated". It records a hypo treatment in Rangemo only (CamAPS FX doesn't hear of it), kept
 for 90 days:
-- a vertical dashed red marker line behind the glucose dots with a bottom tick (and
+- a vertical dashed red marker line behind the glucose dots with a tick above the plot (and
   compact "Treated" label on the app graph; §4.21); treatments within 15 minutes share one
   marker;
 - the status notification swaps its Treated button for "Treated at 08:37" until the recheck,
@@ -388,10 +388,12 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
   escalations, dismissals, and signal loss. Switching between Primary and Follower (or
   pairing with a new person) clears `files/events.csv` alongside `files/readings.csv`, and
   so does the person's Stop & revoke, once the follower next checks in (`docs/SHARING.md`).
-- **Chart markers (Primary and Follower)**: the 3-hour chart on the home screen and widget
-  draws color-coded vertical dashed lines behind the glucose dots (plus bottom ticks, and
-  compact non-overlapping labels on the app chart) for therapy and treatment events in the
-  window: Bolus/Meal (blue, e.g. `3.6U·45g` or `45g`), Boost (amber), Ease-off (green),
+- **Chart markers and time axis (Primary and Follower)**: the 3-hour chart on the home
+  screen and widget shows whole-hour x-axis time labels along the bottom (matching the
+  phone's 12- or 24-hour setting and local time zone, with subtle vertical hour lines) and
+  color-coded vertical dashed lines behind the glucose dots for therapy and treatment events
+  in the window, with ticks above the plot (and compact non-overlapping labels on the app
+  chart): Bolus/Meal (blue, e.g. `3.6U·45g` or `45g`), Boost (amber), Ease-off (green),
   Treated (red), and Changed (muted). Button taps collapse into their confirmed CamAPS FX
   events within 5 minutes so each action draws one line; alerts and loop-off/ended events
   stay in Event history rather than cluttering the chart.

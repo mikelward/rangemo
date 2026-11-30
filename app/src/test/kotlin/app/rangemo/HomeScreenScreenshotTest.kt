@@ -24,7 +24,7 @@ class HomeScreenScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private fun home(state: GlucoseState, listener: Boolean = true, notifications: Boolean = true, now: Long = Samples.NOW): @Composable () -> Unit = {
-        HomeScreen(state, listener, notifications, {}, {}, {}, {}, clock = { now }, ticking = false)
+        HomeScreen(state, listener, notifications, {}, {}, {}, {}, clock = { now }, ticking = false, zone = java.time.ZoneOffset.UTC, is24Hour = true)
     }
 
     @Test fun rising() = both("home-rising") { home(Samples.rising()) }
@@ -44,7 +44,7 @@ class HomeScreenScreenshotTest {
     }
     @Test fun disclaimer() = both("disclaimer") { { DisclaimerScreen(onAccept = {}, onLeave = {}) } }
     @Test fun alertsSilenced() = both("home-alerts-silenced") {
-        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, alertsSilenced = true, clock = { Samples.NOW }, ticking = false) }
+        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, alertsSilenced = true, clock = { Samples.NOW }, ticking = false, zone = java.time.ZoneOffset.UTC, is24Hour = true) }
     }
     @Test fun treated() = both("home-treated") {
         home(Samples.rising().copy(treatments = listOf(Samples.NOW - 60 * MINUTE)))
@@ -56,7 +56,7 @@ class HomeScreenScreenshotTest {
     }
     @Test fun urgentLowStale() = both("urgent-low-stale") { { UrgentLowScreen("2.8 mmol/L", "12 min ago", stale = true, onTreated = {}, onOk = {}) } }
     @Test fun fullScreenCard() = both("home-full-screen") {
-        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, fullScreenAllowed = false, clock = { Samples.NOW }, ticking = false) }
+        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, fullScreenAllowed = false, clock = { Samples.NOW }, ticking = false, zone = java.time.ZoneOffset.UTC, is24Hour = true) }
     }
     @Test fun reliabilityCards() = both("home-reliability") {
         {
@@ -69,6 +69,8 @@ class HomeScreenScreenshotTest {
                 unusedAppRestrictionsDisabled = false,
                 clock = { Samples.NOW },
                 ticking = false,
+                zone = java.time.ZoneOffset.UTC,
+                is24Hour = true,
             )
         }
     }
@@ -78,10 +80,10 @@ class HomeScreenScreenshotTest {
     @Test fun aboutLight() = dialog("about", dark = false) { AboutDialog("48+abc1234", onSourceCode = {}, onDismiss = {}) }
     @Test fun aboutDark() = dialog("about", dark = true) { AboutDialog("48+abc1234", onSourceCode = {}, onDismiss = {}) }
     @Test fun suggestShortcuts() = both("home-suggest-shortcuts") {
-        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, suggestShortcuts = true, clock = { Samples.NOW }, ticking = false) }
+        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, suggestShortcuts = true, clock = { Samples.NOW }, ticking = false, zone = java.time.ZoneOffset.UTC, is24Hour = true) }
     }
     @Test fun updateAvailable() = both("home-update-available") {
-        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, updateAvailable = true, clock = { Samples.NOW }, ticking = false) }
+        { HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, updateAvailable = true, clock = { Samples.NOW }, ticking = false, zone = java.time.ZoneOffset.UTC, is24Hour = true) }
     }
     private val sampleMealRules = listOf(
         app.rangemo.core.MealReminder.defaultRule(),
@@ -291,6 +293,8 @@ class HomeScreenScreenshotTest {
                 followerState = sampleFollowerState,
                 clock = { Samples.NOW },
                 ticking = false,
+                zone = java.time.ZoneOffset.UTC,
+                is24Hour = true,
             )
         }
     }
@@ -416,6 +420,8 @@ class HomeScreenScreenshotTest {
                     onMeal = {},
                     clock = { now },
                     ticking = false,
+                    zone = java.time.ZoneOffset.UTC,
+                    is24Hour = true,
                 )
             }
         }

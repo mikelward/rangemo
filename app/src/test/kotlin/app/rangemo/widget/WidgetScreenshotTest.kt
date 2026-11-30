@@ -37,15 +37,27 @@ class WidgetScreenshotTest {
         listOf(false, true).forEach { dark ->
             val theme = if (dark) "dark" else "light"
             // The minimum size in rangemo_widget_info.xml.
-            capture("widget-small-$theme.png", DpSize(250.dp, 90.dp), dark) { WidgetContent(model, Samples.NOW) }
-            capture("widget-medium-$theme.png", DpSize(320.dp, 240.dp), dark) { WidgetContent(model, Samples.NOW) }
-            capture("widget-full-$theme.png", DpSize(360.dp, 480.dp), dark) { WidgetContent(model, Samples.NOW) }
+            capture("widget-small-$theme.png", DpSize(250.dp, 90.dp), dark) {
+                WidgetContent(model, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
+            capture("widget-medium-$theme.png", DpSize(320.dp, 240.dp), dark) {
+                WidgetContent(model, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
+            capture("widget-full-$theme.png", DpSize(360.dp, 480.dp), dark) {
+                WidgetContent(model, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
             val mgdl = WidgetModel.of(Samples.rising().copy(unit = GlucoseUnit.MGDL), true, Samples.NOW, fmt)
-            capture("widget-full-mgdl-$theme.png", DpSize(360.dp, 480.dp), dark) { WidgetContent(mgdl, Samples.NOW) }
+            capture("widget-full-mgdl-$theme.png", DpSize(360.dp, 480.dp), dark) {
+                WidgetContent(mgdl, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
             // The narrowest width at full height: meal buttons in two rows.
-            capture("widget-narrow-$theme.png", DpSize(250.dp, 480.dp), dark) { WidgetContent(model, Samples.NOW) }
+            capture("widget-narrow-$theme.png", DpSize(250.dp, 480.dp), dark) {
+                WidgetContent(model, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
             // The smallest size with buttons: narrow, so three button rows and no graph.
-            capture("widget-narrow-short-$theme.png", DpSize(250.dp, 320.dp), dark) { WidgetContent(model, Samples.NOW) }
+            capture("widget-narrow-short-$theme.png", DpSize(250.dp, 320.dp), dark) {
+                WidgetContent(model, Samples.NOW, zone = java.time.ZoneOffset.UTC, is24Hour = true)
+            }
         }
     }
 

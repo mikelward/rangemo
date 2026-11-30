@@ -98,7 +98,7 @@ class PlayListingScreenshotTest {
     @Test fun phoneScreenshots() {
         val zone = java.time.ZoneOffset.UTC
         screenshot("01-at-a-glance", "Glucose, trend and CamAPS FX at a glance", dark = false) {
-            HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, clock = { Samples.NOW }, ticking = false)
+            HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, clock = { Samples.NOW }, ticking = false, zone = zone, is24Hour = true)
         }
         screenshot("02-urgent-low", "An urgent low alarm, even on the lock screen", dark = false) {
             UrgentLowScreen("2.8 mmol/L", "just now", stale = false, onTreated = {}, onOk = {})
@@ -108,7 +108,7 @@ class PlayListingScreenshotTest {
                 Samples.rising().copy(
                     activeMode = app.rangemo.core.ActiveCamapsMode(app.rangemo.core.CamapsMode.BOOST, Samples.NOW + 84 * MINUTE),
                 ),
-                true, true, {}, {}, {}, {}, clock = { Samples.NOW }, ticking = false,
+                true, true, {}, {}, {}, {}, clock = { Samples.NOW }, ticking = false, zone = zone, is24Hour = true,
             )
         }
         screenshot("04-history", "90 days of readings and events", dark = false) {
