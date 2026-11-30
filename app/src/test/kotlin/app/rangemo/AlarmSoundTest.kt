@@ -218,4 +218,47 @@ class AlarmSoundTest {
         // Not posted again: the very same notification is still the one showing.
         assertTrue(before === app.posted(StatusNotifier.ID_URGENT))
     }
+
+    @Test fun `falls back to the bundled sound when a channel's persisted URI fails`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val notifier = StatusNotifier(app)
+        val staleUri = Uri.parse("android.resource://${app.packageName}/999999")
+        manager.getNotificationChannel(StatusNotifier.CHANNEL_HIGH).let {
+            it.setSound(staleUri, AlarmSound.ALARM_AUDIO)
+            manager.createNotificationChannel(it)
+        }
+        val attempted = mutableListOf<Uri>()
+        AlarmSound.player = { _, uri, _, _ ->
+            attempted += uri
+            if (uri == staleUri) throw java.io.IOException("Prepare failed.: status=0x1")
+            AutoCloseable { closed++ }
+        }
+        notifier.showTestAlert(TestAlert.HIGH)
+        service().startCommand(0, 1)
+
+        val expectedBundled = Uri.parse("android.resource://${app.packageName}/raw/alert_high")
+        assertEquals(listOf(staleUri, expectedBundled), attempted)
+        assertTrue(AlarmSound.playing)
+        // Keeps looping the fallback on subsequent checks without retrying the broken URI.
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(2, attempted.size)
+    }
+
+    @Test fun `falls back to the system default alarm sound if both channel and bundled sounds fail`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val notifier = StatusNotifier(app)
+        val systemDefault = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+        val attempted = mutableListOf<Uri>()
+        AlarmSound.player = { _, uri, _, _ ->
+            attempted += uri
+            if (uri != systemDefault) throw java.io.IOException("Prepare failed.: status=0x1")
+            AutoCloseable { closed++ }
+        }
+        notifier.showTestAlert(TestAlert.LOW)
+        service().startCommand(0, 1)
+
+        val bundled = Uri.parse("android.resource://${app.packageName}/raw/alert_low")
+        assertEquals(listOf(bundled, systemDefault), attempted)
+        assertTrue(AlarmSound.playing)
+    }
 }

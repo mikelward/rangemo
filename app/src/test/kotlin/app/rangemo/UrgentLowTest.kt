@@ -45,8 +45,9 @@ class UrgentLowTest {
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
         assertTrue(channel.canBypassDnd())
-        assertEquals("android.resource://${app.packageName}/${R.raw.alert_urgent_low}", channel.sound.toString())
+        assertEquals("android.resource://${app.packageName}/raw/alert_urgent_low", channel.sound.toString())
         assertNull(manager.getNotificationChannel("urgent_low"))
+        assertNull(manager.getNotificationChannel("urgent_low_v2"))
     }
 
     @Test fun `an urgent low sounds until OK, then stays quiet for 15 minutes`() {

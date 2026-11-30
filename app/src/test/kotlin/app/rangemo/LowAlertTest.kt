@@ -43,11 +43,13 @@ class LowAlertTest {
 
     @Test fun `the Low channel uses the bundled low tone on the alarm stream and asks to bypass DND`() {
         StatusNotifier(app)
-        val channel = app.getSystemService(NotificationManager::class.java).getNotificationChannel(StatusNotifier.CHANNEL_LOW)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val channel = manager.getNotificationChannel(StatusNotifier.CHANNEL_LOW)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
         assertTrue(channel.canBypassDnd())
-        assertEquals("android.resource://${app.packageName}/${R.raw.alert_low}", channel.sound.toString())
+        assertEquals("android.resource://${app.packageName}/raw/alert_low", channel.sound.toString())
+        assertNull(manager.getNotificationChannel("low"))
     }
 
     @Test fun `below 3_9 loops on the Low channel, stays quiet for 15 min when kept, and repeats at 15 min`() {

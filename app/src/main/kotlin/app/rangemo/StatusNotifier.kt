@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -55,10 +56,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        // Replace the earlier urgent-low channel so existing installs pick up the bundled descending sound.
-        manager.deleteNotificationChannel(LEGACY_CHANNEL_URGENT)
-        // Stuck high was a plain notification channel; it's an alarm now, and a channel's audio can't change.
-        manager.deleteNotificationChannel(LEGACY_CHANNEL_HIGH)
+        // Replace earlier channels whose persisted sound URIs used compiled integer R.raw.* IDs
+        // (which shift across app updates and fail MediaPlayer.prepare()) or older audio settings.
+        LEGACY_CHANNELS.forEach(manager::deleteNotificationChannel)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_GLUCOSE, context.getString(R.string.channel_glucose), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = context.getString(R.string.channel_glucose_description); setShowBadge(false) },
@@ -134,8 +134,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         )
     }
 
-    private fun rawSoundUri(@RawRes resId: Int): Uri =
-        Uri.parse("android.resource://${context.packageName}/$resId")
+    private fun rawSoundUri(@RawRes resId: Int): Uri = rawSoundUri(context, resId)
 
     /**
      * Shows the latest reading. With [promote] (out of range, or a low on the
@@ -1177,13 +1176,40 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val PRE_BOLUS_TIMEOUT_MILLIS = 45 * 60_000L
         private const val EXTRA_KIND = "app.rangemo.alert_kind"
         private const val EXTRA_FOLLOWER_ALERT_KEY = "app.rangemo.follower_alert_key"
-        private const val LEGACY_CHANNEL_URGENT = "urgent_low"
-        const val CHANNEL_URGENT = "urgent_low_v2"
-        const val CHANNEL_LOW = "low"
-        const val CHANNEL_VERY_HIGH = "very_high"
-        const val CHANNEL_HIGH = "high_v2"
-        private const val LEGACY_CHANNEL_HIGH = "high"
-        const val CHANNEL_IN_RANGE = "in_range"
+        private val LEGACY_CHANNELS = listOf(
+            "urgent_low",
+            "urgent_low_v2",
+            "low",
+            "very_high",
+            "high",
+            "high_v2",
+            "in_range",
+        )
+        const val CHANNEL_URGENT = "urgent_low_v3"
+        const val CHANNEL_LOW = "low_v2"
+        const val CHANNEL_VERY_HIGH = "very_high_v2"
+        const val CHANNEL_HIGH = "high_v3"
+        const val CHANNEL_IN_RANGE = "in_range_v2"
+
+        /**
+         * Stable resource URI by type and entry name (never the compiled integer
+         * `R.raw.*` ID, which can shift across app updates and break persisted
+         * notification channels).
+         */
+        internal fun rawSoundUri(context: Context, @RawRes resId: Int): Uri =
+            Uri.parse(
+                "${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/" +
+                    "${context.resources.getResourceTypeName(resId)}/${context.resources.getResourceEntryName(resId)}",
+            )
+
+        /** Bundled alarm tone for [channelId], used as a fallback if a channel's persisted sound URI fails to play. */
+        internal fun defaultAlarmSoundUri(context: Context, channelId: String): Uri? = when (channelId) {
+            CHANNEL_URGENT -> rawSoundUri(context, R.raw.alert_urgent_low)
+            CHANNEL_LOW -> rawSoundUri(context, R.raw.alert_low)
+            CHANNEL_VERY_HIGH -> rawSoundUri(context, R.raw.alert_very_high)
+            CHANNEL_HIGH -> rawSoundUri(context, R.raw.alert_high)
+            else -> null
+        }
 
         /** e.g. "15 min", "1 h 15 min". */
         fun duration(minutes: Long): String =

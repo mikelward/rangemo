@@ -47,7 +47,13 @@ class BackInRangeNotificationTest {
         val n = inRange()!!
         assertEquals("Back in range: 4.1 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_IN_RANGE, n.channelId)
-        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_IN_RANGE)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        assertEquals(
+            "android.resource://${app.packageName}/raw/in_range",
+            manager.getNotificationChannel(StatusNotifier.CHANNEL_IN_RANGE).sound.toString(),
+        )
+        assertNull(manager.getNotificationChannel("in_range"))
+        manager.cancel(StatusNotifier.ID_IN_RANGE)
         post("4.4")
         assertNull(inRange())
     }
