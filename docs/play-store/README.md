@@ -12,17 +12,12 @@ pages didn't settle.
 
 ## Before the first upload
 
-1. **Host the privacy policy.** Data safety, the listing and the permission declarations all
-   take its URL, and Play checks that it loads. The planned URL is
-   `https://mikelward.github.io/rangemo/PRIVACY.html`, from `docs/PRIVACY.md` through GitHub
-   Pages, as the sibling apps do.
-2. **Fix what the app lacks** (`TODO.md`, *Play release*): the CamAPS FX shortcuts disclosure
-   needs an explicit accept and must say what it reads; calendar meals need a disclosure before
-   the permission request; and the app needs a privacy policy link ("a privacy policy link or
-   text within the app itself", Health apps policy).
-3. **Decide background location** below. It can block review, and it's the maintainer's call
+1. **Check the privacy policy loads** at `https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md`, the URL
+   the listing, Data safety and the app's About all give; Play checks that it does. (GitHub
+   Pages would give a tidier URL; change it in all three if you turn it on.)
+2. **Decide background location** below. It can block review, and it's the maintainer's call
    (`AGENTS.md`, *Play policy questions*).
-4. **Record the demonstration videos** the Accessibility, background location and foreground
+3. **Record the demonstration videos** the Accessibility, background location and foreground
    service declarations ask for, on a real phone with CamAPS FX.
 
 ## Store listing
@@ -39,7 +34,7 @@ pages didn't settle.
 | Tags | Diabetes, Health monitoring (pick the nearest Play offers) |
 | Contact email | play@mikelward.com |
 | Website | https://github.com/mikelward/rangemo |
-| Privacy policy | https://mikelward.github.io/rangemo/PRIVACY.html |
+| Privacy policy | https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md |
 
 The full description carries what Play asks of a health app that isn't a medical device, in
 the policy's words: that it is "not a medical device and does not diagnose, treat, cure, or
@@ -75,7 +70,7 @@ the order are in the test.
 
 | Section | Answer |
 |---|---|
-| Privacy policy | https://mikelward.github.io/rangemo/PRIVACY.html |
+| Privacy policy | https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md |
 | Ads | No ads. |
 | App access | All functionality is available without special access: there's no account. Instructions for reviewers: "Rangemo reads glucose from the CamAPS FX app's notification on the same phone, so without CamAPS FX it shows its setup screen. ⋮ → Settings → Test alerts shows each alert, ⋮ → Event history and ⋮ → Weekly report open without data, and the screenshots show it with CamAPS FX." **Check** whether review wants more; a demo mode would answer it (`TODO.md`). |
 | Content rating | Questionnaire below. |
@@ -145,17 +140,21 @@ seconds of the user's own tap, on CamAPS FX's screens only, following fixed step
 - **Disclosure.** It must "describe the data being accessed", "explain how the data will be used
   and/or shared", "require affirmative user action for consent (for example, tap to accept…)",
   be shown "in the normal usage of the app" (not only in settings), and "cannot be substituted
-  with AccessibilityService_description". Today's `ShortcutsDialog` opens from the home screen's
-  suggestion card and from ⋮ → Settings, but its only buttons are "Open settings" and "Close",
-  and it doesn't say it reads Boost and Ease-off timers and bolus amounts, or that they stay on
-  the phone. Fix both before upload (`TODO.md`).
-- **Declaration.** Purpose: App functionality. Collects or shares personal data through it: No.
+  with AccessibilityService_description". `ShortcutsDialog` opens from the home screen's
+  suggestion card and from ⋮ → Settings, says what the service does and reads (Boost and
+  Ease-off timers, confirmed bolus amounts), that it stays on the phone unless shared with a
+  follower or exported, and asks: Agree opens
+  Accessibility settings, No thanks closes it.
+- **Declaration.** Purpose: App functionality. Collects or shares personal data through it:
+  No. The history it adds to leaves the phone only end-to-end encrypted or when the user
+  exports it, both of which Data safety exempts.
   Description: "CamAPS FX, an insulin pump app, opens only at its home screen. After the user
   taps a meal, Boost or Ease-off button in Rangemo, the service taps through CamAPS FX to that
   screen and types the meal's carbs in; the user confirms everything in CamAPS FX. It also
   reads CamAPS FX's Boost and Ease-off timers and confirmed bolus amounts for the user's
-  history. It sees CamAPS FX's screens only, can't perform gestures, and nothing it reads leaves
-  the phone."
+  history. It sees CamAPS FX's screens only and can't perform gestures. What it reads goes
+  to no server of ours; it leaves the phone only if the user shares their history with a
+  follower (end-to-end encrypted, to the user's own relay) or exports it."
 - **Video.** Open Rangemo; show the whole disclosure; accept and turn the service on; show
   declining and how the disclosure comes back; then a meal shortcut in use.
 - If Play still refuses, a Play build without the service works: the buttons open CamAPS FX.
@@ -208,7 +207,8 @@ the user in Android's settings; the listing says why it's needed).
 
 - `READ_CALENDAR` files no form, but the Health apps policy lists calendar access as
   health-sensitive: the app "must prominently disclose… and have the user provide affirmative
-  consent" before asking. Calendar meals have no such disclosure yet (`TODO.md`).
+  consent" before asking. Turning calendar meals on shows `CalendarDisclosureDialog` first, and
+  asks for access only on Continue.
 - `POST_PROMOTED_NOTIFICATIONS` (Live Updates) has no Play declaration. Android's Live Update
   guidance lists "alerts" among inappropriate uses and wants user-initiated activities, so the
   system or a phone maker may demote the out-of-range chip; that's a design question, not a

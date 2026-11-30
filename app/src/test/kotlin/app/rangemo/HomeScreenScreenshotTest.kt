@@ -134,6 +134,12 @@ class HomeScreenScreenshotTest {
             ignoredRestaurantCount = 1,
         )
     }
+    @Test fun calendarDisclosureLight() = dialog("calendar-disclosure", dark = false) {
+        CalendarDisclosureDialog(onContinue = {}, onDismiss = {})
+    }
+    @Test fun calendarDisclosureDark() = dialog("calendar-disclosure", dark = true) {
+        CalendarDisclosureDialog(onContinue = {}, onDismiss = {})
+    }
     @Test fun restaurantDisclosureLight() = dialog("restaurant-disclosure", dark = false) {
         RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }

@@ -12,7 +12,7 @@ Alerts
 
 Quick ways into CamAPS FX
 • Meal, Boost and Ease-off buttons open CamAPS FX, where you check and confirm the dose.
-• Optional CamAPS FX shortcuts use Android's accessibility service to go straight to the meal entry with the carbs typed in, or to open Boost or Ease-off, for you to confirm. They see CamAPS FX's screens only, and what they read stays on your phone. Rangemo never confirms or delivers a dose.
+• Optional CamAPS FX shortcuts use Android's accessibility service to go straight to the meal entry with the carbs typed in, or to open Boost or Ease-off, for you to confirm. They see CamAPS FX's screens only. Rangemo never confirms or delivers a dose.
 • Optional meal reminders: at set times, from your calendar, or when you arrive at a restaurant (this uses your location in the background, even when Rangemo is closed).
 
 History and reports

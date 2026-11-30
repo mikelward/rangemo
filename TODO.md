@@ -172,15 +172,15 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] Store listing text, icon, feature graphic and phone screenshots (`play/`), drawn by
       `PlayListingScreenshotTest`, and the Play Console answers (`docs/play-store/README.md`).
 - [x] Privacy policy (`docs/PRIVACY.md`).
-- [ ] Host the privacy policy at `https://mikelward.github.io/rangemo/PRIVACY.html` (GitHub
-      Pages; a repository setting, maintainer's call).
+- [ ] Optional: host the privacy policy on GitHub Pages for a tidier URL than the GitHub file
+      the listing and app link to now (a repository setting, maintainer's call).
 - [x] Check `docs/play-store/README.md`'s answers against Play's policy pages.
-- [ ] CamAPS FX shortcuts disclosure: say it reads Boost and Ease-off timers and confirmed
+- [x] CamAPS FX shortcuts disclosure: say it reads Boost and Ease-off timers and confirmed
       bolus amounts, which stay on the phone, and give it an explicit accept (Play's
       Accessibility API policy).
-- [ ] A disclosure with an accept step before calendar meals ask for calendar access (Play's
+- [x] A disclosure with an accept step before calendar meals ask for calendar access (Play's
       Health apps policy counts calendar as health-sensitive).
-- [ ] A privacy policy link in the app (Play's Health apps policy), e.g. in About.
+- [x] A privacy policy link in the app (Play's Health apps policy), in About.
 - [ ] A demo mode with sample readings, so Play's reviewers can see Rangemo without CamAPS FX.
 - [ ] Publish the listing and bundle from CI, as travelmo's `play` workflow does.
 

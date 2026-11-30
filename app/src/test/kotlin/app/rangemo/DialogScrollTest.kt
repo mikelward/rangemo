@@ -40,6 +40,10 @@ class DialogScrollTest {
         )
     }
 
+    @Test fun calendarDisclosure() = scrollsTo("never sends them anywhere") {
+        CalendarDisclosureDialog(onContinue = {}, onDismiss = {})
+    }
+
     @Test fun restaurantDisclosure() = scrollsTo("never sent") {
         RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }

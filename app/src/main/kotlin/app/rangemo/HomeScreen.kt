@@ -100,6 +100,7 @@ fun HomeScreen(
     onDismissShortcuts: () -> Unit = {},
     version: String = "",
     onSourceCode: () -> Unit = {},
+    onPrivacyPolicy: () -> Unit = {},
     onMinimizeCamaps: () -> Unit = {},
     onReportBug: () -> Unit = {},
     onShowDisclaimer: () -> Unit = {},
@@ -184,7 +185,7 @@ fun HomeScreen(
                 onAbout = { showingAbout = true },
             )
             if (showingAbout) {
-                AboutDialog(version = version, onSourceCode = onSourceCode, onDismiss = { showingAbout = false })
+                AboutDialog(version = version, onSourceCode = onSourceCode, onDismiss = { showingAbout = false }, onPrivacyPolicy = onPrivacyPolicy)
             }
             Column(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
@@ -809,7 +810,9 @@ internal fun ShortcutsDialog(on: Boolean, onOpenSettings: () -> Unit, onOpenAppI
                         "CamAPS FX, and confirm Boost and Ease-off there. Rangemo never delivers insulin.",
                 )
                 Text(
-                    "It uses Android accessibility, which lets it see and tap CamAPS FX's screens, and no other app's.",
+                    "It uses Android accessibility to see and tap CamAPS FX's screens, and no other app's. " +
+                        "It also reads Boost and Ease-off timers and confirmed bolus amounts there for your event " +
+                        "history, which stays on your phone unless you share it with a follower or export it.",
                 )
                 Text(
                     "A CamAPS FX update can stop it working, or make it tap or type in the wrong place, so " +
@@ -822,11 +825,12 @@ internal fun ShortcutsDialog(on: Boolean, onOpenSettings: () -> Unit, onOpenAppI
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onOpenSettings) { Text("Open settings") } },
+        // Off, it asks for consent (Play's Accessibility API policy): Agree opens Accessibility settings.
+        confirmButton = { TextButton(onClick = onOpenSettings) { Text(if (on) "Open settings" else "Agree") } },
         dismissButton = {
             FlowRow {
                 if (!on) TextButton(onClick = onOpenAppInfo) { Text("App info") }
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = onDismiss) { Text(if (on) "Close" else "No thanks") }
             }
         },
     )
@@ -837,7 +841,7 @@ internal fun ShortcutsDialog(on: Boolean, onOpenSettings: () -> Unit, onOpenAppI
  * with the licence text itself one tap away.
  */
 @Composable
-internal fun AboutDialog(version: String, onSourceCode: () -> Unit, onDismiss: () -> Unit) {
+internal fun AboutDialog(version: String, onSourceCode: () -> Unit, onDismiss: () -> Unit, onPrivacyPolicy: () -> Unit = {}) {
     var showingLicence by rememberSaveable { mutableStateOf(false) }
     if (showingLicence) {
         val context = LocalContext.current
@@ -868,6 +872,7 @@ internal fun AboutDialog(version: String, onSourceCode: () -> Unit, onDismiss: (
             FlowRow {
                 TextButton(onClick = { showingLicence = true }) { Text("Licence") }
                 TextButton(onClick = onSourceCode) { Text("Source code") }
+                TextButton(onClick = onPrivacyPolicy) { Text("Privacy policy") }
             }
         },
     )
@@ -1093,6 +1098,30 @@ internal fun MealReminderDialog(
             }
         },
         confirmButton = { TextButton(onClick = ::commitAndDismiss) { Text("Close") } },
+    )
+}
+
+/** Prominent disclosure shown before requesting calendar access for calendar meals (SPEC.md §4.14). */
+@Composable
+internal fun CalendarDisclosureDialog(onContinue: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Calendar for meals") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Rangemo reads your calendar for meals and restaurant bookings, so it can remind you " +
+                        "to bolus when they start.",
+                )
+                Text(
+                    "It reads events on your phone and never sends them anywhere.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onContinue) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
