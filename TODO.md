@@ -58,6 +58,9 @@
 - [x] "Report a bug": app state, last CamAPS FX notification, log and screenshot, through
       the share sheet (clipboard fallback).
 - [x] Add androidlog to the weekly Gradle update batch, as the sibling apps do.
+- [ ] Wire `.github/lanes.conf` into `.github/workflows/ci.yml` (`mikelward/lanes`, with
+      trusted `init`/`finalize` publishing under `pull_request_target` and the `lanes`
+      environment) so the `lanes` check reports before requiring it in the `main` ruleset.
 
 ## Phase 2b: Rangemo as the alerting app (to consider)
 
