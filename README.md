@@ -13,6 +13,9 @@ Rangemo never doses.
 - **Follower sharing**: [docs/SHARING.md](docs/SHARING.md) and [relay/README.md](relay/README.md)
 - **Known issues**: [GitHub issues](https://github.com/mikelward/rangemo/issues), or ⋮ → Known issues in the app
 - **Engineering conventions**: [AGENTS.md](AGENTS.md)
+- **Privacy**: [docs/PRIVACY.md](docs/PRIVACY.md)
+- **Google Play**: listing in [play/](play), Console answers in
+  [docs/play-store/README.md](docs/play-store/README.md)
 - **Installing a release APK**: [docs/RELEASES.md](docs/RELEASES.md), or ⋮ → Get latest version
   in the app
 

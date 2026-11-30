@@ -163,7 +163,22 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       relay (Keystore hardware backing, Doze polling, lock-screen Call/Help).
 - [ ] Nightscout `SyncSource` / `SyncPublisher` adapter behind the `:core` sharing interfaces.
 
+## Play release
+
+- [x] Store listing text, icon, feature graphic and phone screenshots (`play/`), drawn by
+      `PlayListingScreenshotTest`, and the Play Console answers (`docs/play-store/README.md`).
+- [x] Privacy policy (`docs/PRIVACY.md`).
+- [ ] Host the privacy policy at `https://mikelward.github.io/rangemo/PRIVACY.html` (GitHub
+      Pages; a repository setting, maintainer's call).
+- [ ] Check `docs/play-store/README.md`'s answers marked **Check** against Play's policy pages.
+- [ ] A demo mode with sample readings, so Play's reviewers can see Rangemo without CamAPS FX.
+- [ ] Publish the listing and bundle from CI, as travelmo's `play` workflow does.
+
 ## Decisions needing review
+
+- Play listing: category Medical; target audience 13 and over; content rating "Users
+  interact" for follower sharing; restaurant arrival's Overpass download declared as shared
+  approximate location (`docs/play-store/README.md`).
 
 - Meal presets are grams of carbs (20, 40, 45), copied to the clipboard.
 - CamAPS FX shortcuts give up after 3 taps or 20 seconds, and treat any screen with a field

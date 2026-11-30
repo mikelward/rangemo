@@ -62,8 +62,8 @@ jobs:
 
       - name: Fail on screenshot drift
         run: |
-          if [ -n "$(git status --porcelain -- app/src/test/snapshots/images)" ]; then
-            git status --porcelain -- app/src/test/snapshots/images
+          if [ -n "$(git status --porcelain -- app/src/test/snapshots/images play)" ]; then
+            git status --porcelain -- app/src/test/snapshots/images play
             echo "::error::Recorded screenshots differ from the committed ones; re-record (./gradlew test -Proborazzi.test.record=true) and commit them."
             exit 1
           fi
@@ -100,5 +100,6 @@ jobs:
           name: screenshots-and-coverage
           path: |
             app/src/test/snapshots/images/
+            play/
             build/reports/kover/
           if-no-files-found: ignore
