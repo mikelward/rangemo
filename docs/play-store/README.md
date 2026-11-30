@@ -6,10 +6,9 @@ under Grow → Store presence → Main store listing until a publishing workflow
 page in step with [`docs/PRIVACY.md`](../PRIVACY.md) and `SPEC.md` §5: a change in what leaves
 the phone changes all three.
 
-**Not yet checked against Play's policy pages**, which this repo's agents couldn't reach
-(`support.google.com` and `play.google` are outside their network). Every answer below marked
-**Check** is a reading of the app, not of the current policy text; re-read the Console's own
-wording when you file it.
+Checked against Play's policy pages on 2026-11-30; quotes are from those pages. Google revises
+these forms, so re-read the Console's own wording when you file them. **Check** marks what the
+pages didn't settle.
 
 ## Before the first upload
 
@@ -17,11 +16,14 @@ wording when you file it.
    take its URL, and Play checks that it loads. The planned URL is
    `https://mikelward.github.io/rangemo/PRIVACY.html`, from `docs/PRIVACY.md` through GitHub
    Pages, as the sibling apps do.
-2. **Decide the open policy questions** below (Accessibility, background location, full-screen
-   intent). Each can block review; each is the maintainer's call (`AGENTS.md`, *Play policy
-   questions*).
-3. **Record the demonstration videos** the Accessibility and background location declarations
-   ask for, on a real phone with CamAPS FX.
+2. **Fix what the app lacks** (`TODO.md`, *Play release*): the CamAPS FX shortcuts disclosure
+   needs an explicit accept and must say what it reads; calendar meals need a disclosure before
+   the permission request; and the app needs a privacy policy link ("a privacy policy link or
+   text within the app itself", Health apps policy).
+3. **Decide background location** below. It can block review, and it's the maintainer's call
+   (`AGENTS.md`, *Play policy questions*).
+4. **Record the demonstration videos** the Accessibility, background location and foreground
+   service declarations ask for, on a real phone with CamAPS FX.
 
 ## Store listing
 
@@ -39,11 +41,15 @@ wording when you file it.
 | Website | https://github.com/mikelward/rangemo |
 | Privacy policy | https://mikelward.github.io/rangemo/PRIVACY.html |
 
-The full description carries what Play asks of a health app that isn't a medical device: that
-it isn't one, that it doesn't diagnose or treat, to consult a healthcare professional, and what
-else it depends on (CamAPS FX on the same phone). It also says Rangemo isn't CamDiab's, so the
-CamAPS FX name reads as compatibility, not endorsement. **Check** Play's current disclaimer
-wording (Health Content and Services policy).
+The full description carries what Play asks of a health app that isn't a medical device, in
+the policy's words: that it is "not a medical device and does not diagnose, treat, cure, or
+prevent any medical condition", a reminder to "consult a healthcare professional for medical
+advice, diagnosis, or treatment", and what else it relies on (CamAPS FX with its CGM and pump),
+since such an app "must not imply that it can function independently". It also documents the
+accessibility service ("The use of the Accessibility API must be documented in the Google Play
+listing") and background location (its disclosure "Must be within the app itself as well as in
+the app description"), and says Rangemo isn't CamDiab's, so the CamAPS FX name reads as
+compatibility, not endorsement.
 
 ### Graphics
 
@@ -58,9 +64,9 @@ CI re-records them with the other screenshots and fails if the committed ones di
 
 | File | Size | Notes |
 |---|---|---|
-| `icon-512.png` | 512 × 512, opaque | The adaptive icon's layers cropped to the 72dp a launcher shows; Play rounds the corners. |
-| `feature-graphic.png` | 1024 × 500 | The mark, the name and the short description, inside a 72 px margin Play may crop. |
-| `phone-screenshots/*.png` | 1080 × 2160 (2:1, Play's limit) | A caption over the screen in a phone frame; 1080 px wide, so they qualify for Play's recommendations. |
+| `icon-512.png` | 512 × 512, 32-bit PNG, every pixel opaque | The adaptive icon's layers cropped to the 72dp a launcher shows; Play rounds the corners. |
+| `feature-graphic.png` | 1024 × 500, 24-bit PNG (no alpha, as Play requires) | The mark, the name and the short description, inside a 72 px margin Play may crop. |
+| `phone-screenshots/*.png` | 1080 × 1920 (9:16), 24-bit PNG | A caption over the screen, with no device frame (Play advises against "Device imagery"). Four or more at this size qualify for Play's recommendations; the caption takes under 20% of the height, as Play advises. |
 
 The feature graphic's tagline is `short-description.txt`; change both together. Captions and
 the order are in the test.
@@ -77,7 +83,7 @@ the order are in the test.
 | News app | No. |
 | Government app | No. |
 | Financial features | None. |
-| Health apps | Yes, it's a health app: tick the diabetes / disease management feature (the nearest to "shows glucose readings from another app and alerts on them"). Not a medical device: Rangemo claims no regulatory clearance. **Check** the categories against the form. |
+| Health apps | Tick **Diseases and Conditions Management** ("like diabetes") and **Medication and Treatment Management** (meal and bolus reminders). Not **Medical Device Apps**: that's for apps "regulated as medical devices" or "interfacing with medical device hardware", and Rangemo is neither; it reads another app's notification. |
 | Data safety | Below. |
 | Advertising ID | Not used; no ad or analytics SDK. |
 | Account deletion | No accounts, so nothing to delete. History is deleted with the app or Android's Clear storage. |
@@ -98,13 +104,13 @@ Expect Everyone / PEGI 3, with "Users Interact".
 
 ## Data safety
 
-Play counts data as **collected** when it leaves the phone, and **shared** when it goes to a
-third party. Rangemo's own server doesn't exist, so almost nothing qualifies:
+Play counts data as **collected** when it leaves the phone, "irrespective of whether data is
+transmitted to you or a third-party server", and **shared** when it goes to a third party. Rangemo's own server doesn't exist, so almost nothing qualifies:
 
 | What leaves | Counts? | Why |
 |---|---|---|
-| Follower sharing to the user's relay | No | End-to-end encrypted (AES-256-GCM) to a relay the user runs; neither the relay nor the developer can read it. Play exempts end-to-end encrypted data. |
-| Restaurant arrival's venue download | **Yes: Approximate location** | A grid point snapped to about 5.5 km goes to the public OpenStreetMap Overpass servers (`overpass-api.de`, `overpass.kumi.systems`) to fetch nearby venues. |
+| Follower sharing to the user's relay | No | End-to-end encrypted (AES-256-GCM) to a relay the user runs; neither the relay nor the developer can read it. Play exempts data "unreadable by you or anyone other than the sender and recipient". |
+| Restaurant arrival's venue download | **Yes: Approximate location** | A grid point snapped to about 5.5 km (Play's approximate location is an "area greater than or equal to 3 square kilometers") goes to the public OpenStreetMap Overpass servers (`overpass-api.de`, `overpass.kumi.systems`) to fetch nearby venues. |
 | Bug reports, weekly reports, CSV exports | No | Only when the user shares them, to an app they pick: user-initiated sharing. |
 | The update check | No | Debug builds only; the Play build has none. |
 
@@ -112,15 +118,15 @@ third party. Rangemo's own server doesn't exist, so almost nothing qualifies:
 
 - Does the app collect or share user data: **Yes** (the restaurant download alone).
 - Encrypted in transit: **Yes** (HTTPS).
-- Can users request deletion: **Yes**: the download carries no identifier and nothing is kept
-  for the user to ask about; turning Restaurant arrival off stops it. **Check** whether Play
-  wants "No" when there's nothing to delete.
+- Can users request deletion: **No**. Play's "Yes" means offering "a mechanism to request data
+  deletion" or deleting automatically "within 90 days"; Rangemo keeps nothing off the phone and
+  can't delete from the public Overpass servers.
 
 **Data types**
 
 | Play's category | Collected | Shared | Ephemeral | Required? | Purposes |
 |---|---|---|---|---|---|
-| Location: Approximate location | Yes | Yes, to OpenStreetMap's Overpass servers (a third party, not a contracted service provider) | Yes | Optional | App functionality |
+| Location: Approximate location | Yes | Yes, to OpenStreetMap's Overpass servers (a third party, not a contracted service provider) | No: the servers' retention is outside Rangemo's control | Optional | App functionality |
 
 Everything else is **not collected**: health info (glucose and doses stay on the phone),
 calendar, contacts, precise location, app activity, crash logs, device IDs. If crash reports or
@@ -128,65 +134,85 @@ analytics ever ship, add them here and in the policy.
 
 ## Permission declarations
 
-### Accessibility API (`CamapsShortcutsService`, `isAccessibilityTool="false"`) — open
+### Accessibility API (`CamapsShortcutsService`, `isAccessibilityTool="false"`)
 
-Play lets an app that isn't an accessibility tool use the Accessibility API only with a
-declaration, an in-app prominent disclosure with consent before the user turns it on, and a
-video. Its October 2025 update bars using it to "autonomously initiate, plan, and execute
-actions"; Rangemo acts only within 20 seconds of the user's own tap, on CamAPS FX's screens
-only, following fixed steps (`SPEC.md` §4.6), which reads as the user-initiated, rule-based use
-the policy allows. **Check** the text (Play Console Help, "Use of the AccessibilityService
-API").
+Allowed, with a declaration, an in-app disclosure and a video. The policy bars using the API to
+"autonomously initiate, plan, and execute actions" but "does not prohibit deterministic,
+rule-based automation… 'If Trigger X occurs, perform Action Y'". Rangemo acts only within 20
+seconds of the user's own tap, on CamAPS FX's screens only, following fixed steps (`SPEC.md`
+§4.6).
 
-- Disclosure today: ⋮ → Settings → CamAPS FX shortcuts explains what it does and its risks, then
-  opens Android's Accessibility settings. **Check** that it meets the disclosure rules (what data
-  it reads, how it's used, a clear accept), or add an explicit "Allow" step.
-- Declaration text: "CamAPS FX, an insulin pump app, opens only at its home screen. After the
-  user taps a meal, Boost or Ease-off button in Rangemo, the service taps through CamAPS FX to
-  that screen and types the meal's carbs in; the user confirms everything in CamAPS FX. It also
-  reads CamAPS FX's Boost and Ease-off timers and confirmed bolus amounts for the user's history.
-  It sees CamAPS FX's screens only, can't perform gestures, and nothing it reads leaves the
-  phone."
-- Risk: the highest of the four. If Play refuses, a Play build without the service still works
-  (the buttons open CamAPS FX), so the fallback is a Play flavor without it.
+- **Disclosure.** It must "describe the data being accessed", "explain how the data will be used
+  and/or shared", "require affirmative user action for consent (for example, tap to accept…)",
+  be shown "in the normal usage of the app" (not only in settings), and "cannot be substituted
+  with AccessibilityService_description". Today's `ShortcutsDialog` opens from the home screen's
+  suggestion card and from ⋮ → Settings, but its only buttons are "Open settings" and "Close",
+  and it doesn't say it reads Boost and Ease-off timers and bolus amounts, or that they stay on
+  the phone. Fix both before upload (`TODO.md`).
+- **Declaration.** Purpose: App functionality. Collects or shares personal data through it: No.
+  Description: "CamAPS FX, an insulin pump app, opens only at its home screen. After the user
+  taps a meal, Boost or Ease-off button in Rangemo, the service taps through CamAPS FX to that
+  screen and types the meal's carbs in; the user confirms everything in CamAPS FX. It also
+  reads CamAPS FX's Boost and Ease-off timers and confirmed bolus amounts for the user's
+  history. It sees CamAPS FX's screens only, can't perform gestures, and nothing it reads leaves
+  the phone."
+- **Video.** Open Rangemo; show the whole disclosure; accept and turn the service on; show
+  declining and how the disclosure comes back; then a meal shortcut in use.
+- If Play still refuses, a Play build without the service works: the buttons open CamAPS FX.
 
-### Background location (`ACCESS_BACKGROUND_LOCATION`) — open
-
-Play grants it only when the feature needing it is core to the app, with a declaration and a
-video. Restaurant arrival prompts are optional and off by default, and the app's core is
-showing glucose, so this is likely refused. Options, the maintainer's call:
+### Background location (`ACCESS_BACKGROUND_LOCATION`) — open, the maintainer's call
 
 1. Declare it anyway, describing the pre-bolus reminder on arrival as the reason.
 2. Ship the Play build without `ACCESS_BACKGROUND_LOCATION`: arrival prompts then work only while
-   Rangemo is open, or not at all.
+   Rangemo is open, or not at all. Google's suggested alternative is foreground location;
+   geofencing still needs `ACCESS_BACKGROUND_LOCATION`.
 
-The prominent disclosure exists (`RestaurantDisclosureDialog`, shown before the request).
+The policy: use it "only… if it's required for the core functionality… Without this core
+feature, your app is broken or rendered unusable"; reviewers ask "Could the app deliver the
+same experience without accessing the location in the background?", and "We can only evaluate
+one feature at a time." An optional reminder that's off by default fails that test, so option 2
+is the likelier path to approval.
 
-### Full-screen intent (`USE_FULL_SCREEN_INTENT`) — open
+The in-app disclosure (`RestaurantDisclosureDialog`, before the request) and the listing both
+say location is used in the background, as the policy asks.
 
-From Android 14, Play grants it by default only to calling and alarm apps; others must declare,
-and Play revokes it from the rest at install. The urgent low alarm is an alarm, so declare it
-as one: "Rangemo's urgent low glucose alarm takes over the screen, over the lock screen, so a
-dangerously low reading that has sounded for 5 minutes unanswered wakes the user." If refused,
-Rangemo already copes: the home screen offers a card to allow full-screen alarms
-(`home-full-screen` screenshot), and the alarm still sounds as a notification on the alarm
-stream.
+### Full-screen intent (`USE_FULL_SCREEN_INTENT`)
+
+Play grants it by default only when "the core functionality of their app falls under… setting
+an alarm [or] receiving phone or video calls"; otherwise "apps must request permission from the
+user". Rangemo isn't an alarm clock, so declare that honestly and expect no pre-grant. It
+already asks: the home screen shows a card to allow full-screen alarms (`home-full-screen`
+screenshot), and without it the urgent low still sounds as a notification on the alarm stream.
+Use case for the form: "Rangemo's urgent low glucose alarm takes over the screen, over the lock
+screen, once a dangerously low reading has sounded for 5 minutes unanswered."
 
 ### Foreground service (`systemExempted`, `AlarmSoundService`)
 
-Declare the `systemExempted` type for looping an unanswered alarm's sound; Android allows it to
-apps holding the exact-alarm permission, which Rangemo asks for. Use case: "Loops the low and high
-glucose alarms' sound until the user answers or swipes the alarm away, so it keeps sounding
-with the screen off." **Check** that the
-form lists `systemExempted`; if it doesn't, the nearest is "special use", which needs its own
-justification.
+Android reserves `systemExempted` for, among others, "Apps holding SCHEDULE_EXACT_ALARM or
+USE_EXACT_ALARM permission", which Rangemo asks for. Play's foreground service criteria don't
+apply to `systemExempted`, but the declaration still describes each use. The type isn't in
+Play's use-case list, so enter it manually:
+
+- Use case: "Loops the low and high glucose alarms' sound until the user answers or swipes the
+  alarm away, so it keeps sounding with the screen off."
+- Impact if deferred or interrupted: "An urgent low alarm goes quiet while the user may be
+  unresponsive."
+- Video: ⋮ → Settings → Test alerts → urgent low with the screen off; the sound continues until
+  answered.
 
 ### No declaration needed
 
-`POST_NOTIFICATIONS`, `INTERNET`, `READ_CALENDAR` (read on the phone only, asked for when calendar
-meals are turned on), `SCHEDULE_EXACT_ALARM` (Rangemo doesn't use `USE_EXACT_ALARM`),
-`POST_PROMOTED_NOTIFICATIONS`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, and notification access
-(granted by the user in Android's settings). **Check** `POST_PROMOTED_NOTIFICATIONS` (`TODO.md`).
+`POST_NOTIFICATIONS`, `INTERNET`, `SCHEDULE_EXACT_ALARM` (Rangemo doesn't use
+`USE_EXACT_ALARM`), `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, and notification access (granted by
+the user in Android's settings; the listing says why it's needed).
+
+- `READ_CALENDAR` files no form, but the Health apps policy lists calendar access as
+  health-sensitive: the app "must prominently disclose… and have the user provide affirmative
+  consent" before asking. Calendar meals have no such disclosure yet (`TODO.md`).
+- `POST_PROMOTED_NOTIFICATIONS` (Live Updates) has no Play declaration. Android's Live Update
+  guidance lists "alerts" among inappropriate uses and wants user-initiated activities, so the
+  system or a phone maker may demote the out-of-range chip; that's a design question, not a
+  form.
 
 ## Testing track
 
