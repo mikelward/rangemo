@@ -16,9 +16,10 @@ Steadmo never doses.
 - **Installing a release APK**: [docs/RELEASES.md](docs/RELEASES.md), or ⋮ → Get latest version
   in the app
 
-**Status: MVP.** Reads CamAPS FX's "My diabetes info" notification. Optional end-to-end
-encrypted follower sharing and read-only Follower mode are implemented; not yet tried on two
-real phones with a deployed relay.
+**Status: MVP.** Reads CamAPS FX's "My diabetes info" notification, keeps a 90-day glucose
+and event history with single-file CSV export, and supports optional end-to-end encrypted
+follower sharing and read-only Follower mode (not yet tried on two real phones with a
+deployed relay).
 
 ## Disclaimer
 

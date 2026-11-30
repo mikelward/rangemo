@@ -11,8 +11,8 @@ object Treatment {
     /** Rise alerts after a treatment are expected, so they hold off this long. */
     const val HOLD_MILLIS = 45 * 60_000L
 
-    /** Kept for 14 days, like readings, so the weekly report can count treated lows. */
-    const val RETENTION_MILLIS = 14 * 24 * 60 * 60_000L
+    /** Kept for 90 days, like readings and events, for the weekly report and history export. */
+    const val RETENTION_MILLIS = 90L * 24 * 60 * 60_000L
 
     /**
      * Whether a notification's "Treated" at [at] repeats the one at [last]: a

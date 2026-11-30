@@ -34,12 +34,34 @@ class SharingTest {
             ),
             lastAction = CorrectiveAction(CorrectiveActionKind.TREATED, 1_699_999_900_000L),
             helpRequestedAt = 1_699_999_950_000L,
+            events = listOf(
+                HistoryEvent(1_699_999_700_000L, EventType.URGENT_LOW, EventSource.PRIMARY),
+                HistoryEvent(1_699_999_800_000L, EventType.BOLUS_DELIVERED, EventSource.CAMAPS, carbsGrams = 42.5, bolusUnits = 3.6, detail = "Meal"),
+            ),
         )
 
         val encoded = SharedSnapshotCodec.encode(snapshot)
         val decoded = SharedSnapshotCodec.decode(encoded)
         assertEquals(snapshot, decoded)
         assertEquals(snapshot.readings.last(), decoded.latest)
+    }
+
+    @Test fun `SharedSnapshotCodec skips unknown future event types and sources cleanly`() {
+        val json = """
+            {
+              "v": 1,
+              "seq": 4,
+              "publishedAt": 1700000000000,
+              "readings": [],
+              "events": [
+                { "t": 1700000000000, "k": "FUTURE_EVENT", "s": "PRIMARY" },
+                { "t": 1700000001000, "k": "TREATED", "s": "FUTURE_SOURCE" },
+                { "t": 1700000002000, "k": "TREATED" }
+              ]
+            }
+        """.trimIndent()
+        val parsed = SharedSnapshotCodec.decodeJson(json)
+        assertEquals(listOf(HistoryEvent(1_700_000_002_000L, EventType.TREATED, EventSource.PRIMARY)), parsed.events)
     }
 
     @Test fun `SharedSnapshotCodec round-trips minimal snapshot with optional fields omitted`() {

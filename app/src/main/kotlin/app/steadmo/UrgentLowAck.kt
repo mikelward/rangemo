@@ -66,7 +66,9 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
             return
         }
         SteadmoLog.event("urgent low: snoozed by swipe")
-        UrgentLowAck.snooze(context, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        UrgentLowAck.snooze(context, now)
+        context.repository.recordAlertSnoozed("Urgent low", context.repository.state.value.swipeSnoozeMinutes, now)
         StatusNotifier(context).cancelUrgentLow()
     }
 

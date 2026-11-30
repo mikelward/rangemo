@@ -62,7 +62,9 @@ class LowAckReceiver : BroadcastReceiver() {
             return
         }
         SteadmoLog.event("low: snoozed by swipe")
-        LowAck.snooze(context, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        LowAck.snooze(context, now)
+        context.repository.recordAlertSnoozed("Low", context.repository.state.value.swipeSnoozeMinutes, now)
         StatusNotifier(context).cancelLow()
     }
 

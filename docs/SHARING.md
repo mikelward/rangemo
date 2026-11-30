@@ -111,6 +111,9 @@ encryption):
   timestamp).
 - `helpRequestedAt`: optional timestamp when the user tapped **Help** on an alert to notify
   followers immediately.
+- `events`: primary and CamAPS FX history events from the last 24 hours (alerts, actions,
+  Auto mode changes, Boost/Ease-off start/end, meal prefill taps, and observed final bolus
+  and carb amounts), merged without duplicates into the follower's 90-day local `events.csv`.
 
 ### Minimal relay HTTP contract
 
@@ -237,7 +240,8 @@ action**:
 - Status notification, Android 16 Live Update chip and promoted card (display-only, no
   CamAPS FX action buttons).
 - Read-only home screen widget and Glucose Quick Settings tile.
-- Local 14-day `readings.csv` and Weekly report.
+- Local 90-day `readings.csv` and `events.csv`, Event history (primary events + follower-local
+  escalations/dismissals/signal loss), CSV export, and Weekly report.
 - Alarm audio pipeline (`AlarmSoundService` looping tones, DND bypass, full-screen Urgent low)
   using the **follower's own** display unit and escalation/alert settings.
 

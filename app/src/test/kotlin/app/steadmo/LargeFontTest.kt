@@ -278,4 +278,24 @@ class LargeFontTest {
             compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
         }
     }
+
+    @Test fun eventHistoryScreen() {
+        val zone = ZoneId.of("UTC")
+        val now = ZonedDateTime.of(2026, 11, 29, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
+        setLargeFontContent {
+            EventHistoryScreen(
+                events = listOf(
+                    app.steadmo.core.HistoryEvent(now - 5 * 60_000L, app.steadmo.core.EventType.BOLUS_DELIVERED, app.steadmo.core.EventSource.CAMAPS, carbsGrams = 45.0, bolusUnits = 3.6),
+                ),
+                readings = listOf(app.steadmo.core.Reading(now - 5 * 60_000L, 6.4)),
+                unit = GlucoseUnit.MMOL,
+                zone = zone,
+                now = now,
+                onBack = {},
+            )
+        }
+        listOf("Save CSV", "Share CSV", "All", "Alerts", "Actions", "Loop").forEach { label ->
+            compose.onNodeWithText(label).assertSingleLine(label)
+        }
+    }
 }

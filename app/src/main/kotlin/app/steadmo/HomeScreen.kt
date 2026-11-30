@@ -110,6 +110,7 @@ fun HomeScreen(
     shortcutsOn: Boolean = false,
     onOpenShortcutsSettings: () -> Unit = {},
     onWeeklyReport: () -> Unit = {},
+    onEventHistory: () -> Unit = {},
     onSettings: () -> Unit = {},
     alertsSilenced: Boolean = false,
     lowSilenced: Boolean = false,
@@ -172,6 +173,7 @@ fun HomeScreen(
             var showingAbout by rememberSaveable { mutableStateOf(false) }
             TopBar(
                 onWeeklyReport = onWeeklyReport,
+                onEventHistory = onEventHistory,
                 onGetLatest = onGetLatest,
                 updateAvailable = updateAvailable,
                 onKnownIssues = onKnownIssues,
@@ -676,6 +678,7 @@ private fun Reading(state: GlucoseState, now: Long, stale: Boolean) {
 @Composable
 private fun TopBar(
     onWeeklyReport: () -> Unit,
+    onEventHistory: () -> Unit,
     onGetLatest: () -> Unit,
     onKnownIssues: () -> Unit,
     onReportBug: () -> Unit,
@@ -703,6 +706,7 @@ private fun TopBar(
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     DropdownMenuItem(text = { Text("Weekly report") }, onClick = { open = false; onWeeklyReport() })
+                    DropdownMenuItem(text = { Text("Event history") }, onClick = { open = false; onEventHistory() })
                     DropdownMenuItem(
                         text = { Text("Get latest version") },
                         trailingIcon = if (updateAvailable) {

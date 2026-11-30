@@ -46,7 +46,7 @@ class WidgetActionActivity : ComponentActivity() {
                 startActivity(Intent(this, MainActivity::class.java))
             path.firstOrNull() == "meal" -> {
                 val grams = path.getOrNull(1)?.toIntOrNull()
-                repository.onBolusTapped()
+                repository.onBolusTapped(grams)
                 if (grams != null) Camaps.openForMeal(this, seen, grams) else Camaps.openForMealEntry(this, seen)
             }
             path == listOf("camaps", "meal") -> {

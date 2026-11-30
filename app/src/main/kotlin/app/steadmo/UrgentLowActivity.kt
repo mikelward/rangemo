@@ -83,13 +83,16 @@ class UrgentLowActivity : ComponentActivity() {
                     },
                     onOk = {
                         SteadmoLog.event("urgent low: Snooze %s min from full screen", state.swipeSnoozeMinutes)
-                        UrgentLowAck.snooze(this, System.currentTimeMillis())
+                        val snoozeAt = System.currentTimeMillis()
+                        UrgentLowAck.snooze(this, snoozeAt)
+                        repository.recordAlertSnoozed("Urgent low", state.swipeSnoozeMinutes, snoozeAt)
                         StatusNotifier(this).cancelUrgentLow()
                         finish()
                     },
                     onHelp = {
                         SteadmoLog.event("urgent low: Help from full screen")
-                        notifyFollowersOfHelp(this, state)
+                        repository.recordHelpRequested()
+                        notifyFollowersOfHelp(this, repository.state.value)
                         acknowledgeAlarm(this, StatusNotifier.ID_URGENT)
                         EmergencyDialer.open(this, sharing.familyPhone())
                         finish()

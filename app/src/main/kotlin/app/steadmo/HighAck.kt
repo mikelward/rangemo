@@ -123,15 +123,18 @@ class HighAckReceiver : BroadcastReceiver() {
             return
         }
         val now = System.currentTimeMillis()
+        val snoozeMinutes = context.repository.state.value.swipeSnoozeMinutes
         when (action) {
             ACTION_VERY_HIGH_DISMISSED -> {
                 SteadmoLog.event("very high: snoozed by swipe")
                 VeryHighAck.snooze(context, now)
+                context.repository.recordAlertSnoozed("Very high", snoozeMinutes, now)
                 StatusNotifier(context).cancelVeryHigh()
             }
             ACTION_HIGH_DISMISSED -> {
                 SteadmoLog.event("high: snoozed by swipe")
                 HighAck.snooze(context, now)
+                context.repository.recordAlertSnoozed("Stuck high", snoozeMinutes, now)
                 StatusNotifier(context).cancelHigh()
             }
             else -> SteadmoLog.warning("high: ignoring unexpected %s", action)
