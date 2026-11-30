@@ -112,6 +112,33 @@ class EventHistoryAppTest {
         assertEquals(events, reloaded.state.value.events)
     }
 
+    @Test fun `records expired Boost end event across process restart`() {
+        var now = 1_700_000_000_000L
+        val endsAt = now + 60 * 60_000L
+        val notifier = StatusNotifier(context)
+        val repo1 = GlucoseRepository(context, notifier, writer = direct, clock = { now })
+        repo1.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt)), now)
+        assertTrue(repo1.state.value.events.any { it.type == EventType.BOOST_STARTED })
+
+        // Process dies and restarts after endsAt (e.g. via ActiveModeExpiryReceiver).
+        now = endsAt + 5 * 60_000L
+        val repo2 = GlucoseRepository(context, notifier, writer = direct, clock = { now })
+        assertEquals(null, repo2.state.value.activeMode)
+        val ended = repo2.state.value.events.filter { it.type == EventType.BOOST_ENDED }
+        assertEquals(1, ended.size)
+        assertEquals(endsAt, ended.single().timeMillis)
+        assertEquals("Expired", ended.single().detail)
+        assertEquals(EventSource.CAMAPS, ended.single().source)
+
+        // Calling onActiveModeExpired afterwards must not duplicate the end event.
+        repo2.onActiveModeExpired(now)
+        assertEquals(1, repo2.state.value.events.count { it.type == EventType.BOOST_ENDED })
+
+        // Persisted across another restart too.
+        val repo3 = GlucoseRepository(context, notifier, writer = direct, clock = { now + 60_000L })
+        assertEquals(1, repo3.state.value.events.count { it.type == EventType.BOOST_ENDED })
+    }
+
     @Test fun `primary snapshot includes 24h events and follower merges them with follower-local events`() {
         val now = 1_700_000_000_000L
         val notifier = StatusNotifier(context)

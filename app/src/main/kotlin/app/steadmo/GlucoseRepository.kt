@@ -106,28 +106,33 @@ class GlucoseRepository(
     private var shownAlert: AlertKind? = null
     /** When the reading behind [shownAlert] was taken, so it can be redrawn with the same expiry. */
     private var shownAlertTime: Long? = null
+    private var modeExpiredDuringInit: Boolean = false
 
-    private val _state = MutableStateFlow(
-        GlucoseState(
-            readings = log.all,
-            trend = TrendCalculator.trend(log.all),
-            unit = loadUnit(),
-            treatments = loadTreatments(),
-            events = eventLog.all,
-            lowConfig = loadLowConfig(),
-            highConfig = loadHighConfig(),
-            alertMessages = loadAlertMessages(),
-            swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
-            activeMode = loadActiveMode(),
-            followerMode = initialFollowerMode,
-            followingName = initialFollowingName,
-        ),
-    )
+    private val _state: MutableStateFlow<GlucoseState> = run {
+        val initialActiveMode = loadActiveMode(initialFollowerMode)
+        MutableStateFlow(
+            GlucoseState(
+                readings = log.all,
+                trend = TrendCalculator.trend(log.all),
+                unit = loadUnit(),
+                treatments = loadTreatments(),
+                events = eventLog.all,
+                lowConfig = loadLowConfig(),
+                highConfig = loadHighConfig(),
+                alertMessages = loadAlertMessages(),
+                swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
+                activeMode = initialActiveMode,
+                followerMode = initialFollowerMode,
+                followingName = initialFollowingName,
+            ),
+        )
+    }
     val state: StateFlow<GlucoseState> = _state
 
     /** Switches between Primary and Follower mode, optionally clearing cached readings and events to avoid mixing people. */
     @Synchronized
     fun setFollowerMode(follower: Boolean, personName: String?, clearReadings: Boolean) {
+        modeExpiredDuringInit = false
         if (clearReadings) {
             log = ReadingLog()
             eventLog = EventLog()
@@ -1162,12 +1167,21 @@ class GlucoseRepository(
         settings.getInt(KEY_SWIPE_SNOOZE_MINUTES, app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES),
     )
 
-    private fun loadActiveMode(): ActiveCamapsMode? {
+    private fun loadActiveMode(followerMode: Boolean): ActiveCamapsMode? {
         val name = settings.getString(KEY_ACTIVE_MODE, null) ?: return null
         val endsAt = settings.getLong(KEY_ACTIVE_MODE_ENDS_AT, 0L)
         val mode = CamapsMode.entries.firstOrNull { it.name == name }
-        if (mode == null || endsAt <= clock()) {
+        val now = clock()
+        if (mode == null || endsAt <= now) {
             settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
+            if (mode != null && endsAt > 0L && !followerMode) {
+                SteadmoLog.event("mode: %s expired while stopped", mode.label)
+                val endedType = if (mode == CamapsMode.BOOST) EventType.BOOST_ENDED else EventType.EASE_OFF_ENDED
+                if (eventLog.add(HistoryEvent(endsAt, endedType, source = EventSource.CAMAPS, detail = "Expired"), now)) {
+                    saveEvents(eventLog.encode())
+                }
+                modeExpiredDuringInit = true
+            }
             return null
         }
         return ActiveCamapsMode(mode, endsAt)
@@ -1246,6 +1260,7 @@ class GlucoseRepository(
                 val newEaseOff = active.mode == CamapsMode.EASE_OFF && prev?.mode != CamapsMode.EASE_OFF
                 val remaining = active.remainingMinutes(now)
                 SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, remaining)
+                modeExpiredDuringInit = false
                 settings.edit()
                     .putString(KEY_ACTIVE_MODE, active.mode.name)
                     .putLong(KEY_ACTIVE_MODE_ENDS_AT, active.endsAtMillis)
@@ -1287,11 +1302,13 @@ class GlucoseRepository(
     @Synchronized
     fun onActiveModeExpired(now: Long = clock()) {
         val hadActiveMode = _state.value.activeMode != null
+        val expiredOnInit = modeExpiredDuringInit
+        modeExpiredDuringInit = false
         pruneActiveMode(now)
         ActiveModeExpiry.schedule(appContext, _state.value.activeMode, now)
         notifier.showStatus(_state.value, promote())
         if (!hadActiveMode) redrawHighNotifications(now)
-        if (!_state.value.followerMode && hadActiveMode && _state.value.activeMode == null) {
+        if (!_state.value.followerMode && ((hadActiveMode && _state.value.activeMode == null) || expiredOnInit)) {
             sharing?.publishNow(_state.value, "mode_expired")
         }
     }
