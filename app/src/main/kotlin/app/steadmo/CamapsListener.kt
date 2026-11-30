@@ -84,9 +84,6 @@ class CamapsListener : NotificationListenerService() {
                     "listener: CamAPS post id %s channel %s not understood: views %s extras %s",
                     sbn.id, dump.channelId, dump.viewTexts, dump.extrasTexts,
                 )
-                app.steadmo.core.CamapsBolusReader.parseNotification(dump.viewTexts + dump.extrasTexts, dump.postTime)
-                    ?.let { parsed -> CamapsShortcuts.bolusTracker.onNotification(parsed) }
-                    ?.let { observed -> repository.onCamapsBolusObserved(observed) }
             } else {
                 SteadmoLog.event(
                     "listener: CamAPS post id %s channel %s importance %s: %s %s%s, auto mode %s",
@@ -94,6 +91,9 @@ class CamapsListener : NotificationListenerService() {
                     status.autoMode,
                 )
             }
+            app.steadmo.core.CamapsBolusReader.parseNotification(dump.viewTexts + dump.extrasTexts, dump.postTime)
+                ?.let { parsed -> CamapsShortcuts.bolusTracker.onNotification(parsed) }
+                ?.let { observed -> repository.onCamapsBolusObserved(observed) }
             repository.onCamapsNotification(dump, status)
         } catch (e: RuntimeException) {
             // One unreadable post must not stop the next; the app shows the source as stale.

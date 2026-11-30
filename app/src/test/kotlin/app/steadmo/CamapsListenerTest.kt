@@ -2,6 +2,7 @@ package app.steadmo
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.steadmo.core.EventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,5 +54,16 @@ class CamapsListenerTest {
         listener.onListenerConnected()
         listener.onListenerDisconnected()
         assertFalse(app.repository.state.value.listenerConnected)
+    }
+
+    @Test fun `observes bolus notification even when glucose status also parses`() {
+        CamapsShortcuts.resetBolusTracker()
+        val sbn = camapsPost(app, "6.4", postTime = System.currentTimeMillis())
+        sbn.notification.extras.putCharSequence(android.app.Notification.EXTRA_TEXT, "Delivering bolus 3.6 U · Carbs: 45 g")
+        listener.onNotificationPosted(sbn)
+        assertEquals(6.4, app.repository.state.value.latest!!.mmol, 1e-9)
+        val bolus = app.repository.state.value.events.lastOrNull { it.type == EventType.BOLUS_DELIVERED }
+        assertEquals(3.6, bolus?.bolusUnits)
+        assertEquals(45.0, bolus?.carbsGrams)
     }
 }
