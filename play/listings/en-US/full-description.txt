@@ -1,0 +1,36 @@
+Rangemo shows your glucose, trend and CamAPS FX status in one place, with quick ways into CamAPS FX to act on them. It's for people with type 1 diabetes who use CamAPS FX.
+
+At a glance
+• The latest reading, a standard trend arrow and how old the reading is: in the app, the status bar, a home screen widget and Quick Settings.
+• Old readings grey out, and Rangemo tells you when CamAPS FX stops updating.
+• A graph of the last three hours, and whether Auto mode, Boost or Ease-off is on.
+
+Alerts
+• Low, urgent low, high and very high alerts that say how fast glucose is changing and what to do.
+• An urgent low alarm that shows on the lock screen and keeps sounding until you answer it.
+• Your own thresholds, messages and snooze times.
+
+Quick ways into CamAPS FX
+• Meal, Boost and Ease-off buttons open CamAPS FX, where you check and confirm the dose.
+• Optional CamAPS FX shortcuts go straight to the meal entry with the carbs typed in, or open Boost or Ease-off, for you to confirm. Rangemo never confirms or delivers a dose.
+• Optional meal reminders: at set times, from your calendar, or when you arrive at a restaurant.
+
+History and reports
+• 90 days of readings and events, with CSV export.
+• A weekly report on time in range, with patterns to discuss with your diabetes care team.
+
+Sharing, if you want it
+• Share with a follower through your own end-to-end encrypted relay, or follow someone else.
+
+Your data stays on your phone
+Rangemo has no account and no server of its own. It reads CamAPS FX's notification on your phone and keeps your history there. Nothing leaves your phone unless you turn on sharing or restaurant reminders, or share a report yourself.
+
+What you need
+• CamAPS FX on the same phone, with its "My diabetes info" notification turned on.
+• Android 15 or later.
+• Notification access for Rangemo, so it can read CamAPS FX's notification.
+
+Important
+Rangemo is not a medical device and does not diagnose, treat, cure or prevent any medical condition. It's a companion display, and it can be wrong, late or out of date. Don't base treatment decisions on it, keep CamAPS FX's and your CGM's alarms on, and talk to your healthcare professional about your treatment.
+
+Rangemo isn't made by or affiliated with CamDiab. CamAPS FX is a trademark of CamDiab Ltd.

@@ -339,46 +339,7 @@ class HomeScreenScreenshotTest {
     }
     @Test fun weeklyReport() {
         val zone = java.time.ZoneId.of("UTC")
-        val end = java.time.ZonedDateTime.of(2026, 11, 28, 11, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val summary = app.rangemo.core.WeeklyReport.Summary(
-            periodStart = end - app.rangemo.core.WeeklyReport.WINDOW_MILLIS,
-            periodEnd = end,
-            readingCount = 1940,
-            coveragePercent = 96,
-            averageMmol = 7.4,
-            lowPercent = 6,
-            veryLowPercent = 1,
-            inRangePercent = 74,
-            highPercent = 20,
-            cvPercent = 33,
-            treatmentCount = 2,
-            comparison = app.rangemo.core.WeeklyReport.WeekComparison(
-                priorInRangePercent = 69,
-                inRangeDeltaPercent = 5,
-                averageDeltaMmol = -0.3,
-                lowDeltaPercent = 1,
-                highDeltaPercent = -6,
-            ),
-            issues = listOf(
-                app.rangemo.core.WeeklyReport.ReportIssue(
-                    app.rangemo.core.WeeklyReport.IssueSeverity.HIGH,
-                    "Overnight lows",
-                    "You had overnight lows on Tue, Thu and Fri.",
-                    "Discuss a higher overnight target with your diabetes care team.",
-                ),
-                app.rangemo.core.WeeklyReport.ReportIssue(
-                    app.rangemo.core.WeeklyReport.IssueSeverity.MODERATE,
-                    "Highs after treating lows",
-                    "You had highs after treating lows on Tue and Fri.",
-                    "Discuss smaller hypo treatments with your diabetes care team.",
-                ),
-                app.rangemo.core.WeeklyReport.ReportIssue(
-                    app.rangemo.core.WeeklyReport.IssueSeverity.INFO,
-                    "Time in range up 5%",
-                    "Up from 69% last week.",
-                ),
-            ),
-        )
+        val summary = Samples.weeklySummary()
         both("weekly-report") {
             { WeeklyReportScreen(summary = summary, unit = GlucoseUnit.MMOL, zone = zone, onShare = {}, onBack = {}) }
         }
@@ -393,23 +354,9 @@ class HomeScreenScreenshotTest {
     }
     @Test fun eventHistory() {
         val zone = java.time.ZoneId.of("UTC")
-        val now = java.time.ZonedDateTime.of(2026, 11, 29, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val readings = listOf(
-            app.rangemo.core.Reading(now - 24 * 60 * MINUTE, 7.2),
-            app.rangemo.core.Reading(now - 120 * MINUTE, 3.1),
-            app.rangemo.core.Reading(now - 95 * MINUTE, 4.6),
-            app.rangemo.core.Reading(now - 45 * MINUTE, 6.8),
-            app.rangemo.core.Reading(now - 15 * MINUTE, 11.4),
-        )
-        val events = listOf(
-            app.rangemo.core.HistoryEvent(now - 24 * 60 * MINUTE, app.rangemo.core.EventType.AUTO_MODE_CHANGED, app.rangemo.core.EventSource.PRIMARY, detail = "On"),
-            app.rangemo.core.HistoryEvent(now - 120 * MINUTE, app.rangemo.core.EventType.LOW, app.rangemo.core.EventSource.PRIMARY),
-            app.rangemo.core.HistoryEvent(now - 118 * MINUTE, app.rangemo.core.EventType.TREATED, app.rangemo.core.EventSource.PRIMARY),
-            app.rangemo.core.HistoryEvent(now - 95 * MINUTE, app.rangemo.core.EventType.BACK_IN_RANGE, app.rangemo.core.EventSource.PRIMARY),
-            app.rangemo.core.HistoryEvent(now - 46 * MINUTE, app.rangemo.core.EventType.MEAL_TAPPED, app.rangemo.core.EventSource.PRIMARY, carbsGrams = 45.0),
-            app.rangemo.core.HistoryEvent(now - 45 * MINUTE, app.rangemo.core.EventType.BOLUS_DELIVERED, app.rangemo.core.EventSource.CAMAPS, carbsGrams = 45.0, bolusUnits = 3.6),
-            app.rangemo.core.HistoryEvent(now - 15 * MINUTE, app.rangemo.core.EventType.BOOST_STARTED, app.rangemo.core.EventSource.CAMAPS, detail = "1 h 30 min"),
-        )
+        val now = Samples.HISTORY_NOW
+        val readings = Samples.historyReadings()
+        val events = Samples.historyEvents()
         both("event-history") {
             {
                 EventHistoryScreen(
@@ -525,17 +472,29 @@ fun capture(
     dark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    compose.activity.setContent { RangemoTheme(dark = dark) { content() } }
-    compose.waitForIdle()
     // Always drawn, so every test run exercises the drawing code; Roborazzi
     // writes the PNG only with -Proborazzi.test.record=true.
+    render(compose, dark, content).captureRoboImage(filePath = "src/test/snapshots/images/$name")
+}
+
+/** Draws [content] in the activity's window as a full phone screen, 1080 × 2400 px. */
+fun render(
+    compose: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, out ComponentActivity>,
+    dark: Boolean,
+    content: @Composable () -> Unit,
+): Bitmap {
+    compose.activity.setContent { RangemoTheme(dark = dark) { content() } }
+    compose.waitForIdle()
     val root = compose.activity.window.decorView.rootView
     root.measure(
-        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(SCREEN_WIDTH, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(SCREEN_HEIGHT, View.MeasureSpec.EXACTLY),
     )
-    root.layout(0, 0, 1080, 2400)
-    val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+    root.layout(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+    val bitmap = Bitmap.createBitmap(SCREEN_WIDTH, SCREEN_HEIGHT, Bitmap.Config.ARGB_8888)
     root.draw(Canvas(bitmap))
-    bitmap.captureRoboImage(filePath = "src/test/snapshots/images/$name")
+    return bitmap
 }
+
+const val SCREEN_WIDTH = 1080
+const val SCREEN_HEIGHT = 2400
