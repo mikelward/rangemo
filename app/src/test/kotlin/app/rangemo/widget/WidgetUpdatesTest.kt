@@ -114,5 +114,15 @@ class WidgetUpdatesTest {
         withEvents.getPixels(pixels, 0, withEvents.width, 0, 0, withEvents.width, withEvents.height)
         assertTrue("bolus marker should draw blue pixels", pixels.any { it == Color.BLUE })
         assertTrue("event markers should change rendered bitmap", !withEvents.sameAs(baseline))
+
+        val with12h = WidgetGraph.draw(
+            followerState.readings, now, 600, 200, 2f, colors,
+            zone = java.time.ZoneOffset.UTC, is24Hour = false,
+        )
+        val with24h = WidgetGraph.draw(
+            followerState.readings, now, 600, 200, 2f, colors,
+            zone = java.time.ZoneOffset.UTC, is24Hour = true,
+        )
+        assertTrue("12-hour and 24-hour x-axis time labels should render differently", !with12h.sameAs(with24h))
     }
 }

@@ -78,6 +78,7 @@ import app.rangemo.core.side
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -152,6 +153,8 @@ fun HomeScreen(
     onDismissFollowerReliability: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
+    zone: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean? = null,
 ) {
     val isFollower = followerState.isFollower || state.followerMode
     var now by remember { mutableLongStateOf(clock()) }
@@ -538,6 +541,8 @@ fun HomeScreen(
                         unit = state.unit,
                         treatments = state.treatments,
                         events = state.events,
+                        zone = zone,
+                        is24Hour = is24Hour,
                         modifier = Modifier.fillMaxWidth().height(180.dp).padding(8.dp),
                     )
                 }
