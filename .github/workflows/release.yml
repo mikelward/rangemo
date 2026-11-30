@@ -1,7 +1,8 @@
 name: release
 
 # Every push to main publishes the debug APK (and the signed Play bundle, once
-# its secrets exist) as the latest GitHub release (docs/RELEASES.md).
+# its secrets exist) as the latest GitHub release, and uploads the Play bundle
+# to Google Play internal testing when PLAY_SERVICE_ACCOUNT_JSON is set (docs/RELEASES.md).
 on:
   push:
     branches:
@@ -26,6 +27,7 @@ jobs:
       contents: write
     env:
       HAS_RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -106,3 +108,18 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
           DEBUG_APK_PATH: app/build/outputs/apk/debug/app-debug.apk
         run: scripts/publish-apk-release.sh
+
+      - name: Say Play upload is skipped
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT != 'true'
+        run: |
+          echo "::notice::Skipping Google Play internal upload: PLAY_SERVICE_ACCOUNT_JSON is not set in the production environment (docs/RELEASES.md)."
+
+      - name: Publish to Google Play internal testing
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.rangemo
+          releaseFiles: app/build/outputs/bundle/play/app-play.aab
+          track: internal
+          status: completed
