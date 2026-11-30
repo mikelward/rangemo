@@ -231,8 +231,9 @@ action**:
   configurable with a delay or Now for parents of younger kids.
 - **Corrective actions only:**
   - Urgent low / Low: **Treated** or **Ease-off** (or glucose recovering above threshold).
-  - Very high / Stuck high: **Boost** (tapped in Rangemo or observed active in CamAPS FX) or
-    **Bolus** (or glucose recovering below threshold).
+  - Very high / Stuck high: **Boost** (tapped in Rangemo or observed active in CamAPS FX),
+    **Bolus**, **Changed**, or **Wait** (on Stuck high during the first 2 hours; clears
+    Stuck high escalation without touching Very high), or glucose recovering below threshold.
   - **Dismissing / swiping away an alert on Primary does NOT count as a corrective action** and
     does not cancel the escalation timer.
 - **Fail-safe if Primary goes offline:** Once Follower sees an active `urgentLowSince = T`, it

@@ -213,6 +213,12 @@ class PrimarySyncManager(
         publishNow(state, "action:changed")
     }
 
+    /** Clears the unanswered Stuck high timer after a "Wait" tap and publishes immediately. */
+    fun onHighWait(state: GlucoseState) {
+        alerts.clearStuckHigh()
+        publishNow(state, "action:wait")
+    }
+
     /** Queues an encrypted 24-hour snapshot upload on the serial background executor if active. */
     fun publishNow(
         state: GlucoseState,

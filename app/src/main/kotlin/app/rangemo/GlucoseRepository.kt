@@ -894,6 +894,30 @@ class GlucoseRepository(
         return "Changed. High alerts snoozed for $snoozeMinutes min"
     }
 
+    /**
+     * "Wait" on a Stuck high notification during the first 2 hours (SPEC.md §4.18):
+     * dismisses the alarm without opening CamAPS FX, snoozes Stuck high (and high
+     * trend alerts) for the configured high snooze without blocking Very high,
+     * records an alert snooze (not a site change), and clears unanswered Stuck high
+     * escalation for followers.
+     */
+    @Synchronized
+    fun onHighWait(now: Long = clock()): String {
+        val snoozeMinutes = _state.value.highConfig.snoozeMinutes
+        RangemoLog.event("high: wait tapped; snoozing for %s min", snoozeMinutes)
+        addEvent(HistoryEvent(now, EventType.ALERT_SNOOZED, detail = "Stuck high (Wait, $snoozeMinutes min)"))
+        HighAck.recordBoost(appContext, now)
+        if (shownAlert?.isLow == false || notifier.shownAlertKind()?.isLow == false) {
+            notifier.cancelAlert()
+            shownAlert = null
+            shownAlertTime = null
+        }
+        HighAck.acknowledge(appContext, now)
+        notifier.cancelHigh()
+        sharing?.onHighWait(_state.value)
+        return "Waiting. High alerts snoozed for $snoozeMinutes min"
+    }
+
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
     private fun high(latest: Reading, trend: Trend?, highSince: Long?, fresh: Boolean, repost: Boolean = false) {
         val current = _state.value

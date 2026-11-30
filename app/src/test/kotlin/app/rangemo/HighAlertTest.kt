@@ -11,6 +11,7 @@ import app.rangemo.core.ActiveCamapsMode
 import app.rangemo.core.AlertMessages
 import app.rangemo.core.CamapsMode
 import app.rangemo.core.CamapsParser
+import app.rangemo.core.EventType
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.HighAlertConfig
 import app.rangemo.core.ModeObservation
@@ -171,7 +172,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Boost", "Changed", "Help"), n.actions.map { it.title })
+        assertEquals(listOf("Boost", "Changed", "Wait"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
@@ -462,13 +463,13 @@ class HighAlertTest {
         post("12.2", 5 * MINUTE)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         val stuckBoost = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Bolus", "Changed", "Help"), stuckBoost.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Changed", "Wait"), stuckBoost.actions.map { it.title })
         assertTrue(stuckBoost.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("(Boost on until"))
 
         now = stuckBoostEnd + MINUTE
         repo.onActiveModeExpired(now)
         val stuckAfterExpiry = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Changed", "Help"), stuckAfterExpiry.actions.map { it.title })
+        assertEquals(listOf("Boost", "Changed", "Wait"), stuckAfterExpiry.actions.map { it.title })
         assertTrue(stuckAfterExpiry.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it; when one fires
@@ -699,5 +700,47 @@ class HighAlertTest {
         repo.setAlertMessages(AlertMessages())
         val vhDefault = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertTrue(vhDefault.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site and ketones."))
+    }
+
+    @Test fun `Wait snoozes Stuck high for 60 min without blocking Very high and switches to Help at 2 hours`() {
+        now = System.currentTimeMillis() - 60 * MINUTE
+        app.repository.setSwipeSnoozeMinutes(0)
+        repo.setSwipeSnoozeMinutes(0)
+
+        post("12.0", 0)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        val first = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(listOf("Boost", "Changed", "Wait"), first.actions.map { it.title })
+
+        // Tapping Wait cancels Stuck high, snoozes it for 60 min without recording a site change,
+        // and still lets Very high break through immediately if glucose climbs.
+        HighAckReceiver().onReceive(
+            app,
+            Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_WAIT),
+        )
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertNotNull(HighAck.get(app))
+        assertNull(VeryHighAck.get(app))
+        assertEquals(
+            "Waiting. High alerts snoozed for 60 min",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
+        )
+        assertTrue(
+            app.repository.state.value.events.any {
+                it.type == EventType.ALERT_SNOOZED && it.detail == "Stuck high (Wait, 60 min)"
+            },
+        )
+        assertTrue(app.repository.state.value.events.none { it.type == EventType.CHANGED })
+
+        // Quiet inside the 60-min snooze...
+        for (i in 1..5) {
+            post("12.3", 10 * MINUTE)
+            assertNull("should stay snoozed at ${i * 10} min after Wait", app.posted(StatusNotifier.ID_HIGH))
+        }
+
+        // ...and once 60 min pass (now 2 hours continuously high), Stuck high re-fires with Help instead of Wait.
+        post("12.4", 11 * MINUTE)
+        val atTwoHours = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(listOf("Boost", "Changed", "Help"), atTwoHours.actions.map { it.title })
     }
 }

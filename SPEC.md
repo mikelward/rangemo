@@ -279,8 +279,9 @@ notifications are off.
   low snooze and swiping it away snoozes only Low for the configured Swipe to snooze duration
   (when not Off), both without snoozing Urgent low, so a subsequent drop into Urgent low breaks
   through immediately.
-- **Help**: all four alarm notifications (Urgent low, Low, Very high and Stuck high) and the
-  full-screen Urgent low screen offer **Help**. When follower sharing is active, it notifies
+- **Help**: Urgent low (notification and full-screen), Low, Very high, and Stuck high once
+  high for 2 hours or more (Stuck high offers **Wait** during the first 2 hours; §4.18)
+  offer **Help**. When follower sharing is active, it notifies
   followers immediately (`helpRequestedAt`); it also opens the phone's emergency dialer
   (`com.android.phone.EmergencyDialer.DIAL` on Pixel/AOSP, even over the lock screen, falling
   back to `Intent.ACTION_DIAL` — prefilled with the optional family phone number if set — on
@@ -564,10 +565,15 @@ stretches without opening Rangemo:
   180 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
   not visibly falling and not Very high. An alarm like the others (the maintainer's call:
-  it's urgent too): loops (§4.8) on its own "High" channel until Boost, Bolus, Changed, Help or a swipe, a
+  it's urgent too): loops (§4.8) on its own "High" channel until Boost, Bolus, Changed, Wait/Help or a swipe, a
   bundled three-note high chime (`G5 · G5 · G5`) on the alarm stream with the alarm category
   and bypass-DND request. (It used to play once with notification usage, obeying Do Not
-  Disturb; the channel was replaced, as a channel's audio can't change.) Boost, Bolus (when Boost is already active), Changed (snoozes without opening CamAPS FX and clears unanswered Stuck high alerts for followers), Help (§4.8), or starting or extending Boost
+  Disturb; the channel was replaced, as a channel's audio can't change.) During the first
+  2 hours of a sustained high (`< 120 min`), the third action is **Wait** instead of **Help**
+  (at 2 hours and beyond it switches to **Help**). Boost, Bolus (when Boost is already active),
+  Changed (snoozes without opening CamAPS FX and clears unanswered Stuck high alerts for
+  followers), Wait (snoozes without opening CamAPS FX or recording a site change, and clears
+  unanswered Stuck high alerts for followers), Help (§4.8), or starting or extending Boost
   directly in CamAPS FX quiets Stuck high for the configured high snooze and swiping it away
   snoozes only Stuck high for the configured Swipe to snooze duration (when not Off), both
   without blocking Very high if glucose climbs past the Very high threshold; ignored, it
