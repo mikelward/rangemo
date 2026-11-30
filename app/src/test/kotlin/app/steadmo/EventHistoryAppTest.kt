@@ -280,6 +280,41 @@ class EventHistoryAppTest {
         compose.onNodeWithText("Share CSV").assertIsNotEnabled()
     }
 
+    @Test fun `Follower HomeScreen renders GlucoseGraph with synced bolus, Boost, Ease-off, Treated and Changed markers`() {
+        val now = Samples.NOW
+        val syncedEvents = listOf(
+            HistoryEvent(now - 150 * 60_000L, EventType.TREATED, EventSource.PRIMARY),
+            HistoryEvent(now - 120 * 60_000L, EventType.EASE_OFF_STARTED, EventSource.CAMAPS),
+            HistoryEvent(now - 90 * 60_000L, EventType.BOLUS_DELIVERED, EventSource.CAMAPS, carbsGrams = 45.0, bolusUnits = 3.6),
+            // Adjacent to the bolus to exercise non-overlapping label skip.
+            HistoryEvent(now - 87 * 60_000L, EventType.BOOST_STARTED, EventSource.CAMAPS),
+            HistoryEvent(now - 25 * 60_000L, EventType.CHANGED, EventSource.PRIMARY),
+        )
+        val followerState = Samples.rising().copy(
+            followerMode = true,
+            followingName = "Alex",
+            events = syncedEvents,
+        )
+        compose.setContent {
+            SteadmoTheme {
+                HomeScreen(
+                    state = followerState,
+                    listenerAllowed = false,
+                    notificationsAllowed = true,
+                    onAllowListener = {},
+                    onAllowNotifications = {},
+                    onOpenCamaps = {},
+                    onMeal = {},
+                    followerState = FollowerUiState(mode = AppMode.FOLLOWER, paired = true, personName = "Alex"),
+                    clock = { now },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Glucose over the last 3 hours"))
+            .assertIsDisplayed()
+    }
+
     private class SyncSourceStub(private val result: SyncFetchResult) : app.steadmo.core.SyncSource {
         override fun fetch(lastSeq: Long?): SyncFetchResult = result
     }

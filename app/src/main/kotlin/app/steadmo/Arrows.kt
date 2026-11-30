@@ -19,6 +19,7 @@ fun TrendArrow?.drawable(): Int = when (this) {
 val LowColor = Color(0xFFE5484D)
 val InRangeColor = Color(0xFF30A46C)
 val HighColor = Color(0xFFE79D13)
+val BolusColor = Color(0xFF2B8CEE)
 
 fun rangeColor(mmol: Double): Color = when {
     app.steadmo.core.belowLow(mmol) -> LowColor

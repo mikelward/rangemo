@@ -236,7 +236,8 @@ action**:
 ### Reused from Primary
 
 - Current value, trend arrow, reading age, stale grey-out (>10 min), 3-hour graph with
-  *Treated* ticks, Auto mode, active Boost/Ease-off countdowns.
+  vertical event lines (bolus/meal, Boost, Ease-off, *Treated*, *Changed*), Auto mode,
+  active Boost/Ease-off countdowns.
 - Status notification, Android 16 Live Update chip and promoted card (display-only, no
   CamAPS FX action buttons).
 - Read-only home screen widget and Glucose Quick Settings tile.
@@ -257,8 +258,9 @@ action**:
   - *"No glucose from [Name] for 15 min"* — relay is reachable, primary hasn't uploaded a
     fresh reading.
   - *"Can't reach relay for 15 min"* — follower is offline or relay returned errors.
-- **Primary activity context:** Follower displays when Primary tapped *Treated* (tick on
-  graph + *"Treated X min ago"* in status/alert text).
+- **Primary activity context:** Follower displays synced bolus/meal, Boost, Ease-off,
+  *Treated*, and *Changed* lines on the 3-hour app and widget charts (plus *"Treated X min
+  ago"* in status/alert text).
 
 ## 7. Privacy, permissions, and Play policy impact
 
