@@ -377,6 +377,7 @@ class FollowerSyncManager(
         RestaurantReminders.suspend(appContext)
         Recheck.cancel(appContext)
         WeeklyReports.suspend(appContext)
+        TimelyInsightsStore.suspend(appContext)
         notifier.cancelAlert()
         notifier.cancelSignalLoss()
         notifier.cancelLow()

@@ -211,6 +211,9 @@
         <receiver
             android:name=".WeeklyReportReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".TimelyInsightDismissReceiver"
+            android:exported="false" />
         <!-- Exported only for these system broadcasts, which other apps can't send. -->
         <receiver
             android:name=".ExactAlarmPermissionReceiver"

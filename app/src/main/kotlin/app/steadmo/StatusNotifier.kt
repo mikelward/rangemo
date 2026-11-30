@@ -121,6 +121,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .apply { description = context.getString(R.string.channel_reminders_description) },
         )
         manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_INSIGHTS, context.getString(R.string.channel_insights), NotificationManager.IMPORTANCE_LOW)
+                .apply {
+                    description = context.getString(R.string.channel_insights_description)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+        )
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH)
                 .apply { description = context.getString(R.string.channel_alerts_description) },
         )
@@ -844,6 +852,38 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelWeeklyReport() = manager.cancel(ID_WEEKLY_REPORT)
 
+    /** Quiet notification for a recurring low/high insight after recovery (SPEC.md §4.16). */
+    fun showTimelyInsight(insight: app.steadmo.core.TimelyInsight) {
+        val title = app.steadmo.core.TimelyInsights.notificationTitle(insight)
+        val body = app.steadmo.core.TimelyInsights.notificationBody(insight)
+        val open = PendingIntent.getActivity(
+            context, 63,
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SCREEN, Screen.WEEKLY_REPORT.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val dismiss = PendingIntent.getBroadcast(
+            context, 64,
+            Intent(context, TimelyInsightDismissReceiver::class.java)
+                .setAction(TimelyInsightsStore.ACTION_DISMISS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = Notification.Builder(context, CHANNEL_INSIGHTS)
+            .setSmallIcon((null as TrendArrow?).drawable())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Dismiss", dismiss).build())
+            .build()
+        post(ID_TIMELY_INSIGHT, notification)
+    }
+
+    fun cancelTimelyInsight() = manager.cancel(ID_TIMELY_INSIGHT)
+
     fun cancel(id: Int) = manager.cancel(id)
 
     private fun treatedAction(): Notification.Action = Notification.Action.Builder(
@@ -1128,8 +1168,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_FOLLOWER_VERY_HIGH = 20
         const val ID_FOLLOWER_HIGH = 21
         const val ID_RESTAURANT_PROMPT = 22
+        const val ID_TIMELY_INSIGHT = 23
         val FOLLOWER_ALARM_IDS = setOf(ID_FOLLOWER_URGENT, ID_FOLLOWER_LOW, ID_FOLLOWER_VERY_HIGH, ID_FOLLOWER_HIGH)
         const val CHANNEL_REMINDERS = "reminders"
+        const val CHANNEL_INSIGHTS = "insights"
 
         /** A pre-bolus suggestion is no use once the food has long arrived. */
         const val PRE_BOLUS_TIMEOUT_MILLIS = 45 * 60_000L

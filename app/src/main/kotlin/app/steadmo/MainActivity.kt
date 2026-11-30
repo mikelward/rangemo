@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private var weeklyReportOn by mutableStateOf(true)
     private var weeklyReportDay by mutableStateOf(app.steadmo.core.WeeklyReportSchedule.DEFAULT_DAY)
     private var weeklyReportTime by mutableStateOf(app.steadmo.core.WeeklyReportSchedule.DEFAULT_TIME)
+    private var timelyInsightsOn by mutableStateOf(true)
     private var pendingScreen by mutableStateOf<Screen?>(null)
     private var suggestShortcuts by mutableStateOf(false)
     private var shortcutsOn by mutableStateOf(false)
@@ -296,6 +297,11 @@ class MainActivity : ComponentActivity() {
                             WeeklyReports.set(this, weeklyReportOn, day, weeklyReportTime)
                         },
                         onPickWeeklyReportTime = ::pickWeeklyReportTime,
+                        timelyInsightsOn = timelyInsightsOn,
+                        onTimelyInsightsOn = { on ->
+                            repository.setTimelyInsightsEnabled(on)
+                            timelyInsightsOn = on
+                        },
                         shortcutsOn = shortcutsOn,
                         onOpenShortcutsSettings = ::openAccessibilitySettings,
                         onOpenAppInfo = ::openAppInfo,
@@ -365,6 +371,7 @@ class MainActivity : ComponentActivity() {
                     shortcutsOn = shortcutsOn,
                     onOpenShortcutsSettings = ::openAccessibilitySettings,
                     onWeeklyReport = { screen = Screen.WEEKLY_REPORT },
+                    onDismissInsight = { repository.dismissActiveInsight() },
                     onEventHistory = { screen = Screen.EVENT_HISTORY },
                     onSettings = { settingsInitialDialog = null; screen = Screen.SETTINGS },
                     alertsSilenced = alertsSilenced,
@@ -454,6 +461,8 @@ class MainActivity : ComponentActivity() {
         weeklyReportOn = WeeklyReports.enabled(this)
         weeklyReportDay = WeeklyReports.day(this)
         weeklyReportTime = WeeklyReports.time(this)
+        timelyInsightsOn = TimelyInsightsStore.enabled(this)
+        repository.pruneActiveInsight()
         remindersOnTime = Alarms.exactAllowed(this)
         fullScreenAllowed = getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
         batteryUnrestricted = Reliability.batteryUnrestricted(this)
