@@ -181,6 +181,12 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] A disclosure with an accept step before calendar meals ask for calendar access (Play's
       Health apps policy counts calendar as health-sensitive).
 - [x] A privacy policy link in the app (Play's Health apps policy), in About.
+- [x] Leave restaurant arrival and the location permissions out of the Play build (`play`
+      build type, `:app:verifyPlayManifest`): Play allows background location only for an
+      app's core feature (maintainer, 2026-11-30).
+- [ ] Bring restaurant arrival back to the Play build: the background location declaration
+      and video, and the listing saying it uses location even when Rangemo is closed
+      (`docs/play-store/README.md`).
 - [ ] A demo mode with sample readings, so Play's reviewers can see Rangemo without CamAPS FX.
 - [ ] Publish the listing and bundle from CI, as travelmo's `play` workflow does.
 

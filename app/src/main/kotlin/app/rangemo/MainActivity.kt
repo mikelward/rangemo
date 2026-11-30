@@ -269,6 +269,7 @@ class MainActivity : ComponentActivity() {
                         restaurantNeedsBackground = !restaurantBackgroundAllowed,
                         restaurantLocationAllowed = restaurantLocationAllowed,
                         calendarAllowed = CalendarMealReminders.permitted(this),
+                        restaurantAvailable = RestaurantReminders.AVAILABLE,
                         ignoredRestaurantCount = ignoredRestaurantCount,
                         onRestaurantArrivalOn = ::setRestaurantArrival,
                         onRestaurantDwellMinutes = { minutes ->

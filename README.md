@@ -57,6 +57,7 @@ follower sync, and UI. `relay/` holds the bring-your-own Cloudflare Worker E2EE 
 
 ```sh
 ./gradlew assembleDebug   # build debug APK
+./gradlew :app:bundlePlay # the Google Play bundle: release, without restaurant arrival
 ./gradlew test            # unit tests
 ./gradlew test -Proborazzi.test.record=true   # also re-record screenshots
 ./gradlew koverVerify     # line coverage of 95% or more

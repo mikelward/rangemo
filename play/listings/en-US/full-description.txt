@@ -13,7 +13,7 @@ Alerts
 Quick ways into CamAPS FX
 • Meal, Boost and Ease-off buttons open CamAPS FX, where you check and confirm the dose.
 • Optional CamAPS FX shortcuts use Android's accessibility service to go straight to the meal entry with the carbs typed in, or to open Boost or Ease-off, for you to confirm. They see CamAPS FX's screens only. Rangemo never confirms or delivers a dose.
-• Optional meal reminders: at set times, from your calendar, or when you arrive at a restaurant (this uses your location in the background, even when Rangemo is closed).
+• Optional meal reminders, at set times or from your calendar.
 
 History and reports
 • 90 days of readings and events, with CSV export.
@@ -23,7 +23,7 @@ Sharing, if you want it
 • Share with a follower through your own end-to-end encrypted relay, or follow someone else.
 
 Your data stays on your phone
-Rangemo has no account and no server of its own. It reads CamAPS FX's notification on your phone and keeps your history there. Nothing leaves your phone unless you turn on sharing or restaurant reminders, or share a report yourself.
+Rangemo has no account and no server of its own. It reads CamAPS FX's notification on your phone and keeps your history there. Nothing leaves your phone unless you turn on sharing, or share a report or export yourself.
 
 What you need
 • CamAPS FX on the same phone, with its CGM and insulin pump, and its "My diabetes info" notification turned on.

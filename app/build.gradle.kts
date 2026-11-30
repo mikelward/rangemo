@@ -53,6 +53,8 @@ android {
         targetSdk = 36
         versionCode = commitCount
         versionName = "$commitCount+$shortSha"
+        // Restaurant arrival (SPEC.md §4.22); the play build type turns it off.
+        buildConfigField("boolean", "RESTAURANT_ARRIVAL", "true")
     }
 
     signingConfigs {
@@ -93,6 +95,22 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
+        }
+        // The Google Play build: the release without restaurant arrival or the location
+        // permissions it needs, as Play allows background location only for an app's core
+        // feature (docs/play-store/README.md). src/play/AndroidManifest.xml removes them;
+        // :app:verifyPlayManifest checks the merged manifest. ./gradlew :app:bundlePlay builds it.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "RESTAURANT_ARRIVAL", "false")
+        }
+    }
+
+    // The play build type is the release with a smaller manifest, so it shares release's code.
+    sourceSets {
+        getByName("play") {
+            kotlin.directories += "src/release/kotlin"
         }
     }
 
@@ -164,4 +182,25 @@ dependencies {
     testImplementation(libs.androidx.glance.appwidget.testing)
     testImplementation(libs.androidx.work.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// The play build type runs no unit tests of its own: it shares debug's code, and doubling the
+// suite would double CI. What makes it different is its manifest, which verifyPlayManifest checks.
+androidComponents {
+    beforeVariants(selector().withBuildType("play")) { variant ->
+        variant.hostTests.values.forEach { it.enable = false }
+    }
+    onVariants(selector().withBuildType("play")) { variant ->
+        val manifest = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        tasks.register("verifyPlayManifest") {
+            description = "Fails if the Play build's merged manifest asks for any location permission."
+            inputs.file(manifest)
+            doLast {
+                val text = manifest.get().asFile.readText()
+                val found = Regex("""android\.permission\.ACCESS_\w*LOCATION""").findAll(text).map { it.value }.toSet()
+                check(found.isEmpty()) { "The Play build must not ask for location (docs/play-store/README.md); found $found" }
+                logger.lifecycle("verifyPlayManifest: no location permissions in the Play build")
+            }
+        }
+    }
 }

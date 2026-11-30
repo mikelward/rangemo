@@ -403,7 +403,9 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
 
 ### 4.22 Restaurant arrival prompts
 
-Off by default (Primary mode only; suspended automatically in Follower mode). Turning on
+Off by default (Primary mode only; suspended automatically in Follower mode). Not in the Play
+build (`play` build type), which also drops the location permissions: Play allows background
+location only for an app's core feature (maintainer, 2026-11-30; `docs/play-store/README.md`). Turning on
 **Restaurant arrival** in ⋮ → Settings → Meal reminder shows a prominent disclosure explaining
 background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
 `ACCESS_BACKGROUND_LOCATION` so checks run when Rangemo is closed).

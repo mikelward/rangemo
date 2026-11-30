@@ -226,7 +226,13 @@ object RestaurantReminders {
     @Volatile
     internal var geofenceDriver: RestaurantGeofenceDriver = PlayServicesGeofenceDriver
 
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
+    /**
+     * False in the Play build, which leaves out the location permissions until Play allows
+     * background location for it (docs/play-store/README.md); everything here then stays off.
+     */
+    val AVAILABLE: Boolean = BuildConfig.RESTAURANT_ARRIVAL
+
+    fun enabled(context: Context): Boolean = AVAILABLE && prefs(context).getBoolean(KEY_ON, false)
 
     fun dwellMinutes(context: Context): Int =
         RestaurantArrival.clampDwellMinutes(prefs(context).getInt(KEY_DWELL_MINUTES, RestaurantArrival.DEFAULT_DWELL_MINUTES))

@@ -80,6 +80,7 @@ fun SettingsScreen(
     restaurantNeedsBackground: Boolean = false,
     restaurantLocationAllowed: Boolean = false,
     calendarAllowed: Boolean = false,
+    restaurantAvailable: Boolean = true,
     ignoredRestaurantCount: Int = 0,
     onRestaurantArrivalOn: (Boolean) -> Unit = {},
     onRestaurantDwellMinutes: (Int) -> Unit = {},
@@ -239,6 +240,7 @@ fun SettingsScreen(
             onCalendar = { on ->
                 if (on && !calendarAllowed) showCalendarDisclosure = true else onCalendarMealsOn(on)
             },
+            restaurantAvailable = restaurantAvailable,
             restaurantOn = restaurantArrivalOn,
             restaurantSummary = restaurantSummary,
             restaurantDwellMinutes = restaurantDwellMinutes,

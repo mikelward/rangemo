@@ -16,7 +16,8 @@ its own, and the developer receives nothing from it.
 - **Delivery apps' notifications**, if you turn on delivery prompts: read to notice an order,
   and not stored.
 - **Your location**, if you turn on restaurant arrival: used to notice when you've arrived at
-  a restaurant. Places you ignore are kept so Rangemo doesn't ask again.
+  a restaurant. Places you ignore are kept so Rangemo doesn't ask again. (Rangemo from Google
+  Play doesn't have restaurant arrival and never reads your location.)
 - **Settings and the debug log.** The log records what Rangemo decided and why, with no
   locations, place names, tokens or keys.
 
@@ -26,7 +27,7 @@ its own, and the developer receives nothing from it.
   (end-to-end, AES-256-GCM) and sent to the relay you set up, where they expire after 48
   hours. Only the follower you invite holds the key; the relay and the developer can't read
   them. Stop & revoke deletes them at once.
-- **Restaurant arrival.** To find nearby restaurants without tracking you, Rangemo sends a
+- **Restaurant arrival** (not in Rangemo from Google Play). To find nearby restaurants without tracking you, Rangemo sends a
   point rounded to about 5.5 km to OpenStreetMap's public Overpass servers
   (`overpass-api.de`, or `overpass.kumi.systems` if that fails) and gets back the eating
   places within 10 km. It sends no glucose, no exact position, no times and no identifier.

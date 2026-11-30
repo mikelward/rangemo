@@ -83,6 +83,9 @@ jobs:
       - name: Lint
         run: ./gradlew lint
 
+      - name: Play build asks for no location
+        run: ./gradlew :app:verifyPlayManifest
+
       - name: Build debug APK
         run: ./gradlew assembleDebug
 

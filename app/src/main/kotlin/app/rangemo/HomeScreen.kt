@@ -905,6 +905,7 @@ internal fun MealReminderDialog(
     formatTime: (LocalTime) -> String = { String.format(Locale.US, "%02d:%02d", it.hour, it.minute) },
     calendarOn: Boolean = false,
     onCalendar: (Boolean) -> Unit = {},
+    restaurantAvailable: Boolean = true,
     restaurantOn: Boolean = false,
     restaurantSummary: String = "After ${app.rangemo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES} minutes at a restaurant.",
     restaurantDwellMinutes: Int = app.rangemo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES,
@@ -1022,64 +1023,67 @@ internal fun MealReminderDialog(
                     }
                     Switch(checked = calendarOn, onCheckedChange = null)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .toggleable(value = restaurantOn, role = Role.Switch, onValueChange = onRestaurant)
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Restaurant arrival", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            restaurantSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = restaurantOn, onCheckedChange = null)
-                }
-                if (restaurantOn) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Remind after",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        MinuteChips(
-                            options = app.rangemo.core.RestaurantArrival.DWELL_MINUTE_OPTIONS,
-                            selected = restaurantDwellMinutes,
-                            onSelect = onRestaurantDwellMinutes,
-                        )
-                        AlertMessageField(
-                            label = "Reminder message",
-                            placeholder = app.rangemo.core.RestaurantArrival.DEFAULT_PROMPT_MESSAGE,
-                            value = messageDraft,
-                            onValueChange = { messageDraft = it },
-                        )
-                    }
-                }
-                if (restaurantOn && restaurantNeedsBackground) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                // The Play build leaves restaurant arrival out until Play allows its background location.
+                if (restaurantAvailable) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .toggleable(value = restaurantOn, role = Role.Switch, onValueChange = onRestaurant)
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Background location", style = MaterialTheme.typography.bodyLarge)
+                            Text("Restaurant arrival", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "Allow location all the time so restaurant reminders work when Rangemo is closed.",
+                                restaurantSummary,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = onAllowRestaurantBackground) { Text("Allow") }
+                        Switch(checked = restaurantOn, onCheckedChange = null)
                     }
-                }
-                if (ignoredRestaurantCount > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Ignored places ($ignoredRestaurantCount)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onClearIgnoredRestaurants) { Text("Clear") }
+                    if (restaurantOn) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Remind after",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            MinuteChips(
+                                options = app.rangemo.core.RestaurantArrival.DWELL_MINUTE_OPTIONS,
+                                selected = restaurantDwellMinutes,
+                                onSelect = onRestaurantDwellMinutes,
+                            )
+                            AlertMessageField(
+                                label = "Reminder message",
+                                placeholder = app.rangemo.core.RestaurantArrival.DEFAULT_PROMPT_MESSAGE,
+                                value = messageDraft,
+                                onValueChange = { messageDraft = it },
+                            )
+                        }
+                    }
+                    if (restaurantOn && restaurantNeedsBackground) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Background location", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "Allow location all the time so restaurant reminders work when Rangemo is closed.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = onAllowRestaurantBackground) { Text("Allow") }
+                        }
+                    }
+                    if (ignoredRestaurantCount > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Ignored places ($ignoredRestaurantCount)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onClearIgnoredRestaurants) { Text("Clear") }
+                        }
                     }
                 }
                 if (!onTime && (rules.any { it.enabled && it.days.isNotEmpty() } || calendarOn)) {
