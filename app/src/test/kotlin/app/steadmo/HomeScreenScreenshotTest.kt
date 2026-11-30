@@ -112,6 +112,28 @@ class HomeScreenScreenshotTest {
             onDeleteRule = {}, onAddRule = {}, onDismiss = {},
         )
     }
+    @Test fun mealReminderRestaurantLight() = dialog("meal-reminder-restaurant", dark = false) {
+        MealReminderDialog(
+            rules = sampleMealRules,
+            onToggleRule = { _, _ -> }, onPickRuleTime = {}, onToggleRuleDay = { _, _ -> },
+            onDeleteRule = {}, onAddRule = {}, onDismiss = {},
+            restaurantOn = true,
+            restaurantSummary = "42 places cached nearby.",
+            restaurantDwellMinutes = 15,
+            ignoredRestaurantCount = 1,
+        )
+    }
+    @Test fun mealReminderRestaurantDark() = dialog("meal-reminder-restaurant", dark = true) {
+        MealReminderDialog(
+            rules = sampleMealRules,
+            onToggleRule = { _, _ -> }, onPickRuleTime = {}, onToggleRuleDay = { _, _ -> },
+            onDeleteRule = {}, onAddRule = {}, onDismiss = {},
+            restaurantOn = true,
+            restaurantSummary = "42 places cached nearby.",
+            restaurantDwellMinutes = 15,
+            ignoredRestaurantCount = 1,
+        )
+    }
     @Test fun restaurantDisclosureLight() = dialog("restaurant-disclosure", dark = false) {
         RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }

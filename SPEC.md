@@ -406,11 +406,12 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
   outing; 7-day TTL) and loads only the active area into memory.
 - **Closed-app arrival via dynamic geofencing**: uses Google Play Services `GeofencingClient`
   (exempt from Android's background location throttle, zero persistent notification) to register
-  up to 60 nearest non-ignored restaurants as `DWELL` geofences (65 m radius, 3-minute dwell)
-  plus one `EXIT` bubble (65 m–1.5 km, kept inside the 60-venue coverage radius) that re-centers
-  the 60 nearest venues as you move, paired with `PASSIVE_PROVIDER` updates. On devices without Play Services (or if geofencing is
-  unavailable), Steadmo falls back automatically to balanced-power `LocationManager` updates
-  with 45-minute background-tolerant gap windows.
+  up to 60 nearest non-ignored restaurants as `DWELL` geofences (65 m radius, configurable 5–30 min
+  dwell, default 15 min) plus one `EXIT` bubble (65 m–1.5 km, kept inside the 60-venue coverage
+  radius) that re-centers the 60 nearest venues as you move, paired with `PASSIVE_PROVIDER`
+  updates. On devices without Play Services (or if geofencing is unavailable), Steadmo falls back
+  automatically to balanced-power `LocationManager` updates with 45-minute background-tolerant
+  gap windows.
 - **Stopped-only downloads and retries**: outside cached areas, Steadmo monitors a single 500 m
   `EXIT` + `DWELL` (1-minute) bubble (or 150 m stationary fixes in fallback mode) so highway and
   train travel makes zero downloads and zero retries — moving cancels any pending download. Once
@@ -418,13 +419,19 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
   area, immediately arms geofences around your latest position, and checks your latest position
   (never an earlier spot you walked past). If Overpass is unreachable, retries happen only while
   stopped (5, 10, 20 min backoff) or on your next stop.
-- **Arrival rules (100% offline)**: prompts after 3 minutes of dwell at a restaurant (preferring
-  the exact closest venue within 35 m when accurate coordinates are available so overlapping
-  urban geofences pick the right venue), at most once every 3 hours and suppressed for 60 minutes
-  after a Bolus tap or another meal prompt.
-- **Notification**: posts `"At <Name>?"` on the Reminders channel with **Bolus** (opens
-  CamAPS FX's carbs box, never confirms) and **Ignore place** (permanently ignores that OSM
-  venue ID; Settings shows `"Ignored places (N)"` with Clear).
+- **Arrival rules (100% offline)**: prompts after dwelling at a restaurant for the configured wait
+  time (5–30 min in 5-min steps, default 15 min — aiming closer to when food arrives rather than
+  nudging an early pre-bolus that risks a low if the meal is delayed, while skipping walk-bys,
+  queues, and quick stops; preferring the exact closest venue within 35 m when accurate
+  coordinates are available so overlapping urban geofences pick the right venue), at most once
+  every 3 hours and suppressed for 60 minutes after a Bolus tap or another meal prompt. Changing
+  the wait time immediately re-registers active geofences with the new dwell delay.
+- **Notification**: posts a swipable `"At <Name>?"` reminder on the Reminders channel using the
+  configured message (default *"Tap Bolus when your food arrives."*, customizable in Meal
+  reminder settings), with **Bolus** (opens CamAPS FX's carbs box, never confirms), **In 10 min**
+  (snoozes for 10 minutes, automatically cancelled if you bolus or ignore the place in the
+  meantime), and **Ignore place** (permanently ignores that OSM venue ID; Settings shows
+  `"Ignored places (N)"` with Clear).
 
 ### 4.15 Navigation
 

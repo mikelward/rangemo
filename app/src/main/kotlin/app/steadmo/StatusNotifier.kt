@@ -765,8 +765,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelPreBolus() = manager.cancel(ID_PRE_BOLUS)
 
-    /** Suggests a pre-bolus after 3 minutes dwelling at a cached restaurant (SPEC.md §4.22). */
-    fun showRestaurantPrompt(placeId: Long, placeName: String) {
+    /** Suggests bolusing after dwelling at a cached restaurant (SPEC.md §4.22). */
+    fun showRestaurantPrompt(
+        placeId: Long,
+        placeName: String,
+        message: String = app.steadmo.core.RestaurantArrival.DEFAULT_PROMPT_MESSAGE,
+    ) {
         if ((context.applicationContext as? SteadmoApp)?.follower?.isFollowerMode() == true) {
             SteadmoLog.event("notify: follower mode; skipping restaurant prompt")
             return
@@ -779,6 +783,15 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val snooze = PendingIntent.getBroadcast(
+            context, 65,
+            Intent(context, RestaurantSnoozeReceiver::class.java)
+                .setAction(RestaurantReminders.ACTION_SNOOZE)
+                .putExtra(RestaurantReminders.EXTRA_PLACE_ID, placeId)
+                .putExtra(RestaurantReminders.EXTRA_PLACE_NAME, placeName)
+                .putExtra(RestaurantReminders.EXTRA_SNOOZE_MINUTES, app.steadmo.core.RestaurantArrival.SNOOZE_MINUTES),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val ignore = PendingIntent.getBroadcast(
             context, 62,
             Intent(context, RestaurantIgnoreReceiver::class.java)
@@ -787,7 +800,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .putExtra(RestaurantReminders.EXTRA_PLACE_NAME, placeName),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val body = "Bolus before you eat, so insulin is working by the time food arrives."
+        val body = app.steadmo.core.RestaurantArrival.resolvePromptMessage(message)
         val notification = Notification.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_shortcut_meal)
             .setContentTitle("At $placeName?")
@@ -797,6 +810,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setAutoCancel(true)
             .setContentIntent(bolus)
             .addAction(Notification.Action.Builder(null, "Bolus", bolus).build())
+            .addAction(Notification.Action.Builder(null, "In ${app.steadmo.core.RestaurantArrival.SNOOZE_MINUTES} min", snooze).build())
             .addAction(Notification.Action.Builder(null, "Ignore place", ignore).build())
             .setTimeoutAfter(PRE_BOLUS_TIMEOUT_MILLIS)
             .build()

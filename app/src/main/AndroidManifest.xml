@@ -204,6 +204,9 @@
         <receiver
             android:name=".RestaurantIgnoreReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".RestaurantSnoozeReceiver"
+            android:exported="false" />
         <!-- The weekly report alarm (SPEC.md §4.16). -->
         <receiver
             android:name=".WeeklyReportReceiver"

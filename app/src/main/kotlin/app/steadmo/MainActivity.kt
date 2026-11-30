@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private var restaurantLocationAllowed by mutableStateOf(false)
     private var restaurantBackgroundAllowed by mutableStateOf(false)
     private var restaurantSummary by mutableStateOf("")
+    private var restaurantDwellMinutes by mutableStateOf(app.steadmo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES)
+    private var restaurantPromptMessage by mutableStateOf<String?>(null)
     private var ignoredRestaurantCount by mutableStateOf(0)
     private val requestBackgroundLocation =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -261,10 +263,20 @@ class MainActivity : ComponentActivity() {
                         onCalendarMealsOn = ::setCalendarMeals,
                         restaurantArrivalOn = restaurantArrivalOn,
                         restaurantSummary = restaurantSummary,
+                        restaurantDwellMinutes = restaurantDwellMinutes,
+                        restaurantPromptMessage = restaurantPromptMessage,
                         restaurantNeedsBackground = !restaurantBackgroundAllowed,
                         restaurantLocationAllowed = restaurantLocationAllowed,
                         ignoredRestaurantCount = ignoredRestaurantCount,
                         onRestaurantArrivalOn = ::setRestaurantArrival,
+                        onRestaurantDwellMinutes = { minutes ->
+                            RestaurantReminders.setDwellMinutes(this, minutes)
+                            refreshRestaurantState()
+                        },
+                        onRestaurantPromptMessage = { message ->
+                            RestaurantReminders.setPromptMessage(this, message)
+                            refreshRestaurantState()
+                        },
                         onAllowRestaurantBackground = ::requestRestaurantBackground,
                         onClearIgnoredRestaurants = {
                             RestaurantReminders.clearIgnoredPlaces(this)
@@ -581,6 +593,8 @@ class MainActivity : ComponentActivity() {
         restaurantArrivalOn = RestaurantReminders.enabled(this) && restaurantLocationAllowed
         restaurantBackgroundAllowed = RestaurantReminders.backgroundPermitted(this)
         restaurantSummary = RestaurantReminders.statusSummary(this)
+        restaurantDwellMinutes = RestaurantReminders.dwellMinutes(this)
+        restaurantPromptMessage = RestaurantReminders.promptMessage(this)
         ignoredRestaurantCount = RestaurantReminders.ignoredCount(this)
     }
 

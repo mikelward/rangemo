@@ -62,6 +62,7 @@ class RestaurantArrivalTest {
         val small = RestaurantArrival.planGeofences(region, cafe.lat, cafe.lon, ignoredPlaceIds = setOf(bistro.id))
         assertEquals(2, small.size)
         assertEquals(cafe.id, RestaurantArrival.parseVenueGeofenceId(small[0].id))
+        assertEquals(15 * 60_000, small[0].dwellMillis)
         assertNull(RestaurantArrival.parseVenueGeofenceId(small[1].id))
         assertEquals(RestaurantArrival.BUBBLE_GEOFENCE_ID, small[1].id)
         assertEquals(RestaurantArrival.MAX_BUBBLE_RADIUS_METERS, small[1].radiusMeters, 0.01f)
@@ -110,7 +111,7 @@ class RestaurantArrivalTest {
         )
         assertEquals(nextDoor, picked)
 
-        // When only cafe triggered DWELL, a fix closer to nextDoor must NOT bypass nextDoor's 3-min dwell.
+        // When only cafe triggered DWELL, a fix closer to nextDoor must NOT bypass nextDoor's 15-min dwell.
         val onlyCafe = RestaurantArrival.evaluateGeofenceDwell(
             region = cluster,
             triggeredPlaceIds = listOf(cafe.id),
@@ -303,7 +304,7 @@ class RestaurantArrivalTest {
         assertNull(RestaurantArrival.decodeRegion("v1,bad,-0.15,10000,1000"))
     }
 
-    @Test fun `evaluate requires 3 minutes of dwell and supports seeded arrival after fresh download`() {
+    @Test fun `evaluate requires 15 minutes of dwell and supports seeded arrival after fresh download`() {
         val d1 = RestaurantArrival.evaluate(
             region, cafe.lat, cafe.lon, 15f, base,
             currentDwell = null, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
@@ -319,21 +320,21 @@ class RestaurantArrivalTest {
         assertEquals(d1.nextDwell, dNoisy.nextDwell)
 
         val d2 = RestaurantArrival.evaluate(
-            region, cafe.lat + 0.00005, cafe.lon, 12f, base + 2 * 60_000L,
+            region, cafe.lat + 0.00005, cafe.lon, 12f, base + 14 * 60_000L,
             currentDwell = dNoisy.nextDwell, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
         )
         assertNull(d2.prompt)
         assertNotNull(d2.nextDwell)
 
         val d3 = RestaurantArrival.evaluate(
-            region, cafe.lat, cafe.lon, 12f, base + 3 * 60_000L,
+            region, cafe.lat, cafe.lon, 12f, base + 15 * 60_000L,
             currentDwell = d2.nextDwell, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
         )
         assertEquals(cafe, d3.prompt)
         assertNull(d3.nextDwell)
 
         val dSeed = RestaurantArrival.evaluate(
-            region, cafe.lat, cafe.lon, 15f, base + 2 * 60_000L,
+            region, cafe.lat, cafe.lon, 15f, base + 10 * 60_000L,
             currentDwell = null, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
             seedFirstSeenMillis = base,
         )
@@ -341,7 +342,7 @@ class RestaurantArrivalTest {
         assertEquals(base, dSeed.nextDwell?.firstSeenMillis)
 
         val dSeedPrompt = RestaurantArrival.evaluate(
-            region, cafe.lat, cafe.lon, 15f, base + 3 * 60_000L,
+            region, cafe.lat, cafe.lon, 15f, base + 15 * 60_000L,
             currentDwell = null, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
             seedFirstSeenMillis = base,
         )
@@ -350,7 +351,7 @@ class RestaurantArrivalTest {
 
         val dCool = RestaurantArrival.evaluate(
             region, cafe.lat, cafe.lon, 10f, base + 60 * 60_000L,
-            currentDwell = d2.nextDwell, lastPromptedAt = base + 3 * 60_000L, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
+            currentDwell = d2.nextDwell, lastPromptedAt = base + 15 * 60_000L, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
         )
         assertNull(dCool.prompt)
         assertNull(dCool.nextDwell)
@@ -389,5 +390,53 @@ class RestaurantArrivalTest {
         )
         assertNull(dNull.prompt)
         assertNull(dNull.nextDwell)
+    }
+
+    @Test fun `configurable dwell minutes, prompt message normalization, and snooze guard enforce bounds`() {
+        assertEquals(listOf(5, 10, 15, 20, 25, 30), RestaurantArrival.DWELL_MINUTE_OPTIONS)
+        assertEquals(5, RestaurantArrival.clampDwellMinutes(1))
+        assertEquals(15, RestaurantArrival.clampDwellMinutes(15))
+        assertEquals(30, RestaurantArrival.clampDwellMinutes(60))
+        assertEquals(5 * 60_000L, RestaurantArrival.dwellMillis(2))
+        assertEquals(20 * 60_000L, RestaurantArrival.dwellMillis(20))
+        assertEquals(30 * 60_000L, RestaurantArrival.dwellMillis(90))
+
+        // planGeofences applies custom dwellMillis (clamped to 5..30 min).
+        val customPlan = RestaurantArrival.planGeofences(region, cafe.lat, cafe.lon, emptySet(), dwellMillis = 25 * 60_000L)
+        assertEquals(25 * 60_000, customPlan.first().dwellMillis)
+        val clampedLow = RestaurantArrival.planGeofences(region, cafe.lat, cafe.lon, emptySet(), dwellMillis = 60_000L)
+        assertEquals(5 * 60_000, clampedLow.first().dwellMillis)
+
+        // evaluate respects custom dwellMillis (e.g. 5 min).
+        val start = RestaurantArrival.evaluate(
+            region, cafe.lat, cafe.lon, 15f, base,
+            currentDwell = null, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
+            dwellMillis = 5 * 60_000L,
+        )
+        val at4m = RestaurantArrival.evaluate(
+            region, cafe.lat, cafe.lon, 15f, base + 4 * 60_000L,
+            currentDwell = start.nextDwell, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
+            dwellMillis = 5 * 60_000L,
+        )
+        assertNull(at4m.prompt)
+        val at5m = RestaurantArrival.evaluate(
+            region, cafe.lat, cafe.lon, 15f, base + 5 * 60_000L,
+            currentDwell = at4m.nextDwell, lastPromptedAt = null, lastMealActionAt = null, ignoredPlaceIds = emptySet(),
+            dwellMillis = 5 * 60_000L,
+        )
+        assertEquals(cafe, at5m.prompt)
+
+        // Prompt message normalization falls back to default when blank and collapses line breaks.
+        assertNull(RestaurantArrival.normalizePromptMessage("   \n  "))
+        assertEquals(RestaurantArrival.DEFAULT_PROMPT_MESSAGE, RestaurantArrival.resolvePromptMessage(null))
+        assertEquals(RestaurantArrival.DEFAULT_PROMPT_MESSAGE, RestaurantArrival.resolvePromptMessage("   "))
+        assertEquals("Bolus when food lands", RestaurantArrival.resolvePromptMessage("  Bolus when\nfood lands  "))
+
+        // shouldFireSnooze enforces ignored places, lateness, and meal activity since snoozing.
+        val snoozeAt = base + 10 * 60_000L
+        assertTrue(RestaurantArrival.shouldFireSnooze(snoozeAt, snoozeAt, cafe.id, emptySet(), lastMealActionAt = base - 1_000L, snoozeSetAtMillis = base))
+        assertFalse(RestaurantArrival.shouldFireSnooze(snoozeAt, snoozeAt, cafe.id, setOf(cafe.id), null, base))
+        assertFalse(RestaurantArrival.shouldFireSnooze(snoozeAt, snoozeAt + RestaurantArrival.SNOOZE_LATE_MILLIS + 1L, cafe.id, emptySet(), null, base))
+        assertFalse(RestaurantArrival.shouldFireSnooze(snoozeAt, snoozeAt, cafe.id, emptySet(), lastMealActionAt = base + 5 * 60_000L, snoozeSetAtMillis = base))
     }
 }

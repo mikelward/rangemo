@@ -841,17 +841,32 @@ internal fun MealReminderDialog(
     calendarOn: Boolean = false,
     onCalendar: (Boolean) -> Unit = {},
     restaurantOn: Boolean = false,
-    restaurantSummary: String = "After 3 minutes at a restaurant.",
+    restaurantSummary: String = "After ${app.steadmo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES} minutes at a restaurant.",
+    restaurantDwellMinutes: Int = app.steadmo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES,
+    restaurantPromptMessage: String? = null,
     restaurantNeedsBackground: Boolean = false,
     ignoredRestaurantCount: Int = 0,
     onRestaurant: (Boolean) -> Unit = {},
+    onRestaurantDwellMinutes: (Int) -> Unit = {},
+    onRestaurantPromptMessage: (String?) -> Unit = {},
     onAllowRestaurantBackground: () -> Unit = {},
     onClearIgnoredRestaurants: () -> Unit = {},
     onTime: Boolean = true,
     onAllowOnTime: () -> Unit = {},
 ) {
+    var messageDraft by rememberSaveable(restaurantPromptMessage) {
+        mutableStateOf(restaurantPromptMessage.orEmpty())
+    }
+    fun commitAndDismiss() {
+        val normalizedDraft = app.steadmo.core.RestaurantArrival.normalizePromptMessage(messageDraft)
+        val normalizedCurrent = app.steadmo.core.RestaurantArrival.normalizePromptMessage(restaurantPromptMessage)
+        if (normalizedDraft != normalizedCurrent) {
+            onRestaurantPromptMessage(normalizedDraft)
+        }
+        onDismiss()
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::commitAndDismiss,
         title = { Text("Meal reminder") },
         text = {
             DialogBody(spacing = 12.dp) {
@@ -958,6 +973,26 @@ internal fun MealReminderDialog(
                     }
                     Switch(checked = restaurantOn, onCheckedChange = null)
                 }
+                if (restaurantOn) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Remind after",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        MinuteChips(
+                            options = app.steadmo.core.RestaurantArrival.DWELL_MINUTE_OPTIONS,
+                            selected = restaurantDwellMinutes,
+                            onSelect = onRestaurantDwellMinutes,
+                        )
+                        AlertMessageField(
+                            label = "Reminder message",
+                            placeholder = app.steadmo.core.RestaurantArrival.DEFAULT_PROMPT_MESSAGE,
+                            value = messageDraft,
+                            onValueChange = { messageDraft = it },
+                        )
+                    }
+                }
                 if (restaurantOn && restaurantNeedsBackground) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -997,7 +1032,7 @@ internal fun MealReminderDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = ::commitAndDismiss) { Text("Close") } },
     )
 }
 
@@ -1006,6 +1041,7 @@ internal fun MealReminderDialog(
 internal fun RestaurantDisclosureDialog(
     onContinue: () -> Unit,
     onDismiss: () -> Unit,
+    dwellMinutes: Int = app.steadmo.core.RestaurantArrival.DEFAULT_DWELL_MINUTES,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1014,7 +1050,7 @@ internal fun RestaurantDisclosureDialog(
             DialogBody(spacing = 12.dp) {
                 Text(
                     "Steadmo checks your location in the background so it can suggest bolusing after " +
-                        "you've been at a restaurant for 3 minutes, even when the app is closed.",
+                        "you've been at a restaurant for $dwellMinutes minutes, even when the app is closed.",
                 )
                 Text(
                     "Nearby restaurants (~10 km around a rounded area) are downloaded from OpenStreetMap " +

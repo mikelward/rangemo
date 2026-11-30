@@ -1,6 +1,7 @@
 package app.steadmo
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -152,7 +153,7 @@ internal object PlayServicesGeofenceDriver : RestaurantGeofenceDriver {
  * Opt-in (off by default, Primary mode only). Keeps an on-device LRU cache of up to 3 regional
  * areas (10 km radius around a ~5.5 km coarse grid center) from OpenStreetMap Overpass. Uses
  * Play Services dynamic geofencing (nearest 60 restaurants + 1 exit/stopped bubble) so arrival
- * detection works reliably in ~3 minutes when Steadmo is closed without a foreground service,
+ * detection works reliably in ~15 minutes when Steadmo is closed without a foreground service,
  * with automatic fallback to balanced-power `LocationManager` updates on devices without Play
  * Services. Downloads and retries happen only when stopped outside cached areas.
  */
@@ -165,11 +166,20 @@ object RestaurantReminders {
     const val ACTION_LOCATION = "app.steadmo.RESTAURANT_LOCATION"
     const val ACTION_GEOFENCE = "app.steadmo.RESTAURANT_GEOFENCE"
     const val ACTION_IGNORE = "app.steadmo.RESTAURANT_IGNORE"
+    const val ACTION_SNOOZE = "app.steadmo.RESTAURANT_SNOOZE"
+    const val ACTION_SNOOZE_FIRE = "app.steadmo.RESTAURANT_SNOOZE_FIRE"
     const val EXTRA_PLACE_ID = "place_id"
     const val EXTRA_PLACE_NAME = "place_name"
+    const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
     private const val KEY_ON = "on"
+    private const val KEY_DWELL_MINUTES = "dwell_minutes"
+    private const val KEY_PROMPT_MESSAGE = "prompt_message"
     private const val KEY_LAST_PROMPTED = "last_prompted_at"
     private const val KEY_LAST_MEAL_ACTION = "last_meal_action_at"
+    private const val KEY_SNOOZE_AT = "snooze_at"
+    private const val KEY_SNOOZE_SET_AT = "snooze_set_at"
+    private const val KEY_SNOOZE_PLACE_ID = "snooze_place_id"
+    private const val KEY_SNOOZE_PLACE_NAME = "snooze_place_name"
     private const val KEY_DWELL_ID = "dwell_place_id"
     private const val KEY_DWELL_NAME = "dwell_place_name"
     private const val KEY_DWELL_FIRST = "dwell_first_seen"
@@ -189,6 +199,7 @@ object RestaurantReminders {
     private const val KEY_FAILED_KEY = "failed_region_key"
     private const val REQUEST_CODE_LOCATION = 60
     private const val REQUEST_CODE_PASSIVE = 64
+    private const val REQUEST_CODE_SNOOZE_FIRE = 66
     private const val UPDATE_INTERVAL_MILLIS = 2 * 60_000L
     private const val MIN_UPDATE_INTERVAL_MILLIS = 60_000L
     private const val LRU_TOUCH_INTERVAL_MILLIS = 60 * 60_000L
@@ -217,6 +228,36 @@ object RestaurantReminders {
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
 
+    fun dwellMinutes(context: Context): Int =
+        RestaurantArrival.clampDwellMinutes(prefs(context).getInt(KEY_DWELL_MINUTES, RestaurantArrival.DEFAULT_DWELL_MINUTES))
+
+    /** Updates the wait time (5–30 min) and refreshes active geofences with the new dwell delay. */
+    fun setDwellMinutes(context: Context, minutes: Int): Int {
+        val clamped = RestaurantArrival.clampDwellMinutes(minutes)
+        prefs(context).edit().putInt(KEY_DWELL_MINUTES, clamped).apply()
+        SteadmoLog.event("restaurants: dwell set to %s min", clamped)
+        resyncGeofencesAtAnchor(context)
+        return clamped
+    }
+
+    /** Custom restaurant reminder message, or null when using Steadmo's default wording. */
+    fun promptMessage(context: Context): String? =
+        RestaurantArrival.normalizePromptMessage(prefs(context).getString(KEY_PROMPT_MESSAGE, null))
+
+    /** Effective notification body shown on restaurant arrival prompts. */
+    fun resolvedPromptMessage(context: Context): String =
+        RestaurantArrival.resolvePromptMessage(promptMessage(context))
+
+    /** Saves a custom restaurant reminder message (blank resets to default). */
+    fun setPromptMessage(context: Context, message: String?): String? {
+        val normalized = RestaurantArrival.normalizePromptMessage(message)
+        val edit = prefs(context).edit()
+        if (normalized == null) edit.remove(KEY_PROMPT_MESSAGE) else edit.putString(KEY_PROMPT_MESSAGE, normalized)
+        edit.apply()
+        SteadmoLog.event("restaurants: prompt message %s", if (normalized == null) "reset to default" else "customized")
+        return normalized
+    }
+
     fun foregroundPermitted(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -238,7 +279,7 @@ object RestaurantReminders {
         val index = cachedRegionIndex(context)
         val totalPlaces = index.sumOf { it.placeCount }
         return when {
-            !enabled(context) -> "After 3 minutes at a restaurant."
+            !enabled(context) -> "After ${dwellMinutes(context)} minutes at a restaurant."
             !foregroundPermitted(context) -> "Needs location permission."
             !backgroundPermitted(context) -> "Allow location all the time to work when Steadmo is closed."
             totalPlaces > 0 && index.size > 1 -> "$totalPlaces places cached across ${index.size} areas."
@@ -265,6 +306,7 @@ object RestaurantReminders {
             suspend(context)
             return
         }
+        restoreSnooze(context, now)
         if (!foregroundPermitted(context)) {
             SteadmoLog.event("restaurants: location permission missing; not tracking")
             return
@@ -272,7 +314,7 @@ object RestaurantReminders {
         startTracking(context, now)
     }
 
-    /** Suspends geofences, location updates, cache worker, dwell/anchor state, and notifications without erasing the setting. */
+    /** Suspends geofences, location updates, cache worker, snooze, dwell/anchor state, and notifications without erasing the setting. */
     fun suspend(context: Context) {
         trackingGeneration.incrementAndGet()
         geofencesRegistered = false
@@ -280,6 +322,7 @@ object RestaurantReminders {
         stopActiveLocationUpdates(context)
         stopPassiveLocationUpdates(context)
         cancelCacheWork(context)
+        cancelSnooze(context)
         saveDwell(context, null)
         saveAnchor(context, null)
         StatusNotifier(context).cancelRestaurantPrompt()
@@ -288,7 +331,115 @@ object RestaurantReminders {
     /** Records a Bolus tap or other meal prompt so restaurant arrival stays quiet for an hour. */
     fun recordMealActivity(context: Context, now: Long = System.currentTimeMillis()) {
         prefs(context).edit().putLong(KEY_LAST_MEAL_ACTION, now).apply()
+        cancelSnooze(context)
     }
+
+    /** Snoozes the current restaurant prompt so it reminds again after [minutes] (default 10 min). */
+    fun snooze(
+        context: Context,
+        placeId: Long,
+        placeName: String,
+        minutes: Int = RestaurantArrival.SNOOZE_MINUTES,
+        now: Long = System.currentTimeMillis(),
+        notifier: StatusNotifier = StatusNotifier(context),
+    ) {
+        notifier.cancelRestaurantPrompt()
+        if (!enabled(context) || context.follower.isFollowerMode() || placeId in ignoredPlaceIds(context) || placeName.isBlank()) {
+            cancelSnooze(context)
+            return
+        }
+        val snoozeMinutes = minutes.coerceAtLeast(1)
+        val at = now + snoozeMinutes * 60_000L
+        prefs(context).edit()
+            .putLong(KEY_SNOOZE_AT, at)
+            .putLong(KEY_SNOOZE_SET_AT, now)
+            .putLong(KEY_SNOOZE_PLACE_ID, placeId)
+            .putString(KEY_SNOOZE_PLACE_NAME, placeName)
+            .apply()
+        Alarms.set(context, at, snoozeFirePending(context))
+        SteadmoLog.event("restaurants: snoozed for %s min", snoozeMinutes)
+    }
+
+    /** Fires a previously snoozed restaurant prompt if still enabled, unignored, fresh, and without a newer bolus. */
+    fun fireSnooze(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+        notifier: StatusNotifier = StatusNotifier(context),
+    ) {
+        val p = prefs(context)
+        val at = p.getLong(KEY_SNOOZE_AT, -1L)
+        val setAt = p.getLong(KEY_SNOOZE_SET_AT, 0L)
+        val placeId = p.getLong(KEY_SNOOZE_PLACE_ID, -1L)
+        val placeName = p.getString(KEY_SNOOZE_PLACE_NAME, null)
+        clearSnoozePrefs(context)
+        if (at < 0L || placeId < 0L || placeName.isNullOrBlank()) return
+        if (!enabled(context) || context.follower.isFollowerMode()) {
+            SteadmoLog.event("restaurants: snooze dropped (off or follower mode)")
+            return
+        }
+        val lastMeal = p.getLong(KEY_LAST_MEAL_ACTION, 0L).takeIf { it > 0L }
+        if (!RestaurantArrival.shouldFireSnooze(at, now, placeId, ignoredPlaceIds(context), lastMeal, setAt)) {
+            SteadmoLog.event("restaurants: skipping snoozed prompt")
+            return
+        }
+        p.edit().putLong(KEY_LAST_PROMPTED, now).apply()
+        SteadmoLog.event("restaurants: snooze fired; prompting bolus")
+        notifier.showRestaurantPrompt(placeId, placeName, resolvedPromptMessage(context))
+    }
+
+    /** Re-arms a saved restaurant snooze across reboot or exact-alarm permission changes. */
+    fun restoreSnooze(context: Context, now: Long = System.currentTimeMillis()) {
+        val p = prefs(context)
+        val at = p.getLong(KEY_SNOOZE_AT, -1L)
+        val setAt = p.getLong(KEY_SNOOZE_SET_AT, 0L)
+        val placeId = p.getLong(KEY_SNOOZE_PLACE_ID, -1L)
+        val placeName = p.getString(KEY_SNOOZE_PLACE_NAME, null)
+        if (at < 0L) return
+        val lastMeal = p.getLong(KEY_LAST_MEAL_ACTION, 0L).takeIf { it > 0L }
+        val keep = enabled(context) &&
+            !context.follower.isFollowerMode() &&
+            placeId >= 0L &&
+            !placeName.isNullOrBlank() &&
+            RestaurantArrival.shouldFireSnooze(at, now, placeId, ignoredPlaceIds(context), lastMeal, setAt)
+        if (!keep) {
+            SteadmoLog.event("restaurants: dropping saved snooze")
+            cancelSnooze(context)
+            return
+        }
+        SteadmoLog.event("restaurants: restoring snooze for %s", at)
+        Alarms.set(context, at, snoozeFirePending(context))
+    }
+
+    /** Cancels any pending restaurant snooze alarm and clears saved snooze state. */
+    fun cancelSnooze(context: Context) {
+        PendingIntent.getBroadcast(
+            context.applicationContext,
+            REQUEST_CODE_SNOOZE_FIRE,
+            Intent(context.applicationContext, RestaurantSnoozeReceiver::class.java).setAction(ACTION_SNOOZE_FIRE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        )?.let { pending ->
+            context.getSystemService(AlarmManager::class.java).cancel(pending)
+            pending.cancel()
+        }
+        clearSnoozePrefs(context)
+    }
+
+    private fun clearSnoozePrefs(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_SNOOZE_AT)
+            .remove(KEY_SNOOZE_SET_AT)
+            .remove(KEY_SNOOZE_PLACE_ID)
+            .remove(KEY_SNOOZE_PLACE_NAME)
+            .apply()
+    }
+
+    private fun snoozeFirePending(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context.applicationContext,
+            REQUEST_CODE_SNOOZE_FIRE,
+            Intent(context.applicationContext, RestaurantSnoozeReceiver::class.java).setAction(ACTION_SNOOZE_FIRE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     /** Permanently ignores a venue (e.g. a café downstairs from home or work) and refreshes active geofences. */
     fun ignorePlace(context: Context, placeId: Long) {
@@ -297,6 +448,7 @@ object RestaurantReminders {
             .putStringSet(KEY_IGNORED, updated.map(Long::toString).toSet())
             .apply()
         saveDwell(context, null)
+        cancelSnooze(context)
         StatusNotifier(context).cancelRestaurantPrompt()
         SteadmoLog.event("restaurants: ignored place (total %s)", updated.size)
         resyncGeofencesAtAnchor(context)
@@ -380,7 +532,7 @@ object RestaurantReminders {
         }
 
         if (venueIds.isEmpty()) return
-        // Venue DWELL also confirms a 3-min stop: refresh if the covering area is expired or near its edge.
+        // Venue DWELL also confirms a 15-min stop: refresh if the covering area is expired or near its edge.
         if (!hasBubble && lat != null && lon != null && RestaurantArrival.needsRegionRefresh(index, lat, lon, nowMillis)) {
             val acc = triggerAccuracyMeters?.takeIf { it.isFinite() && it >= 0f } ?: 30f
             val stationary = RestaurantArrival.updateStationary(loadAnchor(context), lat, lon, acc, nowMillis)
@@ -408,8 +560,8 @@ object RestaurantReminders {
             ignoredPlaceIds = ignoredPlaceIds(context),
         ) ?: return
         p.edit().putLong(KEY_LAST_PROMPTED, nowMillis).apply()
-        SteadmoLog.event("restaurants: geofence dwell matched; prompting pre-bolus")
-        notifier.showRestaurantPrompt(matched.id, matched.name)
+        SteadmoLog.event("restaurants: geofence dwell matched; prompting bolus")
+        notifier.showRestaurantPrompt(matched.id, matched.name, resolvedPromptMessage(context))
     }
 
     /** Processes a location fix offline against the 3-area LRU cache and stopped-only refresh rules. */
@@ -583,12 +735,13 @@ object RestaurantReminders {
             lastMealActionAt = p.getLong(KEY_LAST_MEAL_ACTION, 0L).takeIf { it > 0L },
             ignoredPlaceIds = ignoredPlaceIds(context),
             seedFirstSeenMillis = seedFirstSeenMillis,
+            dwellMillis = RestaurantArrival.dwellMillis(dwellMinutes(context)),
         )
         saveDwell(context, decision.nextDwell)
         val matched = decision.prompt ?: return
         p.edit().putLong(KEY_LAST_PROMPTED, nowMillis).apply()
-        SteadmoLog.event("restaurants: dwell matched; prompting pre-bolus")
-        notifier.showRestaurantPrompt(matched.id, matched.name)
+        SteadmoLog.event("restaurants: dwell matched; prompting bolus")
+        notifier.showRestaurantPrompt(matched.id, matched.name, resolvedPromptMessage(context))
     }
 
     @Synchronized
@@ -682,7 +835,14 @@ object RestaurantReminders {
         if (!enabled(context) || context.follower.isFollowerMode()) return
         if (!foregroundPermitted(context) || !geofenceDriver.isAvailable(context)) return
         val needsRefresh = RestaurantArrival.needsRegionRefresh(cachedRegionIndex(context), lat, lon, nowMillis)
-        val specs = RestaurantArrival.planGeofences(region, lat, lon, ignoredPlaceIds(context), needsRefresh = needsRefresh)
+        val specs = RestaurantArrival.planGeofences(
+            region = region,
+            lat = lat,
+            lon = lon,
+            ignoredPlaceIds = ignoredPlaceIds(context),
+            needsRefresh = needsRefresh,
+            dwellMillis = RestaurantArrival.dwellMillis(dwellMinutes(context)),
+        )
         if (specs.isEmpty()) return
         stopActiveLocationUpdates(context)
         val gen = trackingGeneration.get()
@@ -1091,7 +1251,7 @@ class RestaurantLocationReceiver : BroadcastReceiver() {
     }
 }
 
-/** Handles tapping "Ignore place" on a restaurant pre-bolus prompt. */
+/** Handles tapping "Ignore place" on a restaurant bolus prompt. */
 class RestaurantIgnoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != RestaurantReminders.ACTION_IGNORE) return
@@ -1101,6 +1261,24 @@ class RestaurantIgnoreReceiver : BroadcastReceiver() {
         val name = intent.getStringExtra(RestaurantReminders.EXTRA_PLACE_NAME).orEmpty().trim()
         val msg = if (name.isNotEmpty()) "Ignored $name" else "Place ignored"
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Handles tapping "In 10 min" on a restaurant reminder and firing the snoozed reminder alarm. */
+class RestaurantSnoozeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            RestaurantReminders.ACTION_SNOOZE -> {
+                val placeId = intent.getLongExtra(RestaurantReminders.EXTRA_PLACE_ID, -1L)
+                val name = intent.getStringExtra(RestaurantReminders.EXTRA_PLACE_NAME).orEmpty().trim()
+                val minutes = intent.getIntExtra(RestaurantReminders.EXTRA_SNOOZE_MINUTES, RestaurantArrival.SNOOZE_MINUTES)
+                if (placeId < 0L || name.isEmpty()) return
+                RestaurantReminders.snooze(context.applicationContext, placeId, name, minutes)
+            }
+            RestaurantReminders.ACTION_SNOOZE_FIRE -> {
+                RestaurantReminders.fireSnooze(context.applicationContext)
+            }
+        }
     }
 }
 

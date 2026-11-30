@@ -58,7 +58,7 @@ data class StationaryAnchor(
     val lastSeenMillis: Long,
 )
 
-/** Ongoing dwell at a single cached restaurant before the 3-minute threshold is met. */
+/** Ongoing dwell at a single cached restaurant before the 15-minute threshold is met. */
 data class RestaurantDwell(
     val placeId: Long,
     val placeName: String,
@@ -129,8 +129,56 @@ object RestaurantArrival {
     /** Maximum age of a cached last-known location to trust when arming geofences on startup. */
     const val MAX_LAST_KNOWN_AGE_MILLIS = 15 * 60_000L
 
-    /** Must stay at the same venue for at least 3 minutes so walking/driving past never triggers. */
-    const val DWELL_MILLIS = 3 * 60_000L
+    /** Default wait time at a restaurant before suggesting a bolus (aims closer to food arriving). */
+    const val DEFAULT_DWELL_MINUTES = 15
+
+    /** Shortest configurable restaurant wait time in Settings. */
+    const val MIN_DWELL_MINUTES = 5
+
+    /** Longest configurable restaurant wait time in Settings. */
+    const val MAX_DWELL_MINUTES = 30
+
+    /** Selectable wait times shown in Meal reminder settings (minutes). */
+    val DWELL_MINUTE_OPTIONS = listOf(5, 10, 15, 20, 25, 30)
+
+    /** Default dwell duration in milliseconds ([DEFAULT_DWELL_MINUTES]). */
+    const val DWELL_MILLIS = DEFAULT_DWELL_MINUTES * 60_000L
+
+    /** Default restaurant reminder notification body (neutral so it does not nudge early pre-bolusing). */
+    const val DEFAULT_PROMPT_MESSAGE = "Tap Bolus when your food arrives."
+
+    /** Snooze duration when tapping "In 10 min" on a restaurant reminder. */
+    const val SNOOZE_MINUTES = 10
+
+    /** Drop a restored restaurant snooze if it is already more than 45 minutes late. */
+    const val SNOOZE_LATE_MILLIS = 45 * 60_000L
+
+    /** Clamps a configured wait time into [[MIN_DWELL_MINUTES], [MAX_DWELL_MINUTES]]. */
+    fun clampDwellMinutes(minutes: Int): Int = minutes.coerceIn(MIN_DWELL_MINUTES, MAX_DWELL_MINUTES)
+
+    /** Converts a configured wait time in minutes to milliseconds, clamped into the supported range. */
+    fun dwellMillis(minutes: Int = DEFAULT_DWELL_MINUTES): Long = clampDwellMinutes(minutes) * 60_000L
+
+    /** Normalizes a custom restaurant reminder message, returning null when blank (falls back to default). */
+    fun normalizePromptMessage(text: String?): String? = AlertMessages.normalize(text)
+
+    /** Returns the normalized custom restaurant message or [DEFAULT_PROMPT_MESSAGE] when unset/blank. */
+    fun resolvePromptMessage(custom: String?): String = normalizePromptMessage(custom) ?: DEFAULT_PROMPT_MESSAGE
+
+    /** True when a snoozed restaurant reminder should still fire (not ignored, not stale, and no meal action since snoozing). */
+    fun shouldFireSnooze(
+        snoozeAtMillis: Long,
+        nowMillis: Long,
+        placeId: Long,
+        ignoredPlaceIds: Set<Long>,
+        lastMealActionAt: Long?,
+        snoozeSetAtMillis: Long,
+    ): Boolean {
+        if (placeId in ignoredPlaceIds) return false
+        if (nowMillis - snoozeAtMillis > SNOOZE_LATE_MILLIS) return false
+        if (lastMealActionAt != null && lastMealActionAt >= snoozeSetAtMillis) return false
+        return true
+    }
 
     /**
      * Reset dwell if no location update arrives for more than 45 minutes
@@ -221,8 +269,8 @@ object RestaurantArrival {
     /**
      * Plans the dynamic geofences to register around ([lat], [lon]):
      * - Inside a cached [region]: up to [MAX_VENUE_GEOFENCES] nearest non-ignored restaurants
-     *   (`DWELL` after 3 min) plus one `EXIT` bubble sized to re-center before walking out of
-     *   the covered window.
+     *   (`DWELL` after [dwellMillis], default 15 min) plus one `EXIT` bubble sized to re-center
+     *   before walking out of the covered window.
      * - Outside any cached region: a single [STOPPED_BUBBLE_RADIUS_METERS] `EXIT` + `DWELL`
      *   (1 min) geofence so highway travel triggers zero Overpass fetches and stopping in a
      *   new city wakes Steadmo promptly to download that area.
@@ -233,8 +281,10 @@ object RestaurantArrival {
         lon: Double,
         ignoredPlaceIds: Set<Long>,
         needsRefresh: Boolean = false,
+        dwellMillis: Long = DWELL_MILLIS,
     ): List<GeofenceSpec> {
         if (!lat.isFinite() || !lon.isFinite()) return emptyList()
+        val effectiveDwellMillis = dwellMillis.coerceIn(MIN_DWELL_MINUTES * 60_000L, MAX_DWELL_MINUTES * 60_000L).toInt()
         if (region == null) {
             return listOf(
                 GeofenceSpec(
@@ -266,7 +316,7 @@ object RestaurantArrival {
                 lat = place.lat,
                 lon = place.lon,
                 radiusMeters = VENUE_GEOFENCE_RADIUS_METERS,
-                dwellMillis = DWELL_MILLIS.toInt(),
+                dwellMillis = effectiveDwellMillis,
                 monitorExit = false,
                 placeId = place.id,
             )
@@ -678,8 +728,10 @@ object RestaurantArrival {
         lastMealActionAt: Long?,
         ignoredPlaceIds: Set<Long>,
         seedFirstSeenMillis: Long? = null,
+        dwellMillis: Long = DWELL_MILLIS,
     ): Decision {
         if (region == null) return Decision(null, null)
+        val effectiveDwellMillis = dwellMillis.coerceIn(MIN_DWELL_MINUTES * 60_000L, MAX_DWELL_MINUTES * 60_000L)
         // Transient noisy fix: keep an in-progress dwell alive if still within the gap window.
         if (accuracyMeters.isNaN() || accuracyMeters < 0f || accuracyMeters > MAX_ACCURACY_METERS) {
             val kept = currentDwell?.takeIf { nowMillis - it.lastSeenMillis in 0..MAX_DWELL_GAP_MILLIS }
@@ -699,7 +751,7 @@ object RestaurantArrival {
             currentDwell.placeId == matched.id &&
             nowMillis - currentDwell.lastSeenMillis in 0..MAX_DWELL_GAP_MILLIS
         ) {
-            return if (nowMillis - currentDwell.firstSeenMillis >= DWELL_MILLIS) {
+            return if (nowMillis - currentDwell.firstSeenMillis >= effectiveDwellMillis) {
                 Decision(nextDwell = null, prompt = matched)
             } else {
                 Decision(nextDwell = currentDwell.copy(lastSeenMillis = nowMillis), prompt = null)
@@ -708,7 +760,7 @@ object RestaurantArrival {
         val firstSeen = seedFirstSeenMillis
             ?.takeIf { nowMillis - it in 0..MAX_DWELL_GAP_MILLIS }
             ?: nowMillis
-        if (nowMillis - firstSeen >= DWELL_MILLIS) {
+        if (nowMillis - firstSeen >= effectiveDwellMillis) {
             return Decision(nextDwell = null, prompt = matched)
         }
         return Decision(

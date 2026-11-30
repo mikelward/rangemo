@@ -1,7 +1,9 @@
 package app.steadmo
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
@@ -181,7 +184,7 @@ class RestaurantRemindersTest {
     }
 
     @Test fun `statusSummary reflects off, permission states, multi-area cache, and errors`() {
-        assertEquals("After 3 minutes at a restaurant.", RestaurantReminders.statusSummary(app))
+        assertEquals("After 15 minutes at a restaurant.", RestaurantReminders.statusSummary(app))
 
         RestaurantReminders.set(app, true, now = base)
         assertEquals("Needs location permission.", RestaurantReminders.statusSummary(app))
@@ -326,7 +329,7 @@ class RestaurantRemindersTest {
 
         // End-to-end RestaurantGeofenceReceiver delivery with a serialized Play Services Geofence parcel.
         val parcelGeofence = PlayServicesGeofenceDriver.buildGeofence(
-            GeofenceSpec("${RestaurantArrival.VENUE_GEOFENCE_PREFIX}${cafe.id}", cafe.lat, cafe.lon, 65f, 180_000, false, cafe.id),
+            GeofenceSpec("${RestaurantArrival.VENUE_GEOFENCE_PREFIX}${cafe.id}", cafe.lat, cafe.lon, 65f, RestaurantArrival.DWELL_MILLIS.toInt(), false, cafe.id),
         ) as android.os.Parcelable
         val parcel = android.os.Parcel.obtain()
         val bytes = try {
@@ -398,7 +401,7 @@ class RestaurantRemindersTest {
 
         // Verify PlayServicesGeofenceDriver request builders cover DWELL+EXIT, DWELL-only, and EXIT-only specs.
         val specs = listOf(
-            GeofenceSpec("steadmo:place:1", cafe.lat, cafe.lon, 65f, dwellMillis = 180_000, monitorExit = false, placeId = 1L),
+            GeofenceSpec("steadmo:place:1", cafe.lat, cafe.lon, 65f, dwellMillis = RestaurantArrival.DWELL_MILLIS.toInt(), monitorExit = false, placeId = 1L),
             GeofenceSpec(RestaurantArrival.BUBBLE_GEOFENCE_ID, cafe.lat, cafe.lon, 500f, dwellMillis = 60_000, monitorExit = true),
             GeofenceSpec("steadmo:exit", cafe.lat, cafe.lon, 1500f, dwellMillis = null, monitorExit = true),
         )
@@ -463,7 +466,7 @@ class RestaurantRemindersTest {
         RestaurantReminders.onLocation(app, newPlace.lat, newPlace.lon, 12f, nowMillis = tStart)
         // Simulate a newer location fix arriving while regionFetcher is in flight (lastSeenMillis > download start).
         RestaurantReminders.regionFetcher = {
-            RestaurantReminders.onLocation(app, newPlace.lat, newPlace.lon, 12f, nowMillis = tStart + 3 * 60_000L)
+            RestaurantReminders.onLocation(app, newPlace.lat, newPlace.lon, 12f, nowMillis = tStart + 15 * 60_000L)
             listOf(newPlace)
         }
         val beforeGeofences = fakeGeofences.registeredHistory.size
@@ -543,13 +546,13 @@ class RestaurantRemindersTest {
         RestaurantReminders.onLocation(app, newCityCafe.lat, newCityCafe.lon, 15f, nowMillis = t0)
         RestaurantReminders.onLocation(app, newCityCafe.lat + 0.0009, newCityCafe.lon, 15f, nowMillis = t0 + 2 * 60_000L)
 
-        // Map finishes downloading at t0 + 4 min -> must evaluate latest fix (100 m away), NOT the earlier origin at Station Café!
+        // Map finishes downloading at t0 + 16 min -> must evaluate latest fix (100 m away), NOT the earlier origin at Station Café!
         assertTrue(
             RestaurantReminders.refreshRegionBlocking(
                 app,
                 RestaurantArrival.coarseCenter(newCityCafe.lat, newCityCafe.lon),
                 initialSeed = false,
-                nowMillis = t0 + 4 * 60_000L,
+                nowMillis = t0 + 16 * 60_000L,
             ),
         )
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
@@ -646,11 +649,13 @@ class RestaurantRemindersTest {
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = base + 60_000L)
         assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
-        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = base + 4 * 60_000L)
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = base + 16 * 60_000L)
         val posted = nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT)
         assertNotNull(posted)
         assertEquals("At Café Sol?", posted.extras.getString("android.title"))
-        assertEquals(listOf("Bolus", "Ignore place"), posted.actions.map { it.title.toString() })
+        assertEquals("Tap Bolus when your food arrives.", posted.extras.getString("android.text"))
+        assertEquals(0, posted.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals(listOf("Bolus", "In 10 min", "Ignore place"), posted.actions.map { it.title.toString() })
 
         RestaurantIgnoreReceiver().onReceive(
             app,
@@ -665,7 +670,7 @@ class RestaurantRemindersTest {
         RestaurantReminders.clearIgnoredPlaces(app)
         assertEquals(0, RestaurantReminders.ignoredCount(app))
 
-        // Seeded arrival at the exact same venue spot prompts immediately when the map lands after 3 min.
+        // Seeded arrival at the exact same venue spot prompts immediately when the map lands after 15 min.
         val newCityPlace = RestaurantPlace(id = 303L, name = "Harbor Grill", lat = 52.4600, lon = -0.1500)
         RestaurantReminders.regionFetcher = { listOf(newCityPlace) }
         val t0 = base + 5 * 60 * 60_000L
@@ -676,7 +681,7 @@ class RestaurantRemindersTest {
                 app,
                 RestaurantArrival.coarseCenter(newCityPlace.lat, newCityPlace.lon),
                 initialSeed = false,
-                nowMillis = t0 + 3 * 60_000L,
+                nowMillis = t0 + 15 * 60_000L,
             ),
         )
         assertEquals("At Harbor Grill?", nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT)?.extras?.getString("android.title"))
@@ -686,7 +691,7 @@ class RestaurantRemindersTest {
         val tMeal = base + 10 * 60 * 60_000L
         app.repository.recordCorrectiveAction(CorrectiveActionKind.BOLUS, now = tMeal)
         RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 10f, nowMillis = tMeal + 10 * 60_000L)
-        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 10f, nowMillis = tMeal + 14 * 60_000L)
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 10f, nowMillis = tMeal + 26 * 60_000L)
         assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
     }
 
@@ -778,5 +783,152 @@ class RestaurantRemindersTest {
         compose.onNodeWithText("Clear").performScrollTo().performClick()
         assertEquals(1, allowBgCalls)
         assertEquals(1, clearIgnoredCalls)
+    }
+
+    @Test fun `configurable dwell time and prompt message persist, resync geofences, and apply to notifications`() {
+        assertEquals(15, RestaurantReminders.dwellMinutes(app))
+        assertEquals("After 15 minutes at a restaurant.", RestaurantReminders.statusSummary(app))
+        assertEquals(5, RestaurantReminders.setDwellMinutes(app, 2))
+        assertEquals("After 5 minutes at a restaurant.", RestaurantReminders.statusSummary(app))
+        assertEquals(30, RestaurantReminders.setDwellMinutes(app, 99))
+        assertEquals(20, RestaurantReminders.setDwellMinutes(app, 20))
+        assertEquals(20, RestaurantReminders.dwellMinutes(app))
+
+        assertNull(RestaurantReminders.promptMessage(app))
+        assertEquals(RestaurantArrival.DEFAULT_PROMPT_MESSAGE, RestaurantReminders.resolvedPromptMessage(app))
+        assertEquals("Bolus when food arrives!", RestaurantReminders.setPromptMessage(app, "  Bolus when\nfood arrives!  "))
+        assertEquals("Bolus when food arrives!", RestaurantReminders.promptMessage(app))
+        assertEquals("Bolus when food arrives!", RestaurantReminders.resolvedPromptMessage(app))
+
+        grantLocation(background = true)
+        RestaurantReminders.set(app, true, now = base)
+        RestaurantReminders.regionFetcher = { listOf(cafe) }
+        assertTrue(RestaurantReminders.refreshRegionBlocking(app, GeoPoint(51.50, -0.15), initialSeed = true, nowMillis = base))
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = base + 10_000L)
+        assertEquals(20 * 60_000, fakeGeofences.registeredHistory.last().first().dwellMillis)
+
+        // Changing dwell time while active immediately re-registers geofences with the new delay.
+        val countBefore = fakeGeofences.registeredHistory.size
+        RestaurantReminders.setDwellMinutes(app, 10)
+        assertEquals(countBefore + 1, fakeGeofences.registeredHistory.size)
+        assertEquals(10 * 60_000, fakeGeofences.registeredHistory.last().first().dwellMillis)
+
+        // Geofence DWELL posts the customized notification message.
+        val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        RestaurantReminders.onGeofenceTransition(
+            context = app,
+            transition = Geofence.GEOFENCE_TRANSITION_DWELL,
+            requestIds = listOf("${RestaurantArrival.VENUE_GEOFENCE_PREFIX}${cafe.id}"),
+            triggerLat = cafe.lat,
+            triggerLon = cafe.lon,
+            triggerAccuracyMeters = 15f,
+            nowMillis = base + 15 * 60_000L,
+        )
+        assertEquals("Bolus when food arrives!", nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT)?.extras?.getString("android.text"))
+
+        // Blank message resets cleanly to default; fallback dwell respects custom 5-min wait time.
+        assertNull(RestaurantReminders.setPromptMessage(app, "   "))
+        assertEquals(RestaurantArrival.DEFAULT_PROMPT_MESSAGE, RestaurantReminders.resolvedPromptMessage(app))
+        fakeGeofences.available = false
+        RestaurantReminders.setDwellMinutes(app, 5)
+        StatusNotifier(app).cancelRestaurantPrompt()
+        val tFallback = base + 5 * 60 * 60_000L
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = tFallback)
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = tFallback + 4 * 60_000L)
+        assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
+        RestaurantReminders.onLocation(app, cafe.lat, cafe.lon, 15f, nowMillis = tFallback + 5 * 60_000L)
+        assertEquals(
+            RestaurantArrival.DEFAULT_PROMPT_MESSAGE,
+            nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT)?.extras?.getString("android.text"),
+        )
+    }
+
+    @Test fun `restaurant prompt snooze schedules alarm, fires after 10 min, restores across restarts, and cancels on bolus or ignore`() {
+        grantLocation(background = true)
+        RestaurantReminders.set(app, true, now = base)
+        RestaurantReminders.setPromptMessage(app, "Dose when plates land.")
+        val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        fun snoozeAlarms() = alarms.scheduledAlarms.filter {
+            shadowOf(it.operation).savedIntent.component?.className == RestaurantSnoozeReceiver::class.java.name
+        }
+
+        // Post prompt, then tap "In 10 min" via RestaurantSnoozeReceiver.
+        StatusNotifier(app).showRestaurantPrompt(cafe.id, cafe.name, RestaurantReminders.resolvedPromptMessage(app))
+        assertNotNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
+        RestaurantSnoozeReceiver().onReceive(
+            app,
+            Intent(RestaurantReminders.ACTION_SNOOZE)
+                .putExtra(RestaurantReminders.EXTRA_PLACE_ID, cafe.id)
+                .putExtra(RestaurantReminders.EXTRA_PLACE_NAME, cafe.name)
+                .putExtra(RestaurantReminders.EXTRA_SNOOZE_MINUTES, 10),
+        )
+        assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
+        assertEquals(1, snoozeAlarms().size)
+
+        // Restoring keeps a fresh snooze armed; firing it posts the prompt again with custom message.
+        RestaurantReminders.restoreSnooze(app, now = System.currentTimeMillis())
+        assertEquals(1, snoozeAlarms().size)
+        RestaurantSnoozeReceiver().onReceive(app, Intent(RestaurantReminders.ACTION_SNOOZE_FIRE))
+        val reposted = nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT)
+        assertNotNull(reposted)
+        assertEquals("At Café Sol?", reposted.extras.getString("android.title"))
+        assertEquals("Dose when plates land.", reposted.extras.getString("android.text"))
+
+        // Recording a bolus cancels a pending snooze so it never fires after eating.
+        RestaurantReminders.snooze(app, cafe.id, cafe.name, 10, now = base)
+        assertEquals(1, snoozeAlarms().size)
+        RestaurantReminders.recordMealActivity(app, now = base + 3 * 60_000L)
+        assertTrue(snoozeAlarms().isEmpty())
+        RestaurantReminders.fireSnooze(app, now = base + 10 * 60_000L)
+        assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
+
+        // Ignoring the place cancels a pending snooze; stale snoozes and disabled/follower states drop safely.
+        RestaurantReminders.snooze(app, cafe.id, cafe.name, 10, now = base + 60 * 60_000L)
+        RestaurantReminders.ignorePlace(app, cafe.id)
+        assertTrue(snoozeAlarms().isEmpty())
+        RestaurantReminders.clearIgnoredPlaces(app)
+
+        RestaurantReminders.snooze(app, cafe.id, cafe.name, 10, now = base + 2 * 60 * 60_000L)
+        RestaurantReminders.restoreSnooze(app, now = base + 4 * 60 * 60_000L)
+        assertTrue(snoozeAlarms().isEmpty())
+
+        RestaurantReminders.snooze(app, cafe.id, cafe.name, 10, now = base + 5 * 60 * 60_000L)
+        app.follower.enterFollowerModeUnpaired()
+        RestaurantReminders.fireSnooze(app, now = base + 5 * 60 * 60_000L + 10 * 60_000L)
+        assertNull(nm.getNotification(StatusNotifier.ID_RESTAURANT_PROMPT))
+        RestaurantReminders.snooze(app, cafe.id, cafe.name, 10, now = base + 5 * 60 * 60_000L)
+        app.follower.switchToPrimary()
+
+        // Receiver ignores unrelated or malformed intents cleanly.
+        RestaurantSnoozeReceiver().onReceive(app, Intent("other"))
+        RestaurantSnoozeReceiver().onReceive(app, Intent(RestaurantReminders.ACTION_SNOOZE))
+    }
+
+    @Test fun `MealReminderDialog lets users configure restaurant wait time and reminder message`() {
+        var pickedMinutes: Int? = null
+        var savedMessage: String? = "UNCHANGED"
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    unit = GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    restaurantArrivalOn = true,
+                    restaurantSummary = "12 places cached nearby.",
+                    restaurantDwellMinutes = 15,
+                    restaurantPromptMessage = null,
+                    restaurantLocationAllowed = true,
+                    onRestaurantDwellMinutes = { pickedMinutes = it },
+                    onRestaurantPromptMessage = { savedMessage = it },
+                    initialDialog = "meal_reminder",
+                )
+            }
+        }
+        compose.onNodeWithText("20 min").performScrollTo().performClick()
+        assertEquals(20, pickedMinutes)
+        compose.onNodeWithText("Reminder message").performScrollTo().performTextReplacement("Bolus when food arrives")
+        compose.onNodeWithText("Close").performClick()
+        assertEquals("Bolus when food arrives", savedMessage)
     }
 }
