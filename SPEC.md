@@ -58,7 +58,8 @@ notification and widgets at once.
 ⋮ → About shows the version, that Rangemo is a companion display and not a medical device,
 and its licence: Rangemo and every library it uses are Apache 2.0, and the licence text is
 bundled (`res/raw/license.txt`, a copy of `LICENSE`). A Source code button opens the
-GitHub repository.
+GitHub repository, and Privacy policy opens `docs/PRIVACY.md` there (Play asks health apps for
+one in the app).
 
 ### Appearance
 
@@ -169,8 +170,9 @@ does the navigation, from the app's buttons and the widget's, and reads active B
 Ease-off countdowns from CamAPS FX's home screen:
 
 - Off until the user turns on "Rangemo CamAPS FX shortcuts" in Android's Accessibility
-  settings. Until then, or until they tap Not now, a home screen card suggests it. ⋮ → Settings → CamAPS FX shortcuts explains what they do and their risks first, and
-  links there.
+  settings. Until then, or until they tap Not now, a home screen card suggests it. ⋮ → Settings → CamAPS FX shortcuts explains what they do, what they read (Boost and
+  Ease-off timers and confirmed bolus amounts, for the event history) and their risks first; Agree
+  opens Accessibility settings and No thanks closes it (Play's Accessibility API policy).
 - The service sees CamAPS FX's packages only (its config's `packageNames`), and can't
   perform gestures. It taps or types only within 20 seconds of a Rangemo button, only while
   CamAPS FX is the app in front (it never reads another app's screen), and only on views
@@ -606,7 +608,9 @@ stays at its local time. Turning off or removing all scheduled rules cancels any
 
 ### 4.14 Calendar meals
 
-Off until turned on in ⋮ → Settings → Meal reminder, which asks for calendar access. Rangemo reads the
+Off until turned on in ⋮ → Settings → Meal reminder, which first says what it reads and that
+nothing is sent (Play's Health apps policy counts the calendar as health-sensitive), then, on
+Continue, asks for calendar access. Rangemo reads the
 next day's events, on the device, for timed events named for a meal (breakfast, brunch,
 lunch, dinner, supper, meal) or a restaurant booking (reservation, restaurant, "table for
 N"), which Gmail adds from booking emails. It skips events you've declined, cancelled

@@ -80,7 +80,7 @@ class MainActivityTest {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
-        compose.onNodeWithText("Open settings").performClick()
+        compose.onNodeWithText("Agree").performClick()
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(app).nextStartedActivity.action)
     }
 

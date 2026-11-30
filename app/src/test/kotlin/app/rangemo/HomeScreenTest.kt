@@ -197,13 +197,21 @@ class HomeScreenTest {
         compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
         compose.onNodeWithText("Rangemo never delivers insulin", substring = true).assertIsDisplayed()
         compose.onNodeWithText("They're off", substring = true).assertIsDisplayed()
+        // Play's Accessibility API policy: say what it reads and where that goes, then ask.
+        compose.onNodeWithText("Boost and Ease-off timers and confirmed bolus amounts", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("stays on your phone unless you share it with a follower or export it", substring = true).assertIsDisplayed()
         compose.onNodeWithText("App info").performClick()
         assertEquals(1, appInfo)
 
         compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
-        compose.onNodeWithText("Open settings").performClick()
+        compose.onNodeWithText("No thanks").performClick()
+        assertEquals(0, shortcutsSettings)
+        compose.onNodeWithText("Agree").assertDoesNotExist()
+
+        compose.onNodeWithText("CamAPS FX shortcuts").performScrollTo().performClick()
+        compose.onNodeWithText("Agree").performClick()
         assertEquals(1, shortcutsSettings)
-        compose.onNodeWithText("Open settings").assertDoesNotExist()
+        compose.onNodeWithText("Agree").assertDoesNotExist()
     }
 
     @Test fun `CamAPS FX shortcuts says when it's on`() {
@@ -233,9 +241,13 @@ class HomeScreenTest {
 
     @Test fun `About shows the version and the licence`() {
         var source = 0
+        var privacy = 0
         compose.setContent {
             RangemoTheme(dark = false) {
-                HomeScreen(Samples.rising(), true, true, {}, {}, {}, {}, version = "48+abc", onSourceCode = { source++ }, ticking = false)
+                HomeScreen(
+                    Samples.rising(), true, true, {}, {}, {}, {}, version = "48+abc", onSourceCode = { source++ },
+                    onPrivacyPolicy = { privacy++ }, ticking = false,
+                )
             }
         }
         compose.onNodeWithContentDescription("More options").performClick()
@@ -243,6 +255,8 @@ class HomeScreenTest {
         compose.onNodeWithText("Version 48+abc").assertIsDisplayed()
         compose.onNodeWithText("Source code").performClick()
         assertEquals(1, source)
+        compose.onNodeWithText("Privacy policy").performClick()
+        assertEquals(1, privacy)
         compose.onNodeWithText("Licence").performClick()
         compose.onNodeWithText("Apache License 2.0").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
@@ -265,9 +279,10 @@ class HomeScreenTest {
         compose.onNodeWithText("Go straight to CamAPS FX's screens").assertIsDisplayed()
         compose.onNodeWithText("Not now").performClick()
         assertEquals(1, dismissed)
+        // The home screen shows the disclosure, not just Settings (Play's Accessibility API policy).
         compose.onNodeWithText("Set up").performClick()
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Agree").assertIsDisplayed()
+        compose.onNodeWithText("No thanks").performClick()
         compose.onNodeWithText("Other").performScrollTo().performClick()
         assertEquals(1, other)
     }
@@ -318,10 +333,34 @@ class HomeScreenTest {
         assertEquals(listOf(rule.id), deleted)
         compose.onNodeWithText("Add reminder").performScrollTo().performClick()
         assertEquals(1, added)
+        // Calendar access is asked for only after saying why (Play's Health apps policy).
         compose.onNodeWithText("Calendar meals").performScrollTo().performClick()
+        compose.onNodeWithText("never sends them anywhere", substring = true).assertIsDisplayed()
+        assertEquals(emptyList<Boolean>(), calendar)
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList<Boolean>(), calendar)
+        compose.onNodeWithText("Calendar meals").performScrollTo().performClick()
+        compose.onNodeWithText("Continue").performClick()
         assertEquals(listOf(true), calendar)
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Add reminder").assertDoesNotExist()
+    }
+
+    @Test fun `Calendar meals skips the disclosure once calendar access is allowed`() {
+        val calendar = mutableListOf<Boolean>()
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL, onSetUnit = {}, onBack = {},
+                    calendarAllowed = true,
+                    onCalendarMealsOn = { calendar += it },
+                )
+            }
+        }
+        compose.onNodeWithText("Meal reminder").performScrollTo().performClick()
+        compose.onNodeWithText("Calendar meals").performScrollTo().performClick()
+        assertEquals(listOf(true), calendar)
+        compose.onNodeWithText("Calendar for meals").assertDoesNotExist()
     }
 
     @Test fun `Meal reminder offers on-time reminders until they're allowed`() {

@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                         restaurantPromptMessage = restaurantPromptMessage,
                         restaurantNeedsBackground = !restaurantBackgroundAllowed,
                         restaurantLocationAllowed = restaurantLocationAllowed,
+                        calendarAllowed = CalendarMealReminders.permitted(this),
                         ignoredRestaurantCount = ignoredRestaurantCount,
                         onRestaurantArrivalOn = ::setRestaurantArrival,
                         onRestaurantDwellMinutes = { minutes ->
@@ -362,6 +363,7 @@ class MainActivity : ComponentActivity() {
                     onDismissShortcuts = ::dismissShortcutsSuggestion,
                     version = BuildConfig.VERSION_NAME,
                     onSourceCode = ::openSourceCode,
+                    onPrivacyPolicy = ::openPrivacyPolicy,
                     onReportBug = { Thread { BugReport.share(this) }.start() },
                     onShowDisclaimer = { screen = Screen.DISCLAIMER },
                     onOpenAppInfo = ::openAppInfo,
@@ -540,6 +542,11 @@ class MainActivity : ComponentActivity() {
         launch("the source code", Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SOURCE_URL)))
     }
 
+    private fun openPrivacyPolicy() {
+        RangemoLog.event("ui: opening the privacy policy")
+        launch("the privacy policy", Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)))
+    }
+
     /** Open issues on GitHub: what's known to be wrong, and whether a report is already filed. */
     private fun openKnownIssues() {
         RangemoLog.event("ui: opening known issues")
@@ -551,6 +558,8 @@ class MainActivity : ComponentActivity() {
         const val LATEST_RELEASE_URL = BuildConfig.LATEST_DOWNLOAD_URL
         const val KNOWN_ISSUES_URL = "https://github.com/mikelward/rangemo/issues"
         const val SOURCE_URL = "https://github.com/mikelward/rangemo"
+        /** docs/PRIVACY.md on GitHub, the privacy policy the Play listing links to too. */
+        const val PRIVACY_URL = "https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md"
         private const val PREFS_UI = "ui"
         private const val KEY_SHORTCUTS_DISMISSED = "shortcuts_suggestion_dismissed"
         private const val KEY_LIVE_UPDATES_DISMISSED = "live_updates_suggestion_dismissed"

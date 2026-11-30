@@ -12,7 +12,7 @@ its own, and the developer receives nothing from it.
   only, to tap through to the meal entry and type the carbs in, and to read Boost and Ease-off
   timers and confirmed bolus amounts for your history.
 - **Your calendar**, if you turn on calendar meals: read to find meal times and restaurant
-  bookings, and not stored.
+  bookings. Rangemo keeps only an upcoming meal's title and start time, to remind you.
 - **Delivery apps' notifications**, if you turn on delivery prompts: read to notice an order,
   and not stored.
 - **Your location**, if you turn on restaurant arrival: used to notice when you've arrived at
@@ -48,4 +48,4 @@ Rangemo isn't designed for children under 13.
 ## Changes and contact
 
 Changes to this policy are published here, and in the app's
-[source](https://github.com/mikelward/rangemo). Questions: play@mikelward.com.
+[source](https://github.com/mikelward/rangemo); the app's About links here. Questions: play@mikelward.com.

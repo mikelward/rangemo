@@ -79,6 +79,7 @@ fun SettingsScreen(
     restaurantPromptMessage: String? = null,
     restaurantNeedsBackground: Boolean = false,
     restaurantLocationAllowed: Boolean = false,
+    calendarAllowed: Boolean = false,
     ignoredRestaurantCount: Int = 0,
     onRestaurantArrivalOn: (Boolean) -> Unit = {},
     onRestaurantDwellMinutes: (Int) -> Unit = {},
@@ -125,6 +126,7 @@ fun SettingsScreen(
     // Saved, so a dialog stays open across rotation; back closes it.
     var showing by rememberSaveable { mutableStateOf(initialDialog) }
     var showRestaurantDisclosure by rememberSaveable { mutableStateOf(false) }
+    var showCalendarDisclosure by rememberSaveable { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
             RangemoAppBar(title = "Settings", onBack = onBack)
@@ -234,7 +236,9 @@ fun SettingsScreen(
             onDeleteRule = onDeleteMealRule,
             onAddRule = onAddMealRule,
             calendarOn = calendarMealsOn,
-            onCalendar = onCalendarMealsOn,
+            onCalendar = { on ->
+                if (on && !calendarAllowed) showCalendarDisclosure = true else onCalendarMealsOn(on)
+            },
             restaurantOn = restaurantArrivalOn,
             restaurantSummary = restaurantSummary,
             restaurantDwellMinutes = restaurantDwellMinutes,
@@ -290,6 +294,15 @@ fun SettingsScreen(
             onDismiss = close,
         )
         TEST_ALERTS -> TestAlertsDialog(onTest = onTestAlert, onDismiss = close)
+    }
+    if (showCalendarDisclosure) {
+        CalendarDisclosureDialog(
+            onContinue = {
+                showCalendarDisclosure = false
+                onCalendarMealsOn(true)
+            },
+            onDismiss = { showCalendarDisclosure = false },
+        )
     }
     if (showRestaurantDisclosure) {
         RestaurantDisclosureDialog(
@@ -779,7 +792,7 @@ internal fun ShareWithFollowerDialog(
         text = {
             DialogBody(spacing = 12.dp) {
                 Text(
-                    "Sends encrypted glucose and unanswered urgent alerts through your own HTTPS relay. Plaintext stays on your phones.",
+                    "Sends encrypted glucose, events and unanswered urgent alerts through your own HTTPS relay. Plaintext stays on your phones.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

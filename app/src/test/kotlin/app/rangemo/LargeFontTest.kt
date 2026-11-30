@@ -232,6 +232,7 @@ class LargeFontTest {
         }
         compose.onNodeWithText("Licence").assertSingleLine("Licence")
         compose.onNodeWithText("Source code").assertSingleLine("Source code")
+        compose.onNodeWithText("Privacy policy").assertSingleLine("Privacy policy")
         compose.onNodeWithText("Close").assertSingleLine("Close")
     }
 
@@ -240,8 +241,8 @@ class LargeFontTest {
             ShortcutsDialog(on = false, onOpenSettings = {}, onOpenAppInfo = {}, onDismiss = {})
         }
         compose.onNodeWithText("App info").assertSingleLine("App info")
-        compose.onNodeWithText("Close").assertSingleLine("Close")
-        compose.onNodeWithText("Open settings").assertSingleLine("Open settings")
+        compose.onNodeWithText("No thanks").assertSingleLine("No thanks")
+        compose.onNodeWithText("Agree").assertSingleLine("Agree")
     }
 
     @Test fun highAlertsDialog() {
