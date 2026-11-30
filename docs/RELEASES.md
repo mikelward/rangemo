@@ -23,7 +23,7 @@ nobody should treat a debug build as more than a family test build.
 
 ## Release signing (for later, and for Play)
 
-The signed release APK needs four repository secrets. Until they exist, the workflow
+The signed release APK needs four secrets in the repository's `production` environment. Until they exist, the workflow
 publishes the debug APK only and leaves a notice saying so. Create the key once, on your own
 computer, and keep the keystore file and passwords safe: losing them means the next release
 can't install over the old one.
@@ -34,8 +34,11 @@ keytool -genkeypair -v -keystore rangemo-release.keystore -alias rangemo \
 base64 -w0 rangemo-release.keystore > rangemo-release.keystore.b64   # macOS: base64 -i rangemo-release.keystore
 ```
 
-Then add these in GitHub, under the repository's Settings → Secrets and variables →
-Actions → New repository secret:
+Then, in GitHub, create the environment once: the repository's Settings → Environments → New
+environment, named `production`. Under **Deployment branches and tags**, choose **Selected
+branches and tags** and add `main`, so only workflows running on `main` can read its secrets.
+Add these under its **Environment secrets** (not as repository secrets, which every branch's
+workflows can read):
 
 | Secret | Value |
 |---|---|
