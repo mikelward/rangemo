@@ -29,7 +29,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Steadmo"
+rootProject.name = "Rangemo"
 
 // `:core` is a plain Kotlin JVM module (SPEC.md §6): parsing, trend and alert
 // logic cannot reach for a Context, so `./gradlew :core:test` needs no SDK.

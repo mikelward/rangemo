@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the builds of this commit as the GitHub release v<versionCode>, marked
-# latest, so .../releases/latest/download/steadmo-debug.apk always serves the newest
+# latest, so .../releases/latest/download/rangemo-debug.apk always serves the newest
 # debug APK ("Get latest version" in debug builds; docs/RELEASES.md).
 #
 # Adapted from mikelward/snoozemo's publish-github-release.sh, which publishes an
@@ -29,26 +29,26 @@ fi
 
 # Fixed names: the debug one is what the latest-download link names.
 assets=()
-cp "$DEBUG_APK_PATH" "${RUNNER_TEMP}/steadmo-debug.apk"
-assets+=("${RUNNER_TEMP}/steadmo-debug.apk")
+cp "$DEBUG_APK_PATH" "${RUNNER_TEMP}/rangemo-debug.apk"
+assets+=("${RUNNER_TEMP}/rangemo-debug.apk")
 if [ -n "${RELEASE_APK_PATH:-}" ]; then
-  cp "$RELEASE_APK_PATH" "${RUNNER_TEMP}/steadmo.apk"
-  assets+=("${RUNNER_TEMP}/steadmo.apk")
+  cp "$RELEASE_APK_PATH" "${RUNNER_TEMP}/rangemo.apk"
+  assets+=("${RUNNER_TEMP}/rangemo.apk")
 fi
 
 notes="${RUNNER_TEMP}/release-notes.md"
 {
   printf 'versionCode %s, built from %s.\n\n' "$code" "$HEAD_SHA"
-  printf 'To install: download steadmo-debug.apk on the phone (or tap Get latest version in Steadmo), open it, '
+  printf 'To install: download rangemo-debug.apk on the phone (or tap Get latest version in Rangemo), open it, '
   printf 'and allow installing from this source when asked. It installs over the previous debug build and keeps '
   printf 'your data. Use at your own risk: see the disclaimer in the app.\n'
 } > "$notes"
 
 if gh release view "$tag" >/dev/null 2>&1; then
   gh release upload "$tag" "${assets[@]}" --clobber
-  gh release edit "$tag" --title "Steadmo ${code}" --notes-file "$notes" --prerelease=false --latest --draft=false
+  gh release edit "$tag" --title "Rangemo ${code}" --notes-file "$notes" --prerelease=false --latest --draft=false
 else
-  gh release create "$tag" "${assets[@]}" --title "Steadmo ${code}" --notes-file "$notes" \
+  gh release create "$tag" "${assets[@]}" --title "Rangemo ${code}" --notes-file "$notes" \
     --latest --target "$HEAD_SHA"
 fi
 echo "publish-apk-release: ended, published ${tag} with ${#assets[@]} APK(s)"

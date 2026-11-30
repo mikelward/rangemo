@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Steadmo</string>
+    <string name="app_name">Rangemo</string>
     <string name="channel_glucose">Glucose</string>
     <string name="channel_glucose_description">Current glucose and trend</string>
     <string name="channel_urgent">Urgent low</string>
@@ -22,21 +22,21 @@
     <string name="channel_insights_description">Quiet notifications for repeating low and high patterns</string>
     <string name="channel_alerts">Alerts</string>
     <string name="channel_alerts_description">Fast rises and falls, lows or highs on the way, and no glucose from CamAPS FX</string>
-    <string name="weekly_report_subject">Steadmo weekly report</string>
+    <string name="weekly_report_subject">Rangemo weekly report</string>
     <string name="weekly_report_chooser_title">Share weekly report</string>
     <string name="weekly_report_copied">Weekly report copied. Paste it into an email or message.</string>
-    <string name="bug_report_subject">Steadmo bug report</string>
+    <string name="bug_report_subject">Rangemo bug report</string>
     <string name="bug_report_chooser_title">Send bug report</string>
-    <string name="bug_report_clipboard_label">Steadmo bug report</string>
+    <string name="bug_report_clipboard_label">Rangemo bug report</string>
     <string name="bug_report_copied">Bug report copied. Paste it into an email or message.</string>
     <string name="bug_report_failed">Couldn\'t create the bug report.</string>
     <string name="widget_description">Glucose, trend and graph, with Boost, Ease-off and meal buttons</string>
-    <string name="history_export_subject">Steadmo history</string>
+    <string name="history_export_subject">Rangemo history</string>
     <string name="history_export_chooser_title">Share history CSV</string>
     <string name="history_export_failed">Couldn\'t export the CSV file.</string>
-    <string name="shortcuts_label">Steadmo CamAPS FX shortcuts</string>
-    <string name="shortcuts_summary">Takes Steadmo\'s buttons straight to CamAPS FX\'s meal, Boost and Ease-off</string>
-    <string name="shortcuts_description">After you tap a meal, Boost or Ease-off button in Steadmo, this goes to that screen in CamAPS FX, and types a meal\'s carbs in. You confirm them, check the bolus and deliver it in CamAPS FX; Steadmo never delivers insulin. It also reads active Boost/Ease-off timers and confirmed bolus amounts for your event history. It sees and taps CamAPS FX\'s screens only, no other app\'s.</string>
+    <string name="shortcuts_label">Rangemo CamAPS FX shortcuts</string>
+    <string name="shortcuts_summary">Takes Rangemo\'s buttons straight to CamAPS FX\'s meal, Boost and Ease-off</string>
+    <string name="shortcuts_description">After you tap a meal, Boost or Ease-off button in Rangemo, this goes to that screen in CamAPS FX, and types a meal\'s carbs in. You confirm them, check the bolus and deliver it in CamAPS FX; Rangemo never delivers insulin. It also reads active Boost/Ease-off timers and confirmed bolus amounts for your event history. It sees and taps CamAPS FX\'s screens only, no other app\'s.</string>
     <string name="tile_glucose">Glucose</string>
     <string name="tile_meal">Meal</string>
 </resources>

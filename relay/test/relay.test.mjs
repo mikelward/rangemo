@@ -166,14 +166,14 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: blob1,
     });
     assert.equal(put1.status, 204);
     assert.equal(put1.headers.get("ETag"), '"1"');
-    assert.equal(put1.headers.get("X-Steadmo-Seq"), "1");
+    assert.equal(put1.headers.get("X-Rangemo-Seq"), "1");
     assert.equal(put1.headers.get("Cache-Control"), "no-store");
 
     // Storage must hold only hashed tokens, never plaintext tokens.
@@ -189,7 +189,7 @@ describe("relay worker and ChannelDO", () => {
     });
     assert.equal(get1.status, 200);
     assert.equal(get1.headers.get("ETag"), '"1"');
-    assert.equal(get1.headers.get("X-Steadmo-Seq"), "1");
+    assert.equal(get1.headers.get("X-Rangemo-Seq"), "1");
     assert.equal(get1.headers.get("Content-Type"), "application/octet-stream");
     assert.equal(get1.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(new Uint8Array(await get1.arrayBuffer()), blob1);
@@ -204,13 +204,13 @@ describe("relay worker and ChannelDO", () => {
     assert.equal(get304.status, 304);
     assert.equal(get304.headers.get("ETag"), '"1"');
 
-    // 4. Subsequent PUT without X-Steadmo-Read-Tokens preserves existing read tokens.
+    // 4. Subsequent PUT without X-Rangemo-Read-Tokens preserves existing read tokens.
     const blob2 = sampleBlob(256, 0x22);
     const put2 = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "2",
+        "X-Rangemo-Seq": "2",
       },
       body: blob2,
     });
@@ -263,8 +263,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "5",
-        "X-Steadmo-Read-Tokens": `${readHash1},${readHash2}`,
+        "X-Rangemo-Seq": "5",
+        "X-Rangemo-Read-Tokens": `${readHash1},${readHash2}`,
       },
       body: sampleBlob(),
     });
@@ -284,7 +284,7 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: "Bearer wrong-write-token-0123456789",
-        "X-Steadmo-Seq": "6",
+        "X-Rangemo-Seq": "6",
       },
       body: sampleBlob(),
     });
@@ -301,20 +301,20 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "5",
+        "X-Rangemo-Seq": "5",
       },
       body: sampleBlob(),
     });
     assert.equal(replayPut.status, 409);
     assert.equal(replayPut.headers.get("ETag"), '"5"');
 
-    // Revoking follower 2 via updated X-Steadmo-Read-Tokens keeps follower 1 working.
+    // Revoking follower 2 via updated X-Rangemo-Read-Tokens keeps follower 1 working.
     const revokePut = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "6",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "6",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(),
     });
@@ -327,12 +327,12 @@ describe("relay worker and ChannelDO", () => {
     const h = createHarness();
     const readHash1 = await sha256Hex(READ_TOKEN_1);
 
-    // Creating channel without X-Steadmo-Read-Tokens fails with 400.
+    // Creating channel without X-Rangemo-Read-Tokens fails with 400.
     const noReadTokens = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
+        "X-Rangemo-Seq": "1",
       },
       body: sampleBlob(),
     });
@@ -343,8 +343,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(MIN_BODY_BYTES - 1),
     });
@@ -355,8 +355,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(MAX_BODY_BYTES + 1),
     });
@@ -367,8 +367,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(MAX_BODY_BYTES),
     });
@@ -383,8 +383,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(),
     });
@@ -405,8 +405,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(),
     });
@@ -421,8 +421,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${newWriteToken}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(),
     });
@@ -445,21 +445,21 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: stream,
       duplex: "half",
     });
     assert.equal(streamedOverLimit.status, 413);
 
-    // Create valid channel, then verify empty X-Steadmo-Read-Tokens is rejected (400) and doesn't wipe tokens.
+    // Create valid channel, then verify empty X-Rangemo-Read-Tokens is rejected (400) and doesn't wipe tokens.
     const okPut = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "1",
-        "X-Steadmo-Read-Tokens": readHash1,
+        "X-Rangemo-Seq": "1",
+        "X-Rangemo-Read-Tokens": readHash1,
       },
       body: sampleBlob(),
     });
@@ -469,8 +469,8 @@ describe("relay worker and ChannelDO", () => {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Steadmo-Seq": "2",
-        "X-Steadmo-Read-Tokens": "",
+        "X-Rangemo-Seq": "2",
+        "X-Rangemo-Read-Tokens": "",
       },
       body: sampleBlob(),
     });

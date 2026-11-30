@@ -1,9 +1,9 @@
-# Steadmo: Follower sharing
+# Rangemo: Follower sharing
 
 **Status:** Implemented (E2EE relay + Primary + Follower) · **Date:** 2026-11-29 · **Platform:** Android 15+ (primary and follower)
 
 A design for letting a parent or spouse on Android see live glucose, trend, loop state, and
-Steadmo alerts from a primary Steadmo phone — starting with a bring-your-own **end-to-end
+Rangemo alerts from a primary Rangemo phone — starting with a bring-your-own **end-to-end
 encrypted (E2EE) relay** while keeping a thin transport boundary so a **Nightscout** adapter
 can be added later.
 
@@ -13,11 +13,11 @@ can be added later.
 
 1. Let one or more Android followers (parent, spouse) view live glucose, trend arrow, age,
    3-hour graph, Auto mode, active Boost/Ease-off countdowns, and *Treated* marks.
-2. Run Steadmo's alert engine locally on the follower's phone with the follower's own units,
+2. Run Rangemo's alert engine locally on the follower's phone with the follower's own units,
    thresholds, and snooze settings (Urgent low, Low, Very high, Stuck high, trend alerts, and
    Signal loss).
 3. Keep plaintext glucose off every server: end-to-end encrypted with keys held only on the
-   paired phones, with zero accounts and no shared Steadmo-operated server for strangers.
+   paired phones, with zero accounts and no shared Rangemo-operated server for strangers.
 4. Keep the transport behind a small `:core` interface so Nightscout (API v3/v1) can plug
    into the same Follower mode later without reworking the UI or alerts.
 
@@ -28,12 +28,12 @@ can be added later.
   primary phone's alarms.
 - **Replacing CamAPS FX or Dexcom alarms** (or CamAPS FX's own Companion SMS). Follower
   alerts add a companion view and depend on internet connectivity on both phones.
-- **A Steadmo-hosted public multi-tenant relay.** Users deploy their own tiny relay (e.g., on
+- **A Rangemo-hosted public multi-tenant relay.** Users deploy their own tiny relay (e.g., on
   Cloudflare's free tier) rather than relying on the maintainer to run live alert
   infrastructure for third parties.
 - **iOS or web follower apps.** Android-only for v1; Nightscout remains the natural future
   path if cross-platform/web viewing is ever needed.
-- **Clinician reports.** Steadmo only reads CamAPS FX's notification and lacks insulin
+- **Clinician reports.** Rangemo only reads CamAPS FX's notification and lacks insulin
   boluses, basal delivery, and carbs. Clinician reports are better served directly by
   CamAPS FX (`☰ → Statistics → Generate PDF report`, or `☰ → Share → Glooko` with clinic
   ProConnect / AGP PDF / CSV export).
@@ -87,7 +87,7 @@ the entire Follower UI, polling scheduler, and alert pipeline unchanged.
   never from when the follower fetched it.
 - **Local storage:** Sync secrets are stored locally wrapped with Android Keystore (never in
   Android cloud backup — `android:allowBackup="false"` is already set — and strictly excluded
-  from `SteadmoLog` and Bug Reports).
+  from `RangemoLog` and Bug Reports).
 
 ### Encrypted snapshot (`SharedSnapshot`, JSON v1)
 
@@ -117,7 +117,7 @@ encryption):
 
 ### Minimal relay HTTP contract
 
-Any server implementing these three HTTPS endpoints works with Steadmo:
+Any server implementing these three HTTPS endpoints works with Rangemo:
 
 | Method & Path | Auth | Behavior |
 |---|---|---|
@@ -148,7 +148,7 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
 1. Enter the relay base URL (`https://...`; cleartext `http://` rejected in release builds).
 2. Tap **Start sharing** — generates keys, registers the channel on the relay, and displays a
    QR code plus a copyable invite URI:
-   `steadmo://follow#v=1&url=<relayUrl>&ch=<channelId>&rt=<readToken>&k=<base64urlKey>`
+   `rangemo://follow#v=1&url=<relayUrl>&ch=<channelId>&rt=<readToken>&k=<base64urlKey>`
    *(Using the URL fragment `#` ensures keys never appear in HTTP server logs if tapped in a
    browser.)*
 3. Shows last successful upload time and any error, with **Pause sharing** and **Stop &
@@ -159,7 +159,7 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
 1. Accepts the Disclaimer (updated to note that Follower mode also depends on network access
    on both phones and relay availability).
 2. Chooses **Follow someone** from the top of the setup screen or `⋮ → Settings → Mode`.
-3. Pastes the invite link (or taps a `steadmo://follow#...` link) and sets a short name (e.g., "Alex").
+3. Pastes the invite link (or taps a `rangemo://follow#...` link) and sets a short name (e.g., "Alex").
 4. Skips Notification Access, CamAPS FX shortcuts (Accessibility), CamAPS FX notification
    minimization, and all meal bolus reminders — none are needed on a follower phone. Every
    remaining Follower permission and reliability prompt (notifications, full-screen alerts,
@@ -176,7 +176,7 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
   self-heal on the next upload with no per-reading queue drift.
 - **Follower polling and Android Doze:**
   - `Alarms.set` uses `setExactAndAllowWhileIdle`, which Android Doze throttles to **at most
-    once every 9 minutes per app** unless the user sets Steadmo to **Unrestricted battery**
+    once every 9 minutes per app** unless the user sets Rangemo to **Unrestricted battery**
     (`PowerManager.isIgnoringBatteryOptimizations`). Running a separate `SignalWatch`
     allow-while-idle alarm alongside polling would also compete for that same quota.
   - **Consolidated wake-up (no `SignalWatch` contention):** in Follower mode, the separate
@@ -184,7 +184,7 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
     `Heartbeat.check` and `FollowerEscalationPolicy.evaluate` after every poll attempt (whether
     the fetch succeeded, returned `304`, or failed) and on app start / reboot, so polling never
     starves the 15-minute Signal loss check or the 5-minute escalation check.
-  - **With Unrestricted battery (required prerequisite for 5-minute idle cadence):** Steadmo
+  - **With Unrestricted battery (required prerequisite for 5-minute idle cadence):** Rangemo
     already checks `isIgnoringBatteryOptimizations` and links to battery settings without
     declaring `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`SPEC.md` §4.17). With Unrestricted
     battery enabled, Doze does not throttle `setExactAndAllowWhileIdle`, so after receiving a
@@ -225,7 +225,7 @@ action**:
   younger kids).
 - **Corrective actions only:**
   - Urgent low / Low: **Treated** or **Ease-off** (or glucose recovering above threshold).
-  - Very high / Stuck high: **Boost** (tapped in Steadmo or observed active in CamAPS FX) or
+  - Very high / Stuck high: **Boost** (tapped in Rangemo or observed active in CamAPS FX) or
     **Bolus** (or glucose recovering below threshold).
   - **Dismissing / swiping away an alert on Primary does NOT count as a corrective action** and
     does not cancel the escalation timer.
@@ -271,7 +271,7 @@ sign-off before implementation and before any Google Play release:
    - Move `INTERNET` from debug-only to `app/src/main/AndroidManifest.xml` (release builds).
    - Sharing is **off by default**; when off, release builds make zero network requests.
    - When on, only AES-256-GCM ciphertext is transmitted to the user-configured relay URL.
-   - `SteadmoLog` and Bug Reports must redact all tokens, keys, and invite URIs (logging only
+   - `RangemoLog` and Bug Reports must redact all tokens, keys, and invite URIs (logging only
      a short channel prefix and HTTP status code).
 2. **Google Play Data Safety:**
    - Declare *Health and fitness → Health info* as transmitted off-device (optional /

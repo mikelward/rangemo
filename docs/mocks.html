@@ -1,4 +1,4 @@
-<title>Steadmo</title>
+<title>Rangemo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
@@ -147,10 +147,10 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
 
 <div class="wrap">
   <div class="eyebrow">Exploration · Android · Ypsopump + Dexcom G7 + CamAPS FX · MVP reads CamAPS FX</div>
-  <h1 class="brand"><svg class="appicon" viewBox="20 35 68 38" role="img" aria-label="Steadmo icon"><rect x="20" y="35" width="68" height="38" rx="9" fill="#ffffff"/><path fill="#E8F6F7" d="M33.12,42.48 L74.88,42.48 A5.76,5.76 0 0,1 80.64,48.24 L80.64,59.76 A5.76,5.76 0 0,1 74.88,65.52 L33.12,65.52 A5.76,5.76 0 0,1 27.36,59.76 L27.36,48.24 A5.76,5.76 0 0,1 33.12,42.48 Z"/><path fill="none" stroke="#8CC8CF" stroke-width="1.44" stroke-linecap="round" d="M29.5,42.48h3M35.25,42.48h3M41,42.48h3M46.75,42.48h3M52.5,42.48h3M58.25,42.48h3M64,42.48h3M69.75,42.48h3M75.5,42.48h3M29.5,65.52h3M35.25,65.52h3M41,65.52h3M46.75,65.52h3M52.5,65.52h3M58.25,65.52h3M64,65.52h3M69.75,65.52h3M75.5,65.52h3"/><path fill="none" stroke="#0A7C8C" stroke-width="4.68" stroke-linecap="round" stroke-linejoin="round" d="M30.96,61.92 C38.16,61.92 39.6,46.08 48.24,48.24 C55.44,49.68 56.88,54.72 64.8,54 L74.88,54"/><circle cx="74.88" cy="54" r="7.92" fill="#1F9D55" fill-opacity=".18"/><circle cx="74.88" cy="54" r="4.32" fill="#1F9D55"/></svg>Steadmo</h1>
+  <h1 class="brand"><svg class="appicon" viewBox="20 35 68 38" role="img" aria-label="Rangemo icon"><rect x="20" y="35" width="68" height="38" rx="9" fill="#ffffff"/><path fill="#E8F6F7" d="M33.12,42.48 L74.88,42.48 A5.76,5.76 0 0,1 80.64,48.24 L80.64,59.76 A5.76,5.76 0 0,1 74.88,65.52 L33.12,65.52 A5.76,5.76 0 0,1 27.36,59.76 L27.36,48.24 A5.76,5.76 0 0,1 33.12,42.48 Z"/><path fill="none" stroke="#8CC8CF" stroke-width="1.44" stroke-linecap="round" d="M29.5,42.48h3M35.25,42.48h3M41,42.48h3M46.75,42.48h3M52.5,42.48h3M58.25,42.48h3M64,42.48h3M69.75,42.48h3M75.5,42.48h3M29.5,65.52h3M35.25,65.52h3M41,65.52h3M46.75,65.52h3M52.5,65.52h3M58.25,65.52h3M64,65.52h3M69.75,65.52h3M75.5,65.52h3"/><path fill="none" stroke="#0A7C8C" stroke-width="4.68" stroke-linecap="round" stroke-linejoin="round" d="M30.96,61.92 C38.16,61.92 39.6,46.08 48.24,48.24 C55.44,49.68 56.88,54.72 64.8,54 L74.88,54"/><circle cx="74.88" cy="54" r="7.92" fill="#1F9D55" fill-opacity=".18"/><circle cx="74.88" cy="54" r="4.32" fill="#1F9D55"/></svg>Rangemo</h1>
   <p class="lede">One place to see glucose, loop state and insulin, and to act on them quickly. The MVP reads CamAPS FX's "My diabetes info" notification and sends you to CamAPS FX when there is something to do. Glooko and takeaway orders come later.</p>
 
-  <div class="note crit"><b>Read this first.</b> No official API exists for CamAPS FX or the Ypsopump. Steadmo can <em>read</em> from them in several ways. It cannot <em>deliver insulin</em> on its own, and it should not try. Every bolus, Boost and Ease-off is confirmed inside CamAPS FX. Steadmo gets you to that screen in one tap, with the amount ready to enter.</div>
+  <div class="note crit"><b>Read this first.</b> No official API exists for CamAPS FX or the Ypsopump. Rangemo can <em>read</em> from them in several ways. It cannot <em>deliver insulin</em> on its own, and it should not try. Every bolus, Boost and Ease-off is confirmed inside CamAPS FX. Rangemo gets you to that screen in one tap, with the amount ready to enter.</div>
 
   <!-- ============ MOCKS ============ -->
   <h2>The mocks</h2>
@@ -244,7 +244,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
           </div>
         </div>
       </div>
-      <figcaption>Meal sheet, from "Other". Steadmo picks the amount; CamAPS FX calculates and delivers the dose.</figcaption>
+      <figcaption>Meal sheet, from "Other". Rangemo picks the amount; CamAPS FX calculates and delivers the dose.</figcaption>
     </figure>
   </div>
 
@@ -257,7 +257,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
           <div style="text-align:center" class="small">Thursday 27 November</div>
           <div style="height:10px"></div>
           <div class="notif" style="border-color:rgba(255,92,115,.5)">
-            <div class="app"><span class="arw" data-a="down" data-s="14" data-c="var(--low)"></span>Steadmo · 1 min ago</div>
+            <div class="app"><span class="arw" data-a="down" data-s="14" data-c="var(--low)"></span>Rangemo · 1 min ago</div>
             <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><b>Low in about 8 min</b>
             <div>5.1, −0.15/min. Heading below 3.9.</div></div><span class="arw" data-a="down" data-s="34" data-c="var(--low)"></span></div>
             <div class="acts"><span>Ease-off</span><span>Treated</span><span>Snooze 30m</span></div>
@@ -265,7 +265,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
           <div class="notif mini">CamAPS FX · 5.1 mmol/L · Auto mode On</div>
         </div>
       </div>
-      <figcaption>Steadmo's trend arrow is the status bar icon, and the same arrow is the alert's icon. Alerts give the rate and a projection. "Treated" records a hypo treatment in Steadmo only and reminds you to recheck in 15 minutes; it is not sent to CamAPS FX. CamAPS FX's own notification is minimized to one line: Steadmo still reads it.</figcaption>
+      <figcaption>Rangemo's trend arrow is the status bar icon, and the same arrow is the alert's icon. Alerts give the rate and a projection. "Treated" records a hypo treatment in Rangemo only and reminds you to recheck in 15 minutes; it is not sent to CamAPS FX. CamAPS FX's own notification is minimized to one line: Rangemo still reads it.</figcaption>
     </figure>
 
     <figure class="figure">
@@ -273,7 +273,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
         <div class="status"><span style="display:flex;align-items:center;gap:6px">19:41 <span class="livechip"><span class="arw" data-a="down_slight" data-s="11" data-c="#ffffff"></span>3.6</span></span><span>5G ▮▮▮ 72%</span></div>
         <div class="screen">
           <div class="notif live">
-            <div class="app"><span class="arw" data-a="down_slight" data-s="14" data-c="var(--low)"></span>Steadmo · Live</div>
+            <div class="app"><span class="arw" data-a="down_slight" data-s="14" data-c="var(--low)"></span>Rangemo · Live</div>
             <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><b>Low: 3.6 mmol/L</b>
             <div>Falling slowly, −0.07/min. Below 3.9 for 6 min.</div></div><span class="arw" data-a="down_slight" data-s="34" data-c="var(--low)"></span></div>
             <div class="pbar" aria-label="Glucose on a 2 to 14 scale">
@@ -318,7 +318,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
   <div class="tbl"><table>
     <thead><tr><th>Source</th><th>Route</th><th>What you get</th><th>When</th><th>Verdict</th></tr></thead>
     <tbody>
-      <tr><td><b>CamAPS FX</b></td><td>"My diabetes info" notification (<code>NotificationListenerService</code>, views inflated and read in order)</td><td>Glucose, unit, Auto mode. Its arrow is an image, so Steadmo computes its own.</td><td><span class="tag g">MVP</span></td><td><span class="tag a">fragile</span> Real time, no network. Steadmo shows what it read, to check after CamAPS updates.</td></tr>
+      <tr><td><b>CamAPS FX</b></td><td>"My diabetes info" notification (<code>NotificationListenerService</code>, views inflated and read in order)</td><td>Glucose, unit, Auto mode. Its arrow is an image, so Rangemo computes its own.</td><td><span class="tag g">MVP</span></td><td><span class="tag a">fragile</span> Real time, no network. Rangemo shows what it read, to check after CamAPS updates.</td></tr>
       <tr><td></td><td>Launch intent</td><td>Opens CamAPS FX for meals, Boost and Ease-off</td><td><span class="tag g">MVP</span></td><td><span class="tag g">good</span> Deep links to specific screens need checking.</td></tr>
       <tr><td></td><td>Accessibility service reading the CamAPS screen</td><td>Boost/Ease-off time left, IOB, last bolus</td><td>Later</td><td><span class="tag a">fragile</span> Powerful but brittle.</td></tr>
       <tr><td></td><td>Bolus or Boost via API</td><td>—</td><td>—</td><td><span class="tag r">no</span> No public interface; automating the confirm tap would bypass a safety step.</td></tr>
@@ -330,7 +330,7 @@ pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius
   </table></div>
 
   <h3>Trend arrows</h3>
-  <p class="prose">Steadmo fits a slope to the last 20 minutes of readings and uses the standard CGM thresholds. The same drawn arrow is the status bar icon, the notification icon, and the arrow in the app and widget.</p>
+  <p class="prose">Rangemo fits a slope to the last 20 minutes of readings and uses the standard CGM thresholds. The same drawn arrow is the status bar icon, the notification icon, and the arrow in the app and widget.</p>
   <div class="tbl"><table style="min-width:520px">
     <thead><tr><th>Arrow</th><th>Name</th><th>Rate</th><th>Change in 30 min</th></tr></thead>
     <tbody>
@@ -385,7 +385,7 @@ flowchart LR
     </div>
     <div class="card">
       <h3>Takeaway pre-bolus prompt (to do)</h3>
-      <p>A notification listener matches "picked up" and "nearby" messages from Deliveroo, Uber Eats and Just Eat. Steadmo suggests your usual takeaway amount (it learns from past meals) and mirrors the prompt to the watch. If you bolus in the next 20 minutes it marks the prompt done.</p>
+      <p>A notification listener matches "picked up" and "nearby" messages from Deliveroo, Uber Eats and Just Eat. Rangemo suggests your usual takeaway amount (it learns from past meals) and mirrors the prompt to the watch. If you bolus in the next 20 minutes it marks the prompt done.</p>
     </div>
     <div class="card">
       <h3>Watch (not in the MVP)</h3>
@@ -398,7 +398,7 @@ flowchart LR
     <div class="card">
       <h3>Safety</h3>
       <ul>
-        <li>Steadmo is a companion display. CamAPS FX and Dexcom alarms stay on and stay authoritative.</li>
+        <li>Rangemo is a companion display. CamAPS FX and Dexcom alarms stay on and stay authoritative.</li>
         <li>Never automate the bolus confirmation.</li>
         <li>Show data age everywhere, and grey a reading out after 10 min.</li>
       </ul>

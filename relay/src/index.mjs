@@ -1,5 +1,5 @@
 /**
- * Steadmo end-to-end encrypted follower relay (`docs/SHARING.md` §3).
+ * Rangemo end-to-end encrypted follower relay (`docs/SHARING.md` §3).
  *
  * Stores only opaque AES-256-GCM ciphertext blobs in SQLite-backed Cloudflare
  * Durable Objects (one DO per channel) with a 48-hour TTL and zero accounts.
@@ -231,12 +231,12 @@ export class ChannelDO {
     const writeToken = parseBearerToken(request.headers.get("Authorization"));
     if (!writeToken) return response(401, "Unauthorized");
 
-    const seq = parseSeq(request.headers.get("X-Steadmo-Seq"));
-    if (seq === null) return response(400, "Invalid X-Steadmo-Seq");
+    const seq = parseSeq(request.headers.get("X-Rangemo-Seq"));
+    if (seq === null) return response(400, "Invalid X-Rangemo-Seq");
 
-    const readTokens = parseReadTokenHashes(request.headers.get("X-Steadmo-Read-Tokens"));
+    const readTokens = parseReadTokenHashes(request.headers.get("X-Rangemo-Read-Tokens"));
     if (readTokens.provided && readTokens.hashes === null) {
-      return response(400, "Invalid X-Steadmo-Read-Tokens");
+      return response(400, "Invalid X-Rangemo-Read-Tokens");
     }
 
     const bodyResult = await readBoundedBody(request, MAX_BODY_BYTES);
@@ -260,13 +260,13 @@ export class ChannelDO {
       if (seq <= existing.seq) {
         return response(409, "Sequence number must increase", {
           ETag: `"${existing.seq}"`,
-          "X-Steadmo-Seq": String(existing.seq),
+          "X-Rangemo-Seq": String(existing.seq),
         });
       }
       readTokenHashes = readTokens.provided ? readTokens.hashes : existing.readTokenHashes;
     } else {
       if (!readTokens.provided || !readTokens.hashes) {
-        return response(400, "X-Steadmo-Read-Tokens required when creating channel");
+        return response(400, "X-Rangemo-Read-Tokens required when creating channel");
       }
       readTokenHashes = readTokens.hashes;
     }
@@ -288,8 +288,8 @@ export class ChannelDO {
 
     return response(204, null, {
       ETag: `"${seq}"`,
-      "X-Steadmo-Seq": String(seq),
-      "X-Steadmo-Updated-At": String(now),
+      "X-Rangemo-Seq": String(seq),
+      "X-Rangemo-Updated-At": String(now),
     });
   }
 
@@ -312,8 +312,8 @@ export class ChannelDO {
 
     const commonHeaders = {
       ETag: `"${meta.seq}"`,
-      "X-Steadmo-Seq": String(meta.seq),
-      "X-Steadmo-Updated-At": String(meta.updatedAt),
+      "X-Rangemo-Seq": String(meta.seq),
+      "X-Rangemo-Updated-At": String(meta.updatedAt),
     };
 
     if (matchesIfNoneMatch(request.headers.get("If-None-Match"), meta.seq)) {
