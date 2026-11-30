@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import app.steadmo.GlucoseState
 import app.steadmo.drawable
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.HistoryEvent
 import app.steadmo.core.rate
 import app.steadmo.core.reading
 import app.steadmo.core.Reading
@@ -40,6 +41,7 @@ sealed interface WidgetModel {
         val readings: List<Reading>,
         val unit: GlucoseUnit = GlucoseUnit.MMOL,
         val treatments: List<Long> = emptyList(),
+        val events: List<HistoryEvent> = emptyList(),
         /** Read-only Follower mode: never shows CamAPS FX action buttons. */
         val readOnly: Boolean = false,
         val personName: String? = null,
@@ -81,6 +83,7 @@ sealed interface WidgetModel {
                 readings = state.readings,
                 unit = state.unit,
                 treatments = state.treatments,
+                events = state.events,
                 readOnly = state.followerMode,
                 personName = state.followingName,
             )

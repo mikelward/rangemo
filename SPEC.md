@@ -302,8 +302,9 @@ Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status n
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
 "Treated". It records a hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept
 for 90 days:
-- a thin grey tick under the app's and widget's graphs, below the plot so it never covers a
-  reading; treatments within 15 minutes of a tick share it;
+- a vertical dashed red marker line behind the glucose dots with a bottom tick (and
+  compact "Treated" label on the app graph; §4.21); treatments within 15 minutes share one
+  marker;
 - the status notification swaps its Treated button for "Treated at 08:37" until the recheck,
   since a notification button can't be disabled. A tap on any notification's Treated shows a
   toast ("Treated. Low alerts snoozed for 15 min", with the configured low snooze); a repeat tap within 15 minutes records
@@ -384,6 +385,13 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
   without duplicates into the follower's 90-day local history alongside follower-local
   escalations, dismissals, and signal loss. Switching between Primary and Follower (or
   pairing with a new person) clears `files/events.csv` alongside `files/readings.csv`.
+- **Chart markers (Primary and Follower)**: the 3-hour chart on the home screen and widget
+  draws color-coded vertical dashed lines behind the glucose dots (plus bottom ticks, and
+  compact non-overlapping labels on the app chart) for therapy and treatment events in the
+  window: Bolus/Meal (blue, e.g. `3.6U·45g` or `45g`), Boost (amber), Ease-off (green),
+  Treated (red), and Changed (muted). Button taps collapse into their confirmed CamAPS FX
+  events within 5 minutes so each action draws one line; alerts and loop-off/ended events
+  stay in Event history rather than cluttering the chart.
 - **CSV download and share**: **Save CSV** (Android's document picker, zero extra storage
   permissions) and **Share CSV** (via `FileProvider` and the Android share sheet) export a
   single chronological RFC-4180 UTF-8 CSV (`timestamp_ms,local_time,record_type,glucose_mmol,glucose_mgdl,bound,event_type,carbs_g,bolus_u,auto_mode,detail,source`).

@@ -253,7 +253,29 @@ class HomeScreenScreenshotTest {
     @Test fun followerHome() = both("home-follower") {
         {
             HomeScreen(
-                state = Samples.rising().copy(followerMode = true, followingName = "Alex"),
+                state = Samples.rising().copy(
+                    followerMode = true,
+                    followingName = "Alex",
+                    events = listOf(
+                        app.steadmo.core.HistoryEvent(
+                            Samples.NOW - 140 * MINUTE,
+                            app.steadmo.core.EventType.EASE_OFF_STARTED,
+                            app.steadmo.core.EventSource.CAMAPS,
+                        ),
+                        app.steadmo.core.HistoryEvent(
+                            Samples.NOW - 85 * MINUTE,
+                            app.steadmo.core.EventType.BOLUS_DELIVERED,
+                            app.steadmo.core.EventSource.CAMAPS,
+                            carbsGrams = 45.0,
+                            bolusUnits = 3.6,
+                        ),
+                        app.steadmo.core.HistoryEvent(
+                            Samples.NOW - 30 * MINUTE,
+                            app.steadmo.core.EventType.BOOST_STARTED,
+                            app.steadmo.core.EventSource.CAMAPS,
+                        ),
+                    ),
+                ),
                 listenerAllowed = false,
                 notificationsAllowed = true,
                 onAllowListener = {},

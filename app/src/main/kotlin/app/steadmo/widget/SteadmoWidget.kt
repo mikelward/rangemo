@@ -46,6 +46,7 @@ import androidx.glance.unit.ColorProvider
 import androidx.compose.runtime.collectAsState
 import app.steadmo.GlucoseState
 import kotlinx.coroutines.flow.StateFlow
+import app.steadmo.BolusColor
 import app.steadmo.Disclaimer
 import app.steadmo.HighColor
 import app.steadmo.InRangeColor
@@ -218,9 +219,11 @@ private fun ColumnScope.Showing(model: WidgetModel.Showing, now: Long, size: DpS
                 low = LowColor.toArgb(), inRange = InRangeColor.toArgb(), high = HighColor.toArgb(),
                 band = InRangeColor.copy(alpha = 0.15f).toArgb(),
                 grid = StaleColor.copy(alpha = 0.6f).toArgb(), label = StaleColor.toArgb(),
+                bolus = BolusColor.toArgb(),
             ),
             model.unit,
             model.treatments,
+            model.events,
         )
         Image(
             provider = ImageProvider(bitmap),

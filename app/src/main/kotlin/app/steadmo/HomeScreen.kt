@@ -531,6 +531,7 @@ fun HomeScreen(
                         now = now,
                         unit = state.unit,
                         treatments = state.treatments,
+                        events = state.events,
                         modifier = Modifier.fillMaxWidth().height(180.dp).padding(8.dp),
                     )
                 }

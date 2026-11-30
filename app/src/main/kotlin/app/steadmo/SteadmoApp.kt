@@ -114,7 +114,7 @@ open class SteadmoApp : Application() {
                 .map {
                     listOf(
                         it.latest, it.trend, it.status?.autoMode, it.statusTime,
-                        it.activeMode, it.unit, it.treatments, it.followerMode, it.followingName,
+                        it.activeMode, it.unit, it.treatments, it.events, it.followerMode, it.followingName,
                     )
                 }
                 .distinctUntilChanged()

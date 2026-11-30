@@ -84,4 +84,35 @@ class WidgetUpdatesTest {
         assertEquals(200, bitmap.height)
         assertEquals(1, WidgetGraph.draw(emptyList(), Samples.NOW, 0, 0, 1f, colors).width)
     }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun `widget graph renders synced bolus, Boost, Ease-off, Treated and Changed event lines`() {
+        val now = Samples.NOW
+        val colors = WidgetGraph.Colors(
+            low = Color.RED,
+            inRange = Color.GREEN,
+            high = Color.YELLOW,
+            band = Color.LTGRAY,
+            grid = Color.GRAY,
+            label = Color.BLACK,
+            bolus = Color.BLUE,
+        )
+        val events = listOf(
+            app.steadmo.core.HistoryEvent(now - 150 * 60_000L, app.steadmo.core.EventType.TREATED),
+            app.steadmo.core.HistoryEvent(now - 120 * 60_000L, app.steadmo.core.EventType.EASE_OFF_STARTED, app.steadmo.core.EventSource.CAMAPS),
+            app.steadmo.core.HistoryEvent(now - 90 * 60_000L, app.steadmo.core.EventType.BOLUS_DELIVERED, app.steadmo.core.EventSource.CAMAPS, carbsGrams = 45.0, bolusUnits = 3.6),
+            app.steadmo.core.HistoryEvent(now - 60 * 60_000L, app.steadmo.core.EventType.BOOST_STARTED, app.steadmo.core.EventSource.CAMAPS),
+            app.steadmo.core.HistoryEvent(now - 30 * 60_000L, app.steadmo.core.EventType.CHANGED),
+        )
+        val followerState = Samples.rising().copy(followerMode = true, followingName = "Alex", events = events)
+        val model = WidgetModel.of(followerState, disclaimerAccepted = true, now = now) as WidgetModel.Showing
+        assertEquals(events, model.events)
+
+        val baseline = WidgetGraph.draw(followerState.readings, now, 600, 200, 2f, colors)
+        val withEvents = WidgetGraph.draw(followerState.readings, now, 600, 200, 2f, colors, events = model.events)
+        val pixels = IntArray(withEvents.width * withEvents.height)
+        withEvents.getPixels(pixels, 0, withEvents.width, 0, 0, withEvents.width, withEvents.height)
+        assertTrue("bolus marker should draw blue pixels", pixels.any { it == Color.BLUE })
+        assertTrue("event markers should change rendered bitmap", !withEvents.sameAs(baseline))
+    }
 }
