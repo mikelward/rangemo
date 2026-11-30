@@ -83,6 +83,20 @@ class NavigationTest {
         compose.onNodeWithText("Weekly report").assertExists()
     }
 
+    @Test fun `back from Event history returns home`() {
+        menu("Event history")
+        compose.onNodeWithText("Event history").assertExists()
+        back()
+        assertHome()
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    @Test fun `Event history stays open across rotation`() {
+        menu("Event history")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Event history").assertExists()
+    }
+
     @Test fun `back closes each Settings dialog, then returns home`() {
         menu("Settings")
         for ((item, title) in listOf(

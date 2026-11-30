@@ -11,6 +11,8 @@ import app.steadmo.core.CamapsGoal
 import app.steadmo.core.CamapsMode
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.CamapsTask
+import app.steadmo.core.EventSource
+import app.steadmo.core.EventType
 import app.steadmo.core.ModeObservation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,7 +33,10 @@ class CamapsShortcutsTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val service = Robolectric.setupService(CamapsShortcutsService::class.java)
 
-    @After fun clear() = CamapsShortcuts.clear()
+    @After fun clear() {
+        CamapsShortcuts.clear()
+        CamapsShortcuts.resetBolusTracker()
+    }
 
     private fun node(
         text: String? = null,
@@ -468,5 +473,38 @@ class CamapsShortcutsTest {
         assertFalse(app.posted(1)!!.extras.getString(android.app.Notification.EXTRA_TEXT)!!.contains("Boost until"))
 
         ActiveModeExpiryReceiver().onReceive(app, android.content.Intent(app, ActiveModeExpiryReceiver::class.java))
+    }
+
+    @Test fun `records final bolus and carb amounts when user taps Deliver in CamAPS FX`() {
+        val calc = node(
+            null, null, false, false,
+            node(text = "CamAPS FX"),
+            node(text = "Carbs"),
+            node(text = "g CHO"),
+            node(text = "45", clickable = true),
+            node(text = "3.6"),
+            node(text = "Total Units"),
+            node(text = "Next", clickable = true),
+        )
+        showing(calc)
+        service.onAccessibilityEvent(event(type = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))
+        assertTrue(app.repository.state.value.events.none { it.type == EventType.BOLUS_DELIVERED })
+
+        val confirm = node(
+            null, null, false, false,
+            node(text = "Bolus"),
+            node(text = "Bolus: 3.6 U"),
+            node(text = "Deliver", clickable = true),
+        )
+        showing(confirm)
+        val click = event(type = AccessibilityEvent.TYPE_VIEW_CLICKED).apply {
+            text.add("Deliver")
+        }
+        service.onAccessibilityEvent(click)
+
+        val delivered = app.repository.state.value.events.lastOrNull { it.type == EventType.BOLUS_DELIVERED }
+        assertEquals(45.0, delivered?.carbsGrams)
+        assertEquals(3.6, delivered?.bolusUnits)
+        assertEquals(EventSource.CAMAPS, delivered?.source)
     }
 }

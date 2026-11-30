@@ -107,6 +107,7 @@ class EmergencyHelpActivity : ComponentActivity() {
         setShowWhenLocked(true)
         val cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
         SteadmoLog.event("help: tapped from notification %s", cancelId)
+        repository.recordHelpRequested()
         notifyFollowersOfHelp(this, repository.state.value)
         acknowledgeAlarm(this, cancelId)
         EmergencyDialer.open(this, sharing.familyPhone())

@@ -10,8 +10,13 @@ import app.steadmo.core.CorrectiveActionKind
 import app.steadmo.core.RangeSide
 import app.steadmo.core.side
 import app.steadmo.core.CamapsStatus
+import app.steadmo.core.EventLog
+import app.steadmo.core.EventSource
+import app.steadmo.core.EventType
 import app.steadmo.core.GlucoseUnit
+import app.steadmo.core.HistoryEvent
 import app.steadmo.core.ModeObservation
+import app.steadmo.core.ObservedBolus
 import app.steadmo.core.Reading
 import app.steadmo.core.ReadingLog
 import app.steadmo.core.HighAlert
@@ -47,8 +52,10 @@ data class GlucoseState(
     val camapsChannelId: String? = null,
     val camapsChannelImportance: Int? = null,
     val listenerConnected: Boolean = false,
-    /** "Treated" times, oldest first, for the last 14 days (SPEC.md §4.10). */
+    /** "Treated" times, oldest first, for the last 90 days (SPEC.md §4.10). */
     val treatments: List<Long> = emptyList(),
+    /** Alerts, actions, and loop state changes, oldest first, for the last 90 days (SPEC.md §4.21). */
+    val events: List<HistoryEvent> = emptyList(),
     /** How glucose is shown; readings are kept in mmol/L whatever this is. */
     val unit: GlucoseUnit = GlucoseUnit.MMOL,
     /** User-configurable low alert thresholds (SPEC.md §4.8). */
@@ -68,8 +75,9 @@ data class GlucoseState(
 }
 
 /**
- * The readings and CamAPS status, on the device only: 14 days of readings in
- * `files/readings.csv`, nothing sent anywhere unless follower sharing is turned on (SPEC.md §5).
+ * The readings, events and CamAPS status, on the device only: 90 days of readings in
+ * `files/readings.csv` and events in `files/events.csv`, nothing sent anywhere unless
+ * follower sharing is turned on (SPEC.md §5).
  */
 class GlucoseRepository(
     context: Context,
@@ -82,8 +90,10 @@ class GlucoseRepository(
 ) {
     private val appContext = context.applicationContext
     private val file = File(context.filesDir, "readings.csv")
+    private val eventFile = File(context.filesDir, "events.csv")
     private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private var log = load()
+    private var eventLog = loadEvents()
     private val alertPrefs = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     /** When each kind last alerted, kept across restarts so a restart can't repeat one early. */
     private val lastAlerted: MutableMap<AlertKind, Long> = AlertKind.entries
@@ -100,6 +110,7 @@ class GlucoseRepository(
             trend = TrendCalculator.trend(log.all),
             unit = loadUnit(),
             treatments = loadTreatments(),
+            events = eventLog.all,
             lowConfig = loadLowConfig(),
             highConfig = loadHighConfig(),
             swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
@@ -110,18 +121,22 @@ class GlucoseRepository(
     )
     val state: StateFlow<GlucoseState> = _state
 
-    /** Switches between Primary and Follower mode, optionally clearing cached readings to avoid mixing people. */
+    /** Switches between Primary and Follower mode, optionally clearing cached readings and events to avoid mixing people. */
     @Synchronized
     fun setFollowerMode(follower: Boolean, personName: String?, clearReadings: Boolean) {
         if (clearReadings) {
             log = ReadingLog()
+            eventLog = EventLog()
             writer.execute {
                 try {
                     if (file.exists() && !file.delete()) {
                         SteadmoLog.warning("readings: couldn't delete readings file during mode switch")
                     }
+                    if (eventFile.exists() && !eventFile.delete()) {
+                        SteadmoLog.warning("events: couldn't delete events file during mode switch")
+                    }
                 } catch (e: SecurityException) {
-                    SteadmoLog.failure(e, "readings: couldn't clear readings file during mode switch")
+                    SteadmoLog.failure(e, "readings: couldn't clear history files during mode switch")
                 }
             }
             settings.edit()
@@ -144,6 +159,7 @@ class GlucoseRepository(
                     camapsChannelId = null,
                     camapsChannelImportance = null,
                     treatments = emptyList(),
+                    events = emptyList(),
                     activeMode = null,
                     followerMode = follower,
                     followingName = personName,
@@ -172,6 +188,9 @@ class GlucoseRepository(
         val readings = log.all
         val trend = TrendCalculator.trend(readings)
         if (addedAny) save(log.encode())
+        if (eventLog.merge(snapshot.events, now)) {
+            saveEvents(eventLog.encode())
+        }
         val cutoff = now - ReadingLog.RETENTION_MILLIS
         val mergedTreatments = (_state.value.treatments + snapshot.treatments)
             .filter { it >= cutoff }
@@ -203,6 +222,7 @@ class GlucoseRepository(
                 status = status,
                 statusTime = snapshot.statusTime ?: snapshot.latest?.timeMillis,
                 treatments = mergedTreatments,
+                events = eventLog.all,
                 activeMode = activeMode,
                 followerMode = true,
                 followingName = personName,
@@ -210,6 +230,55 @@ class GlucoseRepository(
         }
         ActiveModeExpiry.schedule(appContext, activeMode, now)
         notifier.showStatus(_state.value, promote())
+    }
+
+    /** Records an entry in the 90-day event history and optionally publishes an updated sharing snapshot. */
+    @Synchronized
+    fun recordEvent(event: HistoryEvent, publishReason: String? = null) {
+        if (addEvent(event) && publishReason != null && !_state.value.followerMode) {
+            sharing?.publishNow(_state.value, publishReason)
+        }
+    }
+
+    /** Records that the user requested Help from an alarm or full-screen screen. */
+    @Synchronized
+    fun recordHelpRequested(now: Long = clock()) {
+        addEvent(HistoryEvent(now, EventType.HELP))
+    }
+
+    /** Records that an alarm was swiped/snoozed without taking corrective action. */
+    @Synchronized
+    fun recordAlertSnoozed(alertLabel: String, snoozeMinutes: Int, now: Long = clock()) {
+        recordEvent(
+            HistoryEvent(now, EventType.ALERT_SNOOZED, detail = "$alertLabel ($snoozeMinutes min)"),
+            publishReason = "alert_snoozed",
+        )
+    }
+
+    /** Records final bolus/carb amounts observed directly in CamAPS FX (accessibility or bolus notification). */
+    @Synchronized
+    fun onCamapsBolusObserved(bolus: ObservedBolus) {
+        if (_state.value.followerMode) return
+        SteadmoLog.event("bolus: observed from CamAPS FX (hasCarbs=%s, hasBolus=%s)", bolus.carbsGrams != null, bolus.bolusUnits != null)
+        addEvent(
+            HistoryEvent(
+                timeMillis = bolus.timeMillis,
+                type = EventType.BOLUS_DELIVERED,
+                source = EventSource.CAMAPS,
+                carbsGrams = bolus.carbsGrams,
+                bolusUnits = bolus.bolusUnits,
+            ),
+        )
+        sharing?.onCorrectiveAction(CorrectiveActionKind.BOLUS, bolus.timeMillis, _state.value)
+    }
+
+    private fun addEvent(event: HistoryEvent): Boolean {
+        val changed = eventLog.add(event, now = maxOf(clock(), event.timeMillis))
+        if (changed) {
+            saveEvents(eventLog.encode())
+            _state.update { it.copy(events = eventLog.all) }
+        }
+        return changed
     }
 
     /** Shows glucose in [unit] from now on, and redraws the status notification in it. */
@@ -440,15 +509,15 @@ class GlucoseRepository(
         val trend = current.trend
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
         when (notificationId) {
-            StatusNotifier.ID_URGENT -> urgentLow(latest, trend, fresh = true)
-            StatusNotifier.ID_LOW -> low(latest, trend, fresh = true)
+            StatusNotifier.ID_URGENT -> urgentLow(latest, trend, fresh = true, repost = true)
+            StatusNotifier.ID_LOW -> low(latest, trend, fresh = true, repost = true)
             StatusNotifier.ID_VERY_HIGH -> veryHigh(latest, trend, fresh = true, repost = true)
             StatusNotifier.ID_HIGH -> high(latest, trend, highSince, fresh = true, repost = true)
         }
     }
 
     /** The urgent low alarm for a fresh reading (SPEC.md §4.8). */
-    private fun urgentLow(latest: Reading, trend: Trend?, fresh: Boolean) {
+    private fun urgentLow(latest: Reading, trend: Trend?, fresh: Boolean, repost: Boolean = false) {
         val current = _state.value
         val treatedAt = current.treatments.lastOrNull()
         val lowConfig = current.lowConfig
@@ -467,11 +536,16 @@ class GlucoseRepository(
             // Only a reading posted just now sounds; a replay may still clear one.
             UrgentLow.Decision.ALERT ->
                 if (fresh) {
+                    val firstInEpisode = UrgentLowAck.alertingSince(appContext) == null
                     UrgentLowAck.startAlerting(appContext, latest.timeMillis)
                     sharing?.alerts?.markUrgentLowActive(latest.timeMillis)
                     markLow(latest.timeMillis)
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
                     val minutes = UrgentLow.minutesUntil(latest, trend, lowConfig)
+                    if (!repost && firstInEpisode) {
+                        val detail = minutes?.let { "Projected in $it min" }
+                        addEvent(HistoryEvent(latest.timeMillis, EventType.URGENT_LOW, detail = detail))
+                    }
                     notifier.showUrgentLow(
                         latest,
                         current.unit,
@@ -517,6 +591,7 @@ class GlucoseRepository(
             BackInRange.Decision.NOTIFY -> {
                 if (fresh) {
                     notifier.showBackInRange(latest, trend, _state.value.unit)
+                    addEvent(HistoryEvent(latest.timeMillis, EventType.BACK_IN_RANGE))
                 } else {
                     SteadmoLog.event("back in range: replayed reading; not announcing")
                 }
@@ -526,7 +601,7 @@ class GlucoseRepository(
     }
 
     /** The calm low alarm for a fresh reading when not urgent (SPEC.md §4.8). */
-    private fun low(latest: Reading, trend: Trend?, fresh: Boolean) {
+    private fun low(latest: Reading, trend: Trend?, fresh: Boolean, repost: Boolean = false) {
         val current = _state.value
         val treatedAt = current.treatments.lastOrNull()
         val lowConfig = current.lowConfig
@@ -549,6 +624,7 @@ class GlucoseRepository(
                         LowAck.recordAlert(appContext, latest.timeMillis)
                         sharing?.alerts?.markLowActive(latest.timeMillis)
                         markLow(latest.timeMillis)
+                        if (!repost) addEvent(HistoryEvent(latest.timeMillis, EventType.LOW))
                     }
                 } else {
                     SteadmoLog.event("low: replayed reading; not sounding")
@@ -604,6 +680,7 @@ class GlucoseRepository(
                         VeryHighAck.recordAlert(appContext, latest.timeMillis)
                         HighAck.recordEpisodeStep(appContext, step)
                         sharing?.alerts?.markVeryHighActive(latest.timeMillis)
+                        if (!repost) addEvent(HistoryEvent(latest.timeMillis, EventType.VERY_HIGH))
                     }
                 } else {
                     SteadmoLog.event("very high: replayed reading; not sounding")
@@ -640,9 +717,10 @@ class GlucoseRepository(
      * (SPEC.md §4.18).
      */
     @Synchronized
-    fun onBoostTapped(now: Long = clock()) {
+    fun onBoostTapped(now: Long = clock(), fromCamaps: Boolean = false) {
         val current = _state.value
         HighAck.recordBoost(appContext, now)
+        if (!fromCamaps) addEvent(HistoryEvent(now, EventType.BOOST_TAPPED))
         if (shownAlert?.isLow == false || notifier.shownAlertKind()?.isLow == false) {
             notifier.cancelAlert()
             shownAlert = null
@@ -684,6 +762,7 @@ class GlucoseRepository(
     fun onEaseOffTapped(now: Long = clock()) {
         val current = _state.value
         LowAck.recordEaseOff(appContext, now)
+        addEvent(HistoryEvent(now, EventType.EASE_OFF_TAPPED))
         if (shownAlert?.isLow == true || notifier.shownAlertKind()?.isLow == true) {
             notifier.cancelAlert()
             shownAlert = null
@@ -705,15 +784,23 @@ class GlucoseRepository(
         sharing?.onCorrectiveAction(CorrectiveActionKind.EASE_OFF, now, _state.value)
     }
 
-    /** Records a meal/bolus tap as a corrective action for follower sharing. */
+    /** Records a meal/bolus tap (and optional prefilled preset grams) in event history and follower sharing. */
     @Synchronized
-    fun onBolusTapped(now: Long = clock()) {
+    fun onBolusTapped(grams: Int? = null, now: Long = clock()) {
+        addEvent(HistoryEvent(now, EventType.MEAL_TAPPED, carbsGrams = grams?.toDouble()))
         sharing?.onCorrectiveAction(CorrectiveActionKind.BOLUS, now, _state.value)
     }
 
     /** Records a corrective action triggered outside [GlucoseRepository] (e.g., notification buttons). */
     @Synchronized
     fun recordCorrectiveAction(kind: CorrectiveActionKind, now: Long = clock()) {
+        val type = when (kind) {
+            CorrectiveActionKind.TREATED -> EventType.TREATED
+            CorrectiveActionKind.EASE_OFF -> EventType.EASE_OFF_TAPPED
+            CorrectiveActionKind.BOOST -> EventType.BOOST_TAPPED
+            CorrectiveActionKind.BOLUS -> EventType.MEAL_TAPPED
+        }
+        addEvent(HistoryEvent(now, type))
         sharing?.onCorrectiveAction(kind, now, _state.value)
     }
 
@@ -733,6 +820,7 @@ class GlucoseRepository(
             if (includeVeryHigh) "very high" else "high",
             snoozeMinutes,
         )
+        addEvent(HistoryEvent(now, EventType.CHANGED, detail = if (includeVeryHigh) "Very high" else "Stuck high"))
         HighAck.recordBoost(appContext, now)
         if (shownAlert?.isLow == false || notifier.shownAlertKind()?.isLow == false) {
             notifier.cancelAlert()
@@ -781,6 +869,7 @@ class GlucoseRepository(
                         HighAck.recordAlert(appContext, latest.timeMillis)
                         HighAck.recordEpisodeStep(appContext, step)
                         sharing?.alerts?.markStuckHighActive(latest.timeMillis)
+                        if (!repost) addEvent(HistoryEvent(latest.timeMillis, EventType.STUCK_HIGH, detail = "$minutes min"))
                     }
                 } else {
                     SteadmoLog.event("high: replayed reading; not sounding")
@@ -848,9 +937,10 @@ class GlucoseRepository(
     @Synchronized
     fun recordTreatment(at: Long) {
         val kept = (_state.value.treatments + at).filter { at - it < Treatment.RETENTION_MILLIS }
-        SteadmoLog.event("treated: at %s (%s in the last 14 days)", at, kept.size)
+        SteadmoLog.event("treated: at %s (%s in the last 90 days)", at, kept.size)
         settings.edit().putString(KEY_TREATMENTS, kept.joinToString(",")).apply()
         _state.update { it.copy(treatments = kept) }
+        addEvent(HistoryEvent(at, EventType.TREATED))
         acknowledgeLows(at)
         notifier.cancelRecheck()
         Recheck.schedule(appContext, at)
@@ -928,6 +1018,7 @@ class GlucoseRepository(
                     UrgentLowAck.startAlerting(appContext, effectiveNow)
                     sharing?.alerts?.markUrgentLowActive(effectiveNow)
                     markLow(reading.timeMillis)
+                    addEvent(HistoryEvent(effectiveNow, EventType.URGENT_LOW, detail = "Recheck"))
                     val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), effectiveNow)
                     val minutes = UrgentLow.minutesUntil(reading, trend, lowConfig)
                     notifier.showUrgentLow(
@@ -961,6 +1052,7 @@ class GlucoseRepository(
                         LowAck.recordAlert(appContext, effectiveNow)
                         sharing?.alerts?.markLowActive(effectiveNow)
                         markLow(reading.timeMillis)
+                        addEvent(HistoryEvent(effectiveNow, EventType.LOW, detail = "Recheck"))
                         sharing?.publishNow(_state.value, "recheck_low")
                     }
                 }
@@ -972,12 +1064,19 @@ class GlucoseRepository(
         ?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
         .filter { clock() - it < Treatment.RETENTION_MILLIS }
 
-    /** Drops treatments older than 14 days, as readings go by. */
+    /** Drops treatments older than 90 days, as readings go by. */
     private fun pruneTreatments() {
         val kept = _state.value.treatments.filter { clock() - it < Treatment.RETENTION_MILLIS }
         if (kept.size == _state.value.treatments.size) return
         settings.edit().putString(KEY_TREATMENTS, kept.joinToString(",")).apply()
         _state.update { it.copy(treatments = kept) }
+    }
+
+    /** Drops events older than 90 days, as readings go by. */
+    private fun pruneEvents() {
+        if (!eventLog.prune(clock())) return
+        saveEvents(eventLog.encode())
+        _state.update { it.copy(events = eventLog.all) }
     }
 
     private fun loadUnit(): GlucoseUnit {
@@ -1071,10 +1170,12 @@ class GlucoseRepository(
         when (observation) {
             ModeObservation.Unknown -> return
             ModeObservation.Inactive -> {
-                if (_state.value.activeMode == null) return
+                val previous = _state.value.activeMode ?: return
                 SteadmoLog.event("mode: cleared")
                 settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
                 _state.update { it.copy(activeMode = null) }
+                val endedType = if (previous.mode == CamapsMode.BOOST) EventType.BOOST_ENDED else EventType.EASE_OFF_ENDED
+                addEvent(HistoryEvent(now, endedType, source = EventSource.CAMAPS, detail = "Cancelled"))
                 ActiveModeExpiry.schedule(appContext, null, now)
                 notifier.showStatus(_state.value, promote())
                 redrawHighNotifications(now)
@@ -1087,15 +1188,19 @@ class GlucoseRepository(
                 if (active.sameAs(prev)) return
                 val autoSnooze = active.isNewOrExtendedBoost(prev, now)
                 val newEaseOff = active.mode == CamapsMode.EASE_OFF && prev?.mode != CamapsMode.EASE_OFF
-                SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, active.remainingMinutes(now))
+                val remaining = active.remainingMinutes(now)
+                SteadmoLog.event("mode: %s active (%s min left)", active.mode.label, remaining)
                 settings.edit()
                     .putString(KEY_ACTIVE_MODE, active.mode.name)
                     .putLong(KEY_ACTIVE_MODE_ENDS_AT, active.endsAtMillis)
                     .apply()
                 _state.update { it.copy(activeMode = active) }
+                val startedType = if (active.mode == CamapsMode.BOOST) EventType.BOOST_STARTED else EventType.EASE_OFF_STARTED
+                val durationDetail = remaining?.let(ActiveCamapsMode::formatDuration)
+                addEvent(HistoryEvent(now, startedType, source = EventSource.CAMAPS, detail = durationDetail))
                 ActiveModeExpiry.schedule(appContext, active, now)
                 when {
-                    autoSnooze -> onBoostTapped(now)
+                    autoSnooze -> onBoostTapped(now, fromCamaps = true)
                     newEaseOff -> sharing?.onCorrectiveAction(CorrectiveActionKind.EASE_OFF, now, _state.value)
                     else -> sharing?.publishNow(_state.value, "mode_active")
                 }
@@ -1113,6 +1218,10 @@ class GlucoseRepository(
         SteadmoLog.event("mode: %s expired", current.mode.label)
         settings.edit().remove(KEY_ACTIVE_MODE).remove(KEY_ACTIVE_MODE_ENDS_AT).apply()
         _state.update { it.copy(activeMode = null) }
+        if (!_state.value.followerMode) {
+            val endedType = if (current.mode == CamapsMode.BOOST) EventType.BOOST_ENDED else EventType.EASE_OFF_ENDED
+            addEvent(HistoryEvent(current.endsAtMillis, endedType, source = EventSource.CAMAPS, detail = "Expired"))
+        }
         ActiveModeExpiry.schedule(appContext, null, now)
         if (redrawStatus) notifier.showStatus(_state.value, promote())
         redrawHighNotifications(now)
@@ -1181,9 +1290,13 @@ class GlucoseRepository(
                 camapsChannelImportance = dump.channelImportance,
             )
         }
+        if (status.autoMode != null && status.autoMode != prevAutoMode) {
+            addEvent(HistoryEvent(dump.postTime, EventType.AUTO_MODE_CHANGED, detail = status.autoMode))
+        }
         if (added) {
             save(log.encode())
             pruneTreatments()
+            pruneEvents()
             val latest = log.latest
             val lowConfig = _state.value.lowConfig
             val config = _state.value.highConfig
@@ -1229,6 +1342,13 @@ class GlucoseRepository(
                     shownAlert = alert.kind
                     shownAlertTime = it.timeMillis
                     alertPrefs.edit().putLong(alert.kind.name, lastAlerted.getValue(alert.kind)).apply()
+                    val eventType = when (alert.kind) {
+                        AlertKind.LOW_SOON -> EventType.LOW_SOON
+                        AlertKind.FALLING_FAST -> EventType.FALLING_FAST
+                        AlertKind.HIGH_SOON -> EventType.HIGH_SOON
+                        AlertKind.RISING_FAST -> EventType.RISING_FAST
+                    }
+                    addEvent(HistoryEvent(it.timeMillis, eventType))
                 }
             }
         }
@@ -1271,6 +1391,23 @@ class GlucoseRepository(
             if (!tmp.renameTo(file)) SteadmoLog.error("readings: couldn't replace the saved readings")
         } catch (e: IOException) {
             SteadmoLog.failure(e, "readings: couldn't save the readings")
+        }
+    }
+
+    private fun loadEvents(): EventLog = try {
+        if (eventFile.exists()) EventLog.decode(eventFile.readText()) else EventLog()
+    } catch (e: IOException) {
+        SteadmoLog.failure(e, "events: couldn't read the saved events; starting empty")
+        EventLog()
+    }
+
+    private fun saveEvents(text: String) = writer.execute {
+        try {
+            val tmp = File(eventFile.path + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(eventFile)) SteadmoLog.error("events: couldn't replace the saved events")
+        } catch (e: IOException) {
+            SteadmoLog.failure(e, "events: couldn't save the events")
         }
     }
 }

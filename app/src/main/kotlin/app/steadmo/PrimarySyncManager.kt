@@ -314,6 +314,9 @@ class PrimarySyncManager(
         val cutoff = now - SNAPSHOT_WINDOW_MILLIS
         val recentReadings = state.readings.filter { it.timeMillis >= cutoff }
         val recentTreatments = state.treatments.filter { it >= cutoff }
+        val recentEvents = state.events.filter {
+            it.timeMillis >= cutoff && it.source != app.steadmo.core.EventSource.FOLLOWER
+        }
         val activeMode = state.activeMode?.takeIf { it.isActive(now) }
         return SharedSnapshot(
             seq = seq,
@@ -326,6 +329,7 @@ class PrimarySyncManager(
             activeAlerts = alerts.activeAlerts(),
             lastAction = alerts.lastAction(),
             helpRequestedAt = alerts.helpRequestedAt(),
+            events = recentEvents,
         )
     }
 

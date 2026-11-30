@@ -18,7 +18,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** MainActivity's pages, besides first-run's disclaimer. */
-enum class Screen { HOME, SETTINGS, DISCLAIMER, WEEKLY_REPORT }
+enum class Screen { HOME, SETTINGS, DISCLAIMER, WEEKLY_REPORT, EVENT_HISTORY }
 
 class MainActivity : ComponentActivity() {
     private var listenerAllowed by mutableStateOf(false)
@@ -42,6 +42,24 @@ class MainActivity : ComponentActivity() {
             SteadmoLog.event("ui: calendar access %s", if (granted) "granted" else "refused")
             CalendarMealReminders.set(this, granted)
             calendarMealsOn = granted
+        }
+    private val createHistoryCsv =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(HistoryExporter.MIME_TYPE)) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val state = repository.state.value
+            val zone = java.time.ZoneId.systemDefault()
+            Thread {
+                val csv = app.steadmo.core.HistoryExport.toCsv(state.readings, state.events, zone)
+                val ok = HistoryExporter.writeToUri(this, uri, csv)
+                runOnUiThread {
+                    val msg = if (ok) {
+                        "Saved CSV (${state.readings.size} readings, ${state.events.size} events)"
+                    } else {
+                        getString(R.string.history_export_failed)
+                    }
+                    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.start()
         }
     private var remindersOnTime by mutableStateOf(true)
     private var weeklyReportOn by mutableStateOf(true)
@@ -124,6 +142,43 @@ class MainActivity : ComponentActivity() {
                 val sharingState by sharing.uiState.collectAsStateWithLifecycle()
                 val followerState by follower.uiState.collectAsStateWithLifecycle()
                 val updateAvailable by updateChecker.updateAvailable.collectAsStateWithLifecycle()
+                if (screen == Screen.EVENT_HISTORY) {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val personName = state.followingName?.takeIf { state.followerMode }
+                    EventHistoryScreen(
+                        events = state.events,
+                        readings = state.readings,
+                        unit = state.unit,
+                        followerMode = state.followerMode,
+                        followingName = personName,
+                        zone = zone,
+                        onSaveCsv = {
+                            val name = app.steadmo.core.HistoryExport.fileName(System.currentTimeMillis(), zone, personName)
+                            try {
+                                createHistoryCsv.launch(name)
+                            } catch (e: android.content.ActivityNotFoundException) {
+                                SteadmoLog.failure(e, "history: no file picker available; falling back to share")
+                                val snapshotReadings = state.readings
+                                val snapshotEvents = state.events
+                                Thread {
+                                    val csv = app.steadmo.core.HistoryExport.toCsv(snapshotReadings, snapshotEvents, zone)
+                                    runOnUiThread { HistoryExporter.shareCsv(this, csv, name) }
+                                }.start()
+                            }
+                        },
+                        onShareCsv = {
+                            val name = app.steadmo.core.HistoryExport.fileName(System.currentTimeMillis(), zone, personName)
+                            val snapshotReadings = state.readings
+                            val snapshotEvents = state.events
+                            Thread {
+                                val csv = app.steadmo.core.HistoryExport.toCsv(snapshotReadings, snapshotEvents, zone)
+                                runOnUiThread { HistoryExporter.shareCsv(this, csv, name) }
+                            }.start()
+                        },
+                        onBack = { screen = Screen.HOME },
+                    )
+                    return@SteadmoTheme
+                }
                 if (screen == Screen.WEEKLY_REPORT) {
                     val zone = java.time.ZoneId.systemDefault()
                     val summary = androidx.compose.runtime.remember(state.readings, state.treatments, state.unit) {
@@ -234,7 +289,7 @@ class MainActivity : ComponentActivity() {
                     onAllowNotifications = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     onOpenCamaps = { Camaps.open(this, state.camapsPackage) },
                     onMeal = { grams ->
-                        repository.onBolusTapped()
+                        repository.onBolusTapped(grams)
                         Camaps.openForMeal(this, state.camapsPackage, grams)
                     },
                     onMode = { mode ->
@@ -261,6 +316,7 @@ class MainActivity : ComponentActivity() {
                     shortcutsOn = shortcutsOn,
                     onOpenShortcutsSettings = ::openAccessibilitySettings,
                     onWeeklyReport = { screen = Screen.WEEKLY_REPORT },
+                    onEventHistory = { screen = Screen.EVENT_HISTORY },
                     onSettings = { settingsInitialDialog = null; screen = Screen.SETTINGS },
                     alertsSilenced = alertsSilenced,
                     lowSilenced = lowSilenced,

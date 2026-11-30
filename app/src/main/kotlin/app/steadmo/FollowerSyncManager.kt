@@ -59,6 +59,7 @@ class FollowerSyncManager(
     val activeEscalation: StateFlow<FollowerEscalationPolicy.Decision.Escalate?> = _activeEscalation
     private val pairingGeneration = AtomicLong(0L)
     private val stateLock = Any()
+    private var lastRecordedEscalation: Pair<EscalationTier, Long>? = null
 
     internal fun nowMillis(): Long = clock()
 
@@ -96,6 +97,7 @@ class FollowerSyncManager(
             }
             SteadmoLog.event("follower: paired channel %s", config.redactedChannelId)
             _activeEscalation.value = null
+            lastRecordedEscalation = null
             enterFollowerEnvironment(config.personName, clearReadings = true)
             store.uiState().also { _uiState.value = it }
         }
@@ -110,6 +112,7 @@ class FollowerSyncManager(
             pairingGeneration.incrementAndGet()
             store.setAppMode(AppMode.FOLLOWER)
             _activeEscalation.value = null
+            lastRecordedEscalation = null
             enterFollowerEnvironment(store.loadFollower()?.personName, clearReadings = true)
             _uiState.value = store.uiState()
         }
@@ -122,6 +125,7 @@ class FollowerSyncManager(
             SteadmoLog.event("follower: switching to primary mode")
             pairingGeneration.incrementAndGet()
             _activeEscalation.value = null
+            lastRecordedEscalation = null
             cancelPollAlarm()
             notifier.cancelFollowerEscalations()
             notifier.cancelSignalLoss()
@@ -140,6 +144,7 @@ class FollowerSyncManager(
             SteadmoLog.event("follower: stopped following")
             pairingGeneration.incrementAndGet()
             _activeEscalation.value = null
+            lastRecordedEscalation = null
             cancelPollAlarm()
             notifier.cancelFollowerEscalations()
             notifier.cancelSignalLoss()
@@ -181,6 +186,14 @@ class FollowerSyncManager(
             if (_activeEscalation.value?.let { it.tier == tier && it.alertSince == alertSince } == true) {
                 _activeEscalation.value = null
             }
+            repository.recordEvent(
+                app.steadmo.core.HistoryEvent(
+                    timeMillis = clock(),
+                    type = app.steadmo.core.EventType.FOLLOWER_DISMISSED,
+                    source = app.steadmo.core.EventSource.FOLLOWER,
+                    detail = tierLabel(tier),
+                ),
+            )
             SteadmoLog.event("follower: dismissed %s (since %s) locally", tier, alertSince)
             pairingGeneration.get()
         }
@@ -270,17 +283,31 @@ class FollowerSyncManager(
         when (val decision = FollowerEscalationPolicy.evaluate(cached, now, config.alertConfig, config.dismissedAlerts)) {
             is FollowerEscalationPolicy.Decision.Escalate -> {
                 _activeEscalation.value = decision
+                val key = decision.tier to decision.alertSince
+                if (lastRecordedEscalation != key) {
+                    lastRecordedEscalation = key
+                    repository.recordEvent(
+                        app.steadmo.core.HistoryEvent(
+                            timeMillis = now,
+                            type = app.steadmo.core.EventType.FOLLOWER_ESCALATION,
+                            source = app.steadmo.core.EventSource.FOLLOWER,
+                            detail = tierLabel(decision.tier),
+                        ),
+                    )
+                }
                 val msg = FollowerEscalationPolicy.message(config.personName, decision, latest, unit, now)
                 val postedId = notifier.showFollowerEscalation(decision, msg, config.patientPhone, latest?.timeMillis)
                 notifier.cancelFollowerEscalations(exceptId = postedId)
             }
             is FollowerEscalationPolicy.Decision.Pending -> {
                 _activeEscalation.value = null
+                lastRecordedEscalation = null
                 pendingEscalateAt = decision.escalateAt
                 notifier.cancelFollowerEscalations()
             }
             FollowerEscalationPolicy.Decision.Quiet -> {
                 _activeEscalation.value = null
+                lastRecordedEscalation = null
                 notifier.cancelFollowerEscalations()
             }
         }
@@ -304,6 +331,18 @@ class FollowerSyncManager(
                         since = latestTime,
                         personName = config.personName,
                         relayUnreachable = unreachable,
+                    )
+                    repository.recordEvent(
+                        app.steadmo.core.HistoryEvent(
+                            timeMillis = now,
+                            type = app.steadmo.core.EventType.SIGNAL_LOSS,
+                            source = app.steadmo.core.EventSource.FOLLOWER,
+                            detail = if (unreachable) {
+                                "Relay unreachable (${heartbeat.quietMinutes} min)"
+                            } else {
+                                "No glucose (${heartbeat.quietMinutes} min)"
+                            },
+                        ),
                     )
                     (appContext as? SteadmoApp)?.refreshWidgets()
                     store.setSignalWarnAt(now)
@@ -382,6 +421,14 @@ class FollowerSyncManager(
         val checked = cfg.lastSuccessAt?.let { "${maxOf(0L, (now - it) / 1000L)}s ago" } ?: "never"
         val err = cfg.lastError?.let { ", last error: $it" } ?: ""
         return "follower (channel ${cfg.redactedChannelId}, seq ${cfg.lastSeq ?: 0}, last check $checked$err)"
+    }
+
+    private fun tierLabel(tier: EscalationTier): String = when (tier) {
+        EscalationTier.HELP_REQUESTED -> "Help requested"
+        EscalationTier.URGENT_LOW -> "Urgent low"
+        EscalationTier.LOW -> "Low"
+        EscalationTier.VERY_HIGH -> "Very high"
+        EscalationTier.STUCK_HIGH -> "Stuck high"
     }
 
     companion object {

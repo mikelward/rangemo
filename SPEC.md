@@ -85,7 +85,8 @@ Target Ribbon logo in the top left (beside the Back button on child screens).
 - The value is the first text that is a number with one decimal (mmol/L) or an integer
   next to `mg/dL`, from 1 to 35 mmol/L. A leading `<`, `>`, `≤` or `≥` marks a bound.
 - A post within 4 minutes of the last reading is the same reading: dropped if unchanged,
-  replacing it if changed. 14 days of readings are kept in `files/readings.csv`.
+  replacing it if changed. 90 days of readings are kept in `files/readings.csv` (and 90 days
+  of events in `files/events.csv`, §4.21).
 - The app shows what it read ("Show CamAPS FX notification") so parsing can be checked on
   a new phone or CamAPS FX version.
 
@@ -195,6 +196,11 @@ Ease-off countdowns from CamAPS FX's home screen:
   and bug report, and the end time ("Boost until 15:30") on the status notification and
   widget. It clears automatically when `endsAt` passes or as soon as CamAPS FX's home
   screen shows the inactive Boost/Ease-off buttons again.
+- Delivered bolus and carb observation: `CamapsBolusTracker` in `:core` passively reads
+  `Carbs` and `Total Units` from CamAPS FX's Bolus calculator screen and listens for the
+  user's own delivery confirmation click (`typeViewClicked`, still restricted to CamAPS FX
+  packages only) or a delivering screen/notification, recording the final delivered carbs
+  and bolus units in Event history (§4.21) without ever tapping Confirm or Deliver.
 - A carbs field is one marked as carbs by its hint or id, by the label beside it when it
   is that row's only field, or as the only field on a dialog about carbs. A field with
   anything about insulin, units, bolus or dose beside it, or on its dialog, is never one.
@@ -295,7 +301,7 @@ on start, so they follow the debug build's package.
 Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status notification
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
 "Treated". It records a hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept
-for 14 days:
+for 90 days:
 - a thin grey tick under the app's and widget's graphs, below the plot so it never covers a
   reading; treatments within 15 minutes of a tick share it;
 - the status notification swaps its Treated button for "Treated at 08:37" until the recheck,
@@ -358,9 +364,36 @@ and obeys Do Not Disturb. It clears when tapped, when the reading goes stale, or
 Urgent low sounds again. A low last seen over an hour before the recovering reading (e.g.
 after a long signal gap) isn't announced, and a replayed reading never announces.
 
+### 4.21 Event history and CSV export
+
+⋮ → Event history shows a reverse-chronological timeline on both Primary and Follower,
+filterable by category (All, Alerts, Actions, Loop), with the nearest glucose reading
+(within 10 minutes) formatted in the user's chosen unit:
+
+- **Recorded events (90-day on-device retention in `files/events.csv`)**:
+  - **Alerts**: Urgent low, Low, Very high, Stuck high, Low soon, Falling fast, High soon,
+    Rising fast, Back in range, Signal loss (plus local Follower escalations on Follower).
+  - **Actions**: Treated, Changed (site/tubing/insulin), Help requested, alert swipe-snooze,
+    Boost/Ease-off/Meal button taps (including prefilled carb preset grams, clearly marked
+    as prefill), final delivered bolus units and carb grams observed passively in CamAPS FX
+    when CamAPS FX shortcuts are enabled (§4.6), and local Follower alert dismissals.
+  - **Loop state**: Auto mode changes (`On` / `Off` / `Attempting`) and observed Boost or
+    Ease-off start and end (cancelled or expired).
+- **Follower sync**: when sharing is enabled, the last 24 hours of Primary and CamAPS FX
+  events travel inside the existing E2EE `SharedSnapshot` (`docs/SHARING.md`) and merge
+  without duplicates into the follower's 90-day local history alongside follower-local
+  escalations, dismissals, and signal loss. Switching between Primary and Follower (or
+  pairing with a new person) clears `files/events.csv` alongside `files/readings.csv`.
+- **CSV download and share**: **Save CSV** (Android's document picker, zero extra storage
+  permissions) and **Share CSV** (via `FileProvider` and the Android share sheet) export a
+  single chronological RFC-4180 UTF-8 CSV (`timestamp_ms,local_time,record_type,glucose_mmol,glucose_mgdl,bound,event_type,carbs_g,bolus_u,auto_mode,detail,source`).
+  Glucose columns are populated only on `reading` rows so averages and time-in-range formulas
+  never double-count readings, while `event` rows sit chronologically right between their
+  surrounding readings.
+
 ### 4.15 Navigation
 
-⋮ opens Weekly report, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
+⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
 Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts, CamAPS FX alerts (§1) and Test alerts (§4.17), each with its current value, and each opens its dialog.
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
@@ -371,7 +404,7 @@ Dialog content scrolls when it doesn't fit.
 
 Once a week (on by default, Saturday at 11:00 local time; ⋮ → Settings → Weekly report turns
 it off or changes the day and time), Steadmo computes a 7-day summary on the device from the
-14 days of stored readings and posts a notification on the Reminders channel with the headline
+90 days of stored readings and posts a notification on the Reminders channel with the headline
 stats and top issues. Tapping it opens the Weekly report screen (also reachable from ⋮ → Weekly
 report). The report shows time in range, low, very low (< 3.0 mmol/L), high, average glucose,
 variability (CV), coverage, recorded hypo treatments, and week-over-week change when at least
@@ -528,17 +561,20 @@ notification" card, with a button to that channel's settings, until it is minimi
 
 ## 5. Privacy
 
-Glucose data stays on the device by default. Delivery apps' notifications are read on the
+Glucose and event history data stay on the device by default (`files/readings.csv` and
+`files/events.csv`, 90-day retention). Delivery apps' notifications are read on the
 device and not stored; so is the calendar, when calendar meals are on. Release builds declare
 `INTERNET` solely for optional, user-enabled follower sharing (`docs/SHARING.md`), which is
-off by default (making zero network requests until turned on). When enabled, snapshots are
+off by default (making zero network requests until turned on). When enabled, snapshots
+(including the last 24 hours of readings and primary/CamAPS FX events) are
 encrypted end-to-end with AES-256-GCM before upload to the user's own HTTPS relay (48-hour
 TTL, deletable immediately via Stop & revoke), and all tokens, keys and invite links are
 kept out of `SteadmoLog` and bug reports. Debug builds also check GitHub's latest release tag
 (`HEAD .../releases/latest`) on app open, sending no glucose or user data. CamAPS FX shortcuts
-reads CamAPS FX's screens only while filling a meal, and logs them with digits masked. The
-only other way anything leaves is a bug report or weekly report the user shares themselves
-(§6, §4.16).
+reads CamAPS FX's screens only (for shortcut navigation, active Boost/Ease-off timers, and
+confirmed bolus/carb amounts), and logs screen structure with digits masked. The
+only other way anything leaves is a bug report, weekly report, or CSV history export the user
+saves or shares themselves (§6, §4.16, §4.21).
 
 ## 6. Debug log and bug reports
 
@@ -561,7 +597,8 @@ Steadmo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 
 ## 6. Modules
 
-`:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `TrendCalculator`,
+`:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
+`CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
 `AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
 `FollowerEscalationPolicy`, `FollowerPollPolicy`, `SteadmoLog`. `:app`: the listener,
 repository, primary/follower sync, notifications, bug report and Compose UI. `relay/`:

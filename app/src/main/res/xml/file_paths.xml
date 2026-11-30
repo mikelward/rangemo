@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bug report screenshots only (BugReport.kt). -->
+<!-- Bug report screenshots (BugReport.kt) and exported history CSVs (HistoryExporter.kt). -->
 <paths>
     <cache-path name="bug_reports" path="bug-reports/" />
+    <cache-path name="exports" path="exports/" />
 </paths>

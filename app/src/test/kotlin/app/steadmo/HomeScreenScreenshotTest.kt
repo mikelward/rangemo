@@ -323,6 +323,54 @@ class HomeScreenScreenshotTest {
             { WeeklyReportScreen(summary = summary, unit = GlucoseUnit.MMOL, zone = zone, onShare = {}, onBack = {}) }
         }
     }
+    @Test fun eventHistory() {
+        val zone = java.time.ZoneId.of("UTC")
+        val now = java.time.ZonedDateTime.of(2026, 11, 29, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val readings = listOf(
+            app.steadmo.core.Reading(now - 24 * 60 * MINUTE, 7.2),
+            app.steadmo.core.Reading(now - 120 * MINUTE, 3.1),
+            app.steadmo.core.Reading(now - 95 * MINUTE, 4.6),
+            app.steadmo.core.Reading(now - 45 * MINUTE, 6.8),
+            app.steadmo.core.Reading(now - 15 * MINUTE, 11.4),
+        )
+        val events = listOf(
+            app.steadmo.core.HistoryEvent(now - 24 * 60 * MINUTE, app.steadmo.core.EventType.AUTO_MODE_CHANGED, app.steadmo.core.EventSource.PRIMARY, detail = "On"),
+            app.steadmo.core.HistoryEvent(now - 120 * MINUTE, app.steadmo.core.EventType.LOW, app.steadmo.core.EventSource.PRIMARY),
+            app.steadmo.core.HistoryEvent(now - 118 * MINUTE, app.steadmo.core.EventType.TREATED, app.steadmo.core.EventSource.PRIMARY),
+            app.steadmo.core.HistoryEvent(now - 95 * MINUTE, app.steadmo.core.EventType.BACK_IN_RANGE, app.steadmo.core.EventSource.PRIMARY),
+            app.steadmo.core.HistoryEvent(now - 46 * MINUTE, app.steadmo.core.EventType.MEAL_TAPPED, app.steadmo.core.EventSource.PRIMARY, carbsGrams = 45.0),
+            app.steadmo.core.HistoryEvent(now - 45 * MINUTE, app.steadmo.core.EventType.BOLUS_DELIVERED, app.steadmo.core.EventSource.CAMAPS, carbsGrams = 45.0, bolusUnits = 3.6),
+            app.steadmo.core.HistoryEvent(now - 15 * MINUTE, app.steadmo.core.EventType.BOOST_STARTED, app.steadmo.core.EventSource.CAMAPS, detail = "1 h 30 min"),
+        )
+        both("event-history") {
+            {
+                EventHistoryScreen(
+                    events = events,
+                    readings = readings,
+                    unit = GlucoseUnit.MMOL,
+                    zone = zone,
+                    now = now,
+                    onBack = {},
+                )
+            }
+        }
+    }
+    @Test fun eventHistoryEmpty() {
+        val zone = java.time.ZoneId.of("UTC")
+        val now = java.time.ZonedDateTime.of(2026, 11, 29, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
+        both("event-history-empty") {
+            {
+                EventHistoryScreen(
+                    events = emptyList(),
+                    readings = emptyList(),
+                    unit = GlucoseUnit.MMOL,
+                    zone = zone,
+                    now = now,
+                    onBack = {},
+                )
+            }
+        }
+    }
     @Test fun weeklyReportDialogLight() = dialog("weekly-report-dialog", dark = false) {
         WeeklyReportDialog(
             on = true,

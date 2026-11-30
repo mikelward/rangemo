@@ -143,6 +143,11 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - Wear OS: tile, complication and the takeaway prompt on the watch.
 - [x] Follower mode for a parent or spouse on Android with bring-your-own E2EE relay,
       unanswered-alert escalation, and Help alerts (`docs/SHARING.md`).
+- [x] Event history on Primary and Follower (90-day retention, 24-hour E2EE sync, passive
+      CamAPS FX final bolus/carb observation when shortcuts are enabled) and single
+      chronological CSV download/share for analysis (`SPEC.md` §4.21).
+- [ ] Verify CamAPS FX's bolus confirmation/delivery screen and any bolus notification on
+      a real phone so `CamapsBolusReader` matches final bolus and carb amounts reliably.
 - [ ] Verify Follower mode end-to-end on two real phones with a deployed Cloudflare Worker
       relay (Keystore hardware backing, Doze polling, lock-screen Call/Help).
 - [ ] Nightscout `SyncSource` / `SyncPublisher` adapter behind the `:core` sharing interfaces.

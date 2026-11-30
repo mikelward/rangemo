@@ -49,7 +49,10 @@ class CamapsShortcutsService : AccessibilityService() {
         val root = rootInActiveWindow
         val screen = root?.takeIf { it.packageName?.toString()?.startsWith(CamapsParser.PACKAGE_PREFIX) == true }
             ?.let(CamapsShortcuts::read)
-        if (screen != null) observeMode(screen, now)
+        if (screen != null) {
+            observeMode(screen, now)
+            observeBolus(event, screen, now)
+        }
         val task = CamapsShortcuts.pending ?: return
         if (timed !== task) {
             // Gives up on time even if CamAPS FX's screen never changes again.
@@ -72,6 +75,30 @@ class CamapsShortcutsService : AccessibilityService() {
         if (observation !is ModeObservation.Unknown) {
             (applicationContext as? SteadmoApp)?.repository?.onCamapsModeObserved(observation, now)
         }
+    }
+
+    private fun observeBolus(event: AccessibilityEvent, screen: ScreenNode, now: Long) {
+        val observed = if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val clickedLabel = extractClickedLabel(event)
+            CamapsShortcuts.bolusTracker.onClick(clickedLabel, screen, now)
+        } else {
+            CamapsShortcuts.bolusTracker.onScreen(screen, now)
+        }
+        if (observed != null) {
+            (applicationContext as? SteadmoApp)?.repository?.onCamapsBolusObserved(observed)
+        }
+    }
+
+    private fun extractClickedLabel(event: AccessibilityEvent): String {
+        val parts = mutableListOf<String>()
+        event.text.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }.let(parts::addAll)
+        event.contentDescription?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(parts::add)
+        if (parts.isEmpty()) {
+            val source = event.source
+            source?.text?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(parts::add)
+            source?.contentDescription?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(parts::add)
+        }
+        return parts.distinct().joinToString(" ")
     }
 
     private var timed: CamapsTask? = null
@@ -191,6 +218,14 @@ class CamapsShortcutsService : AccessibilityService() {
 object CamapsShortcuts {
     @Volatile var pending: CamapsTask? = null
         private set
+
+    /** Correlates Bolus calculator screens with delivery confirmation clicks and bolus notifications. */
+    @Volatile var bolusTracker: app.steadmo.core.CamapsBolusTracker = app.steadmo.core.CamapsBolusTracker()
+        private set
+
+    internal fun resetBolusTracker() {
+        bolusTracker = app.steadmo.core.CamapsBolusTracker()
+    }
 
     /** Whether the user has turned on Steadmo's accessibility service. */
     fun enabled(context: Context): Boolean {

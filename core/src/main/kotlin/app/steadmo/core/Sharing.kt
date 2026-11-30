@@ -51,6 +51,7 @@ data class SharedSnapshot(
     val activeAlerts: ActiveAlertState = ActiveAlertState(),
     val lastAction: CorrectiveAction? = null,
     val helpRequestedAt: Long? = null,
+    val events: List<HistoryEvent> = emptyList(),
 ) {
     init {
         require(schemaVersion == CURRENT_SCHEMA_VERSION) { "Unsupported snapshot schemaVersion: $schemaVersion" }
@@ -305,6 +306,22 @@ object SharedSnapshotCodec {
                 .append(",\"at\":").append(act.timeMillis).append('}')
         }
         s.helpRequestedAt?.let { sb.append(",\"helpRequestedAt\":").append(it) }
+        if (s.events.isNotEmpty()) {
+            sb.append(",\"events\":[")
+            s.events.forEachIndexed { idx, e ->
+                if (idx > 0) sb.append(',')
+                sb.append("{\"t\":").append(e.timeMillis)
+                    .append(",\"k\":").append(quote(e.type.name))
+                if (e.source != EventSource.PRIMARY) {
+                    sb.append(",\"s\":").append(quote(e.source.name))
+                }
+                e.carbsGrams?.let { sb.append(",\"c\":").append(it) }
+                e.bolusUnits?.let { sb.append(",\"b\":").append(it) }
+                e.detail?.let { sb.append(",\"d\":").append(quote(it)) }
+                sb.append('}')
+            }
+            sb.append(']')
+        }
         sb.append('}')
         return sb.toString()
     }
@@ -345,6 +362,26 @@ object SharedSnapshotCodec {
             )
         }
         val helpRequestedAt = root.optionalLong("helpRequestedAt")
+        val events = (root["events"] as? List<*>)?.mapNotNull { item ->
+            val obj = item as? Map<*, *> ?: throw IllegalArgumentException("Expected event object")
+            val t = obj.requireLong("t")
+            val typeName = obj.requireString("k")
+            val type = EventType.entries.firstOrNull { it.name == typeName } ?: return@mapNotNull null
+            val sourceName = obj.optionalString("s")
+            val source = if (sourceName == null) {
+                EventSource.PRIMARY
+            } else {
+                EventSource.entries.firstOrNull { it.name == sourceName } ?: return@mapNotNull null
+            }
+            HistoryEvent(
+                timeMillis = t,
+                type = type,
+                source = source,
+                carbsGrams = obj.optionalDouble("c"),
+                bolusUnits = obj.optionalDouble("b"),
+                detail = obj.optionalString("d"),
+            )
+        } ?: emptyList()
         return SharedSnapshot(
             schemaVersion = version,
             seq = seq,
@@ -357,6 +394,7 @@ object SharedSnapshotCodec {
             activeAlerts = activeAlerts,
             lastAction = lastAction,
             helpRequestedAt = helpRequestedAt,
+            events = events,
         )
     }
 
@@ -386,6 +424,9 @@ object SharedSnapshotCodec {
         val v = this[key] ?: throw IllegalArgumentException("Missing $key")
         return (v as? Number)?.toDouble() ?: throw IllegalArgumentException("Expected number for $key")
     }
+
+    private fun Map<*, *>.optionalDouble(key: String): Double? =
+        this[key]?.let { (it as? Number)?.toDouble() ?: throw IllegalArgumentException("Expected number for $key") }
 
     private fun Map<*, *>.requireString(key: String): String =
         this[key] as? String ?: throw IllegalArgumentException("Expected string for $key")

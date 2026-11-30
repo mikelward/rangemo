@@ -41,6 +41,14 @@ object SignalWatch {
                     Reliability.requestListenerRebind(context)
                 }
                 notifier.showSignalLoss(decision.quietMinutes, latest!!, access)
+                context.repository.recordEvent(
+                    app.steadmo.core.HistoryEvent(
+                        timeMillis = now,
+                        type = app.steadmo.core.EventType.SIGNAL_LOSS,
+                        detail = "${decision.quietMinutes} min",
+                    ),
+                    publishReason = "signal_loss",
+                )
                 (context.applicationContext as? SteadmoApp)?.refreshWidgets()
                 prefs.edit().putLong(KEY_WARNED, now).apply()
                 schedule(context, decision.nextCheck)
