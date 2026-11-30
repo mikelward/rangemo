@@ -5,6 +5,7 @@ import android.app.Notification
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.AlertKind
+import app.steadmo.core.AlertMessages
 import app.steadmo.core.Bound
 import app.steadmo.core.CamapsMode
 import app.steadmo.core.CamapsStatus
@@ -328,5 +329,78 @@ class StatusNotifierTest {
             highStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(listOf("Boost", "Changed", "Help"), highStep2.actions.map { it.title })
+    }
+
+    @Test fun `custom AlertMessages replace default prompts while keeping glucose context intact`() {
+        app.allowNotifications()
+        val custom = AlertMessages(
+            firstHigh = "Check cannula",
+            secondHigh = "Swap tubing and vial",
+            veryHigh = "Check ketones right away!",
+            low = "Eat 4 glucose tabs.",
+            urgentLow = "Juice box now",
+        )
+        notifier.showHigh(
+            Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL,
+            thresholdMmol = 10.0, highMinutes = 60L, alertStep = 1, alertMessages = custom,
+        )
+        assertEquals(
+            "Steady · Above 10.0 for 1 h. Check cannula",
+            app.posted(StatusNotifier.ID_HIGH)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showHigh(
+            Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL,
+            thresholdMmol = 10.0, highMinutes = 120L, alertStep = 2, alertMessages = custom,
+        )
+        assertEquals(
+            "Steady · Above 10.0 for 2 h. Swap tubing and vial",
+            app.posted(StatusNotifier.ID_HIGH)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showVeryHigh(
+            Reading(7 * MINUTE, 16.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL,
+            alertStep = 1, alertMessages = custom,
+        )
+        assertEquals(
+            "Steady · Check ketones right away! Swipe to snooze 5 min.",
+            app.posted(StatusNotifier.ID_VERY_HIGH)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showVeryHigh(
+            Reading(7 * MINUTE, 16.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL,
+            alertStep = 2, alertMessages = custom,
+        )
+        assertEquals(
+            "Steady · Swap tubing and vial. Swipe to snooze 5 min.",
+            app.posted(StatusNotifier.ID_VERY_HIGH)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showLow(
+            Reading(7 * MINUTE, 3.6), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL,
+            alertMessages = custom,
+        )
+        assertEquals(
+            "Steady · Below 3.9. Eat 4 glucose tabs.",
+            app.posted(StatusNotifier.ID_LOW)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showUrgentLow(
+            Reading(7 * MINUTE, 2.7), GlucoseUnit.MMOL,
+            alertMessages = custom,
+        )
+        assertEquals(
+            "Juice box now. Repeats until you tap Treated or Ease-off, or swipe to snooze 5 min.",
+            app.posted(StatusNotifier.ID_URGENT)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+
+        notifier.showUrgentLow(
+            Reading(7 * MINUTE, 3.5), GlucoseUnit.MMOL,
+            minutesUntilUrgent = 8, alertMessages = custom,
+        )
+        assertEquals(
+            "Heading below 3.0 in about 8 min. Juice box now",
+            app.posted(StatusNotifier.ID_URGENT)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
     }
 }

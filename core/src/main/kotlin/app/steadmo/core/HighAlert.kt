@@ -187,9 +187,9 @@ object HighAlert {
      * - 1st alert in a high episode: check the infusion site (plus ketones when very high).
      * - 2nd+ alert in the same high episode: check tubing, insulin and ketones.
      */
-    fun checkHint(alertStep: Int, veryHigh: Boolean): String = when {
-        alertStep >= 2 -> "Check your tubing, insulin and ketones."
-        veryHigh -> "Check your site and ketones."
-        else -> "Check your site."
-    }
+    fun checkHint(
+        alertStep: Int,
+        veryHigh: Boolean,
+        messages: AlertMessages = AlertMessages(),
+    ): String = messages.highPrompt(alertStep, veryHigh)
 }
