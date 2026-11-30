@@ -63,3 +63,21 @@ RELEASE_KEYSTORE_FILE=$PWD/rangemo-release.keystore RELEASE_KEYSTORE_PASSWORD=..
 It lands in `app/build/outputs/bundle/play/app-play.aab`. Upload it in Play Console and accept
 Play App Signing (Google generates and keeps the app signing key; ours is only the upload key;
 maintainer's decision, 2026-11-30).
+
+## Publishing to Google Play internal testing
+
+Once the app exists in Play Console and the first bundle has been uploaded manually (Google Play
+requires one manual upload before its Publishing API works), `.github/workflows/release.yml` can
+upload every push to `main` straight to the **Internal testing** track automatically:
+
+1. In Google Cloud Console, enable the **Google Play Android Developer API** and create a service
+   account with a JSON key.
+2. In Play Console under **Users and permissions**, invite the service account email and grant
+   **Releases → Release apps to testing tracks** for Rangemo (`app.rangemo`).
+3. In GitHub under `https://github.com/mikelward/rangemo/settings/environments` → `production` →
+   **Environment secrets**, add `PLAY_SERVICE_ACCOUNT_JSON` with the full contents of the JSON key
+   file.
+
+Until `PLAY_SERVICE_ACCOUNT_JSON` is set, the workflow still builds and attaches
+`rangemo-<versionCode>.aab` to GitHub Releases and leaves a notice that the Play upload was
+skipped.
