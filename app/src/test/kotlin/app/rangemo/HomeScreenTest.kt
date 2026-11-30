@@ -346,6 +346,17 @@ class HomeScreenTest {
         compose.onNodeWithText("Add reminder").assertDoesNotExist()
     }
 
+    @Test fun `the Play build's Meal reminder has no restaurant arrival`() {
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                SettingsScreen(GlucoseUnit.MMOL, onSetUnit = {}, onBack = {}, restaurantAvailable = false)
+            }
+        }
+        compose.onNodeWithText("Meal reminder").performScrollTo().performClick()
+        compose.onNodeWithText("Calendar meals").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Restaurant arrival").assertDoesNotExist()
+    }
+
     @Test fun `Calendar meals skips the disclosure once calendar access is allowed`() {
         val calendar = mutableListOf<Boolean>()
         compose.setContent {

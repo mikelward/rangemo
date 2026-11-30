@@ -274,9 +274,9 @@ sign-off before implementation and before any Google Play release:
    - `RangemoLog` and Bug Reports must redact all tokens, keys, and invite URIs (logging only
      a short channel prefix and HTTP status code).
 2. **Google Play Data Safety:**
-   - Declare *Health and fitness → Health info* as transmitted off-device (optional /
-     user-initiated, encrypted in transit, ephemeral with 48-hour TTL and user-initiated
-     deletion via Stop & revoke) and update the Privacy Policy.
+   - Not declared as collected: Play exempts data "unreadable by you or anyone other than the
+     sender and recipient", which end-to-end encryption to the user's own relay is
+     (`docs/play-store/README.md`).
 3. **Optional `CAMERA` permission:**
    - Only needed if we add an in-app QR scanner (e.g., CameraX + ZXing). Starting with QR
      display on Primary + copy/paste invite link on Follower avoids adding `CAMERA` in v1.

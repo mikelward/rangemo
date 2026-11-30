@@ -15,10 +15,10 @@ pages didn't settle.
 1. **Check the privacy policy loads** at `https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md`, the URL
    the listing, Data safety and the app's About all give; Play checks that it does. (GitHub
    Pages would give a tidier URL; change it in all three if you turn it on.)
-2. **Decide background location** below. It can block review, and it's the maintainer's call
-   (`AGENTS.md`, *Play policy questions*).
-3. **Record the demonstration videos** the Accessibility, background location and foreground
-   service declarations ask for, on a real phone with CamAPS FX.
+2. **Build with `./gradlew :app:bundlePlay`**, not `bundleRelease`: the Play build leaves out
+   restaurant arrival and its location permissions (below).
+3. **Record the demonstration videos** the Accessibility and foreground service declarations
+   ask for, on a real phone with CamAPS FX.
 
 ## Store listing
 
@@ -42,8 +42,7 @@ prevent any medical condition", a reminder to "consult a healthcare professional
 advice, diagnosis, or treatment", and what else it relies on (CamAPS FX with its CGM and pump),
 since such an app "must not imply that it can function independently". It also documents the
 accessibility service ("The use of the Accessibility API must be documented in the Google Play
-listing") and background location (its disclosure "Must be within the app itself as well as in
-the app description"), and says Rangemo isn't CamDiab's, so the CamAPS FX name reads as
+listing"), and says Rangemo isn't CamDiab's, so the CamAPS FX name reads as
 compatibility, not endorsement.
 
 ### Graphics
@@ -82,7 +81,7 @@ the order are in the test.
 | Data safety | Below. |
 | Advertising ID | Not used; no ad or analytics SDK. |
 | Account deletion | No accounts, so nothing to delete. History is deleted with the app or Android's Clear storage. |
-| Permission declarations | Below: Accessibility API, background location, full-screen intent, foreground service. |
+| Permission declarations | Below: Accessibility API, full-screen intent, foreground service. |
 
 ### Content rating questionnaire
 
@@ -91,8 +90,7 @@ the order are in the test.
 - **Users can interact or exchange content: Yes**, to be safe. Follower sharing sends readings
   and alerts to one person the user invites, through the user's own relay; there's no chat, no
   profile and nothing public.
-- **Shares the user's current physical location: No.** Restaurant arrival uses location on the
-  phone; nothing with a location goes to another user.
+- **Shares the user's current physical location: No.** The Play build doesn't read location.
 - **Digital purchases: No.**
 
 Expect Everyone / PEGI 3, with "Users Interact".
@@ -100,31 +98,29 @@ Expect Everyone / PEGI 3, with "Users Interact".
 ## Data safety
 
 Play counts data as **collected** when it leaves the phone, "irrespective of whether data is
-transmitted to you or a third-party server", and **shared** when it goes to a third party. Rangemo's own server doesn't exist, so almost nothing qualifies:
+transmitted to you or a third-party server", and **shared** when it goes to a third party.
+Rangemo has no server of its own, and in the Play build nothing it sends counts:
 
 | What leaves | Counts? | Why |
 |---|---|---|
 | Follower sharing to the user's relay | No | End-to-end encrypted (AES-256-GCM) to a relay the user runs; neither the relay nor the developer can read it. Play exempts data "unreadable by you or anyone other than the sender and recipient". |
-| Restaurant arrival's venue download | **Yes: Approximate location** | A grid point snapped to about 5.5 km (Play's approximate location is an "area greater than or equal to 3 square kilometers") goes to the public OpenStreetMap Overpass servers (`overpass-api.de`, `overpass.kumi.systems`) to fetch nearby venues. |
 | Bug reports, weekly reports, CSV exports | No | Only when the user shares them, to an app they pick: user-initiated sharing. |
 | The update check | No | Debug builds only; the Play build has none. |
 
 **Overview answers**
 
-- Does the app collect or share user data: **Yes** (the restaurant download alone).
-- Encrypted in transit: **Yes** (HTTPS).
-- Can users request deletion: **No**. Play's "Yes" means offering "a mechanism to request data
-  deletion" or deleting automatically "within 90 days"; Rangemo keeps nothing off the phone and
-  can't delete from the public Overpass servers.
+- Does the app collect or share any of the required user data types: **No**. The form then
+  skips the rest.
 
-**Data types**
+Nothing is collected: not health info (glucose and doses are read and kept on the phone, and
+reach a follower only end-to-end encrypted), calendar, contacts, location, app activity, crash
+logs or device IDs.
 
-| Play's category | Collected | Shared | Ephemeral | Required? | Purposes |
-|---|---|---|---|---|---|
-| Location: Approximate location | Yes | Yes, to OpenStreetMap's Overpass servers (a third party, not a contracted service provider) | No: the servers' retention is outside Rangemo's control | Optional | App functionality |
-
-Everything else is **not collected**: health info (glucose and doses stay on the phone),
-calendar, contacts, precise location, app activity, crash logs, device IDs. If crash reports or
+If restaurant arrival comes to Play, add **Location: Approximate location**: collected and
+shared (a point rounded to about 5.5 km goes to OpenStreetMap's public Overpass servers; Play's
+approximate location is an "area greater than or equal to 3 square kilometers"), not
+ephemeral, optional, for app functionality; and answer deletion **No**, since Rangemo can't
+delete from those servers. If crash reports or
 analytics ever ship, add them here and in the policy.
 
 ## Permission declarations
@@ -159,21 +155,18 @@ seconds of the user's own tap, on CamAPS FX's screens only, following fixed step
   declining and how the disclosure comes back; then a meal shortcut in use.
 - If Play still refuses, a Play build without the service works: the buttons open CamAPS FX.
 
-### Background location (`ACCESS_BACKGROUND_LOCATION`) — open, the maintainer's call
+### Background location: left out of the Play build
 
-1. Declare it anyway, describing the pre-bolus reminder on arrival as the reason.
-2. Ship the Play build without `ACCESS_BACKGROUND_LOCATION`: arrival prompts then work only while
-   Rangemo is open, or not at all. Google's suggested alternative is foreground location;
-   geofencing still needs `ACCESS_BACKGROUND_LOCATION`.
+The Play build (`./gradlew :app:bundlePlay`, the `play` build type) leaves out restaurant
+arrival and all three location permissions; `:app:verifyPlayManifest` fails CI if one comes
+back. Play allows background location "only… if it's required for the core functionality…
+Without this core feature, your app is broken or rendered unusable", and reviewers ask "Could
+the app deliver the same experience without accessing the location in the background?" An
+optional reminder that's off by default fails that test (maintainer's decision, 2026-11-30).
+Geofencing needs `ACCESS_BACKGROUND_LOCATION` too, so there's no lighter way to keep it.
 
-The policy: use it "only… if it's required for the core functionality… Without this core
-feature, your app is broken or rendered unusable"; reviewers ask "Could the app deliver the
-same experience without accessing the location in the background?", and "We can only evaluate
-one feature at a time." An optional reminder that's off by default fails that test, so option 2
-is the likelier path to approval.
-
-The in-app disclosure (`RestaurantDisclosureDialog`, before the request) and the listing both
-say location is used in the background, as the policy asks.
+The GitHub release keeps the feature. Bringing it to Play (`TODO.md`) means a declaration, a
+video, and the listing saying it uses location in the background, even when the app is closed.
 
 ### Full-screen intent (`USE_FULL_SCREEN_INTENT`)
 
