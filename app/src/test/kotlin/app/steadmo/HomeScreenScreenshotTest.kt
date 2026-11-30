@@ -395,6 +395,34 @@ class HomeScreenScreenshotTest {
             }
         }
     }
+    @Test fun homeInsight() {
+        val now = Samples.NOW
+        val state = Samples.rising().copy(
+            activeInsight = app.steadmo.core.TimelyInsight(
+                kind = app.steadmo.core.TimelyInsightKind.MORNING_LOWS,
+                severity = app.steadmo.core.WeeklyReport.IssueSeverity.MODERATE,
+                title = "Morning lows",
+                detail = "You had morning lows on Tue and Thu.",
+                suggestion = "Discuss using Ease-off before activity or adjusting meal ratios with your diabetes care team.",
+                detectedAt = now - 5 * MINUTE,
+            ),
+        )
+        both("home-insight") {
+            {
+                HomeScreen(
+                    state = state,
+                    listenerAllowed = true,
+                    notificationsAllowed = true,
+                    onAllowListener = {},
+                    onAllowNotifications = {},
+                    onOpenCamaps = {},
+                    onMeal = {},
+                    clock = { now },
+                    ticking = false,
+                )
+            }
+        }
+    }
     @Test fun weeklyReportDialogLight() = dialog("weekly-report-dialog", dark = false) {
         WeeklyReportDialog(
             on = true,

@@ -88,6 +88,8 @@ fun SettingsScreen(
     onWeeklyReportOn: (Boolean) -> Unit = {},
     onPickWeeklyReportDay: (DayOfWeek) -> Unit = {},
     onPickWeeklyReportTime: () -> Unit = {},
+    timelyInsightsOn: Boolean = true,
+    onTimelyInsightsOn: (Boolean) -> Unit = {},
     shortcutsOn: Boolean = false,
     onOpenShortcutsSettings: () -> Unit = {},
     onOpenAppInfo: () -> Unit = {},
@@ -157,11 +159,15 @@ fun SettingsScreen(
                     if (restaurantArrivalOn) "Restaurants" else null,
                 ).joinToString(" · ").ifEmpty { "Off" }
                 SettingRow("Meal reminder", mealSummary) { showing = MEAL_REMINDER }
-                val weeklySummary = if (weeklyReportOn) {
+                val weeklyPart = if (weeklyReportOn) {
                     "${weeklyReportDay.getDisplayName(TextStyle.SHORT, Locale.US)} at $weeklyReportTime"
                 } else {
-                    "Off"
+                    null
                 }
+                val weeklySummary = listOfNotNull(
+                    weeklyPart,
+                    if (timelyInsightsOn) "Timely insights" else null,
+                ).joinToString(" · ").ifEmpty { "Off" }
                 SettingRow("Weekly report", weeklySummary) { showing = WEEKLY_REPORT }
                 SettingRow("Share with follower", sharingState.summary()) { showing = SHARING }
                 SettingRow("CamAPS FX shortcuts", if (shortcutsOn) "On" else "Off") { showing = SHORTCUTS }
@@ -249,6 +255,8 @@ fun SettingsScreen(
             onPickDay = onPickWeeklyReportDay,
             onPickTime = onPickWeeklyReportTime,
             onDismiss = close,
+            timelyInsightsOn = timelyInsightsOn,
+            onTimelyInsightsOn = onTimelyInsightsOn,
         )
         SHARING -> ShareWithFollowerDialog(
             state = sharingState,

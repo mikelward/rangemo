@@ -457,6 +457,21 @@ of 5 percentage points or more from last week, and signal gaps. A Share button e
 report as plain text through the Android share sheet (clipboard fallback). If there are no
 readings in the last 7 days, no notification is posted.
 
+In addition to the weekly schedule, **Timely insights** (on by default on Primary; opt-out under
+⋮ → Settings → Weekly report, and suspended in Follower mode) surface recurring low or high
+patterns across 2–3+ days in the last 7 days shortly after recovery instead of waiting for
+Saturday: recurring urgent lows (2+ episodes), sustained overnight lows (2+ nights), brief
+overnight sensor compression dips (2+ nights), morning/afternoon/evening lows (2+ days),
+rebound highs after treating lows (2+ episodes), sustained 3+ hour highs (2+ episodes), and
+time-of-day highs (3+ days). Timely insights only fire when glucose is fresh, calmly in range
+(no active or imminent low/high alert or double-arrow trend), during daytime hours
+(08:00–21:59 local time), and within 12 hours of the latest qualifying episode (so overnight
+patterns wait calmly until 08:00). They are paced to at most one insight per 24 hours globally
+and a 72-hour cooldown per pattern kind, and appear as both a quiet Insights-channel
+notification (`IMPORTANCE_LOW`, silent, with a Dismiss action; tapping opens Weekly report)
+and a dismissible card on the home screen (auto-expiring after 24 hours, and hidden whenever
+glucose is currently low so the Treated button stays front and center).
+
 ### 4.17 Reliability
 
 To keep readings, alerts and reminders running across Doze, reboots, app updates and long

@@ -253,7 +253,7 @@ private fun IssueCard(issue: WeeklyReport.ReportIssue) {
     }
 }
 
-/** Settings dialog for the weekly report schedule (SPEC.md §4.16). */
+/** Settings dialog for the weekly report schedule and timely insights (SPEC.md §4.16). */
 @Composable
 internal fun WeeklyReportDialog(
     on: Boolean,
@@ -263,6 +263,8 @@ internal fun WeeklyReportDialog(
     onPickDay: (DayOfWeek) -> Unit,
     onPickTime: () -> Unit,
     onDismiss: () -> Unit,
+    timelyInsightsOn: Boolean = true,
+    onTimelyInsightsOn: (Boolean) -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -314,6 +316,24 @@ internal fun WeeklyReportDialog(
                         }
                         TextButton(onClick = onPickTime) { Text("Change") }
                     }
+                }
+                androidx.compose.material3.HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = timelyInsightsOn, role = Role.Switch, onValueChange = onTimelyInsightsOn),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Timely insights", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Show a quiet card and notification after a repeating low or high pattern.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = timelyInsightsOn, onCheckedChange = null)
                 }
             }
         },

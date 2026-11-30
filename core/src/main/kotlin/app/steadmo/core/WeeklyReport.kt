@@ -66,12 +66,12 @@ object WeeklyReport {
     /** Standard CGM consensus ceiling for coefficient of variation (percent). */
     const val HIGH_CV_PERCENT = 36
 
+    internal const val URGENT_EPISODE_GAP_MILLIS = 30 * 60_000L
+    internal const val REBOUND_EPISODE_GAP_MILLIS = 30 * 60_000L
+    internal const val REBOUND_MIN_MILLIS = 15 * 60_000L
+    internal const val REBOUND_MAX_MILLIS = 120 * 60_000L
+    internal const val REBOUND_PRE_WINDOW_MILLIS = 15 * 60_000L
     private const val FIRST_READING_CREDIT_MILLIS = 5 * 60_000L
-    private const val URGENT_EPISODE_GAP_MILLIS = 30 * 60_000L
-    private const val REBOUND_EPISODE_GAP_MILLIS = 30 * 60_000L
-    private const val REBOUND_MIN_MILLIS = 15 * 60_000L
-    private const val REBOUND_MAX_MILLIS = 120 * 60_000L
-    private const val REBOUND_PRE_WINDOW_MILLIS = 15 * 60_000L
     private const val COMPRESSION_MAX_DURATION_MILLIS = 20 * 60_000L
     private const val COMPRESSION_NEIGHBOR_MILLIS = 20 * 60_000L
     private const val COMPRESSION_DELTA_MMOL = 1.5
@@ -109,7 +109,7 @@ object WeeklyReport {
         val issues: List<ReportIssue>,
     )
 
-    private enum class DayPeriod(val adjective: String) {
+    internal enum class DayPeriod(val adjective: String) {
         OVERNIGHT("overnight"),
         MORNING("morning"),
         AFTERNOON("afternoon"),
@@ -124,7 +124,7 @@ object WeeklyReport {
         val averageMmol: Double,
     )
 
-    private data class LowEpisode(
+    internal data class LowEpisode(
         val startIdx: Int,
         val endIdx: Int,
         val readings: List<Reading>,
@@ -506,7 +506,7 @@ object WeeklyReport {
         }
     }
 
-    private fun lowEpisodes(week: List<Reading>): List<LowEpisode> {
+    internal fun lowEpisodes(week: List<Reading>): List<LowEpisode> {
         val episodes = mutableListOf<LowEpisode>()
         var start = -1
         var list = mutableListOf<Reading>()
@@ -535,7 +535,7 @@ object WeeklyReport {
      * rebounds sharply within 20 min, and has no nearby Treated mark is typical of lying
      * on the sensor.
      */
-    private fun isLikelyCompressionDip(
+    internal fun isLikelyCompressionDip(
         week: List<Reading>,
         ep: LowEpisode,
         weekTreatments: List<Long>,
@@ -642,17 +642,17 @@ object WeeklyReport {
         )
     }
 
-    private fun periodDate(zdt: ZonedDateTime, period: DayPeriod): LocalDate =
+    internal fun periodDate(zdt: ZonedDateTime, period: DayPeriod): LocalDate =
         if (period == DayPeriod.OVERNIGHT && zdt.hour < 7) zdt.toLocalDate().minusDays(1) else zdt.toLocalDate()
 
-    private fun periodOf(hour: Int): DayPeriod = when (hour) {
+    internal fun periodOf(hour: Int): DayPeriod = when (hour) {
         in 7..11 -> DayPeriod.MORNING
         in 12..16 -> DayPeriod.AFTERNOON
         in 17..22 -> DayPeriod.EVENING
         else -> DayPeriod.OVERNIGHT
     }
 
-    private fun formatDays(dates: List<LocalDate>): String {
+    internal fun formatDays(dates: List<LocalDate>): String {
         val duplicateWeekday = dates.map { it.dayOfWeek }.distinct().size < dates.size
         val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.US)
         val names = if (duplicateWeekday) {

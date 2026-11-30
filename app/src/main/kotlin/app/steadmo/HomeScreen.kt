@@ -110,6 +110,7 @@ fun HomeScreen(
     shortcutsOn: Boolean = false,
     onOpenShortcutsSettings: () -> Unit = {},
     onWeeklyReport: () -> Unit = {},
+    onDismissInsight: () -> Unit = {},
     onEventHistory: () -> Unit = {},
     onSettings: () -> Unit = {},
     alertsSilenced: Boolean = false,
@@ -584,6 +585,17 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                val insight = state.activeInsight?.takeIf { app.steadmo.core.TimelyInsights.isActiveCard(it, now) }
+                val currentlyLow = latest != null && now - latest.timeMillis <= STALE_MILLIS &&
+                    latest.belowThreshold(state.lowConfig.lowMmol)
+                if (insight != null && !currentlyLow) {
+                    TimelyInsightCard(
+                        insight = insight,
+                        onViewReport = onWeeklyReport,
+                        onDismiss = onDismissInsight,
+                    )
+                }
+
                 state.lastDump?.let { NotificationDetails(it) }
             }
             Text(
@@ -591,6 +603,53 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelyInsightCard(
+    insight: app.steadmo.core.TimelyInsight,
+    onViewReport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val titleColor = when (insight.severity) {
+        app.steadmo.core.WeeklyReport.IssueSeverity.HIGH -> LowColor
+        app.steadmo.core.WeeklyReport.IssueSeverity.MODERATE -> HighColor
+        app.steadmo.core.WeeklyReport.IssueSeverity.INFO -> MaterialTheme.colorScheme.onSurface
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Insight",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                insight.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor,
+            )
+            Text(
+                insight.detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            insight.suggestion?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onViewReport) { Text("View report") }
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
             }
         }
     }

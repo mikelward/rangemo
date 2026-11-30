@@ -69,6 +69,8 @@ data class GlucoseState(
     val swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     /** Active Boost or Ease-off countdown observed on CamAPS FX's home screen (SPEC.md §4.6). */
     val activeMode: ActiveCamapsMode? = null,
+    /** Currently active recurring-pattern insight card shown on the home screen (SPEC.md §4.16). */
+    val activeInsight: app.steadmo.core.TimelyInsight? = null,
     /** True when Steadmo is following someone via relay instead of reading local CamAPS FX notifications. */
     val followerMode: Boolean = false,
     /** Display name of the person being followed in Follower mode. */
@@ -90,6 +92,7 @@ class GlucoseRepository(
     private val sharing: PrimarySyncManager? = null,
     initialFollowerMode: Boolean = false,
     initialFollowingName: String? = null,
+    private val zone: () -> java.time.ZoneId = java.time.ZoneId::systemDefault,
 ) {
     private val appContext = context.applicationContext
     private val file = File(context.filesDir, "readings.csv")
@@ -110,6 +113,7 @@ class GlucoseRepository(
 
     private val _state: MutableStateFlow<GlucoseState> = run {
         val initialActiveMode = loadActiveMode(initialFollowerMode)
+        val initialInsight = if (initialFollowerMode) null else TimelyInsightsStore.activeCard(appContext, clock())
         MutableStateFlow(
             GlucoseState(
                 readings = log.all,
@@ -122,6 +126,7 @@ class GlucoseRepository(
                 alertMessages = loadAlertMessages(),
                 swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
                 activeMode = initialActiveMode,
+                activeInsight = initialInsight,
                 followerMode = initialFollowerMode,
                 followingName = initialFollowingName,
             ),
@@ -133,6 +138,9 @@ class GlucoseRepository(
     @Synchronized
     fun setFollowerMode(follower: Boolean, personName: String?, clearReadings: Boolean) {
         modeExpiredDuringInit = false
+        if (follower || clearReadings) {
+            TimelyInsightsStore.suspend(appContext)
+        }
         if (clearReadings) {
             log = ReadingLog()
             eventLog = EventLog()
@@ -170,11 +178,13 @@ class GlucoseRepository(
                     treatments = emptyList(),
                     events = emptyList(),
                     activeMode = null,
+                    activeInsight = null,
                     followerMode = follower,
                     followingName = personName,
                 )
             } else {
                 current.copy(
+                    activeInsight = if (follower) null else current.activeInsight,
                     followerMode = follower,
                     followingName = personName,
                 )
@@ -1347,6 +1357,7 @@ class GlucoseRepository(
         }
         val prevAutoMode = _state.value.status?.autoMode
         pruneActiveMode(clock())
+        pruneActiveInsight(clock())
         val mmol = status.mmol
         val added = mmol != null && log.add(Reading(dump.postTime, mmol, status.bound))
         val readings = log.all
@@ -1428,11 +1439,68 @@ class GlucoseRepository(
                     addEvent(HistoryEvent(it.timeMillis, eventType))
                 }
             }
+            if (fresh && shownAlert == null) {
+                evaluateTimelyInsight(clock())
+            }
         }
         notifier.showStatus(_state.value, promote())
         if (added || status.autoMode != prevAutoMode) {
             sharing?.publishNow(_state.value, if (added) "reading" else "auto_mode")
         }
+    }
+
+    /** Dismisses the active home-screen insight card and cancels its notification. */
+    @Synchronized
+    fun dismissActiveInsight() {
+        TimelyInsightsStore.dismiss(appContext)
+        notifier.cancelTimelyInsight()
+        if (_state.value.activeInsight != null) {
+            _state.update { it.copy(activeInsight = null) }
+        }
+    }
+
+    /** Turns opt-out timely insights on or off; turning off clears any active card and notification. */
+    @Synchronized
+    fun setTimelyInsightsEnabled(on: Boolean) {
+        TimelyInsightsStore.setEnabled(appContext, on)
+        if (!on) {
+            notifier.cancelTimelyInsight()
+            if (_state.value.activeInsight != null) {
+                _state.update { it.copy(activeInsight = null) }
+            }
+        }
+    }
+
+    /** Drops an active home-screen insight card once its 24-hour window passes. */
+    @Synchronized
+    fun pruneActiveInsight(now: Long = clock()) {
+        val current = _state.value.activeInsight ?: return
+        if (TimelyInsightsStore.enabled(appContext) && app.steadmo.core.TimelyInsights.isActiveCard(current, now)) return
+        TimelyInsightsStore.dismiss(appContext)
+        _state.update { it.copy(activeInsight = null) }
+    }
+
+    private fun evaluateTimelyInsight(now: Long) {
+        pruneActiveInsight(now)
+        val current = _state.value
+        if (current.followerMode || current.activeInsight != null) return
+        if (!TimelyInsightsStore.enabled(appContext)) return
+        val insight = app.steadmo.core.TimelyInsights.evaluate(
+            readings = current.readings,
+            now = now,
+            zone = zone(),
+            unit = current.unit,
+            treatments = current.treatments,
+            lowConfig = current.lowConfig,
+            highConfig = current.highConfig,
+            trend = current.trend,
+            lastShownAt = TimelyInsightsStore.lastShownAt(appContext),
+            lastShownByKind = TimelyInsightsStore.lastShownByKind(appContext),
+        ) ?: return
+        SteadmoLog.event("insights: showing %s (%s)", insight.kind, insight.title)
+        TimelyInsightsStore.recordShown(appContext, insight)
+        _state.update { it.copy(activeInsight = insight) }
+        notifier.showTimelyInsight(insight)
     }
 
     companion object {

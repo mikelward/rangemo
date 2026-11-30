@@ -139,6 +139,9 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] Weekly report: 7-day trends and recurring issues (overnight lows, time-of-day highs/lows,
       urgent lows, variability, signal gaps, week-over-week change), scheduled Saturday at 11:00
       by default and adjustable in Settings (SPEC.md §4.16).
+- [x] Timely insights: opt-out recurring low/high pattern insights (2–3+ days) surfaced after
+      recovery via quiet notification and dismissible home-screen card, never during an alarm or
+      overnight (SPEC.md §4.16).
 - [ ] Glooko history (boluses, carbs) for the timeline.
 - [ ] Deep links into CamAPS FX's Boost and Ease-off screens, if it ever has them (v1.4
       exposes only its launcher).
