@@ -26,8 +26,9 @@
 - [x] Live Update (Android 16) while out of range: status bar chip with value and arrow,
       promoted card with a ProgressStyle bar on the 2–14 scale (red, green, amber), demoted
       once a reading is back in range.
-- [ ] Play policy check for `POST_PROMOTED_NOTIFICATIONS` before a Play release
-      (maintainer's call).
+- [x] Play policy check for `POST_PROMOTED_NOTIFICATIONS`: no Play declaration
+      (`docs/play-store/README.md`). Android's Live Update guidance calls alerts an
+      inappropriate use, so the system or a phone maker may demote the chip.
 - [x] Setup step to minimize CamAPS FX's "My diabetes info" channel (Silent + Minimize,
       not off: a channel that is off posts nothing to read), opening its channel settings
       with the channel id Rangemo has seen.
@@ -48,8 +49,8 @@
       a meal's carbs, never delivering (SPEC.md §4.6). Mapped from v1.4 screenshots.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
-- [ ] Play policy check for the AccessibilityService API (declaration form, prominent
-      disclosure) before a Play release (maintainer's call).
+- [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):
+      allowed as user-triggered, rule-based automation, with a declaration, disclosure and video.
 
 ## Diagnostics
 
@@ -108,11 +109,11 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
       on a real phone (Stuck high is an alarm now, the maintainer's call).
 - [x] Full-screen urgent low after 5 ignored minutes, over the lock screen, with Treated
       and OK (maintainer's call; SPEC.md §4.8).
-- [ ] Play policy check for the `systemExempted` foreground service that loops alarm
-      sounds (Play Console foreground service declaration) before a Play release.
+- [x] Play policy check for the `systemExempted` foreground service that loops alarm
+      sounds: allowed with the exact-alarm permission; declare it (`docs/play-store/README.md`).
 - [ ] Check on a real phone that an alarm keeps looping when CamAPS FX's alert sounds over it.
-- [ ] Play policy check for `USE_FULL_SCREEN_INTENT` before a Play release (Play grants it
-      by default only to alarm and calling apps).
+- [x] Play policy check for `USE_FULL_SCREEN_INTENT`: not pre-granted (Rangemo isn't an
+      alarm clock), so the home screen's card asking for it is the path Play expects.
 - [x] In-app Settings → Test alerts for each tier (Urgent low, Low, Very high, Stuck high)
       so every alert path can be verified on a phone with Do Not Disturb on and off before
       silencing any CamAPS FX alert.
@@ -173,7 +174,13 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [x] Privacy policy (`docs/PRIVACY.md`).
 - [ ] Host the privacy policy at `https://mikelward.github.io/rangemo/PRIVACY.html` (GitHub
       Pages; a repository setting, maintainer's call).
-- [ ] Check `docs/play-store/README.md`'s answers marked **Check** against Play's policy pages.
+- [x] Check `docs/play-store/README.md`'s answers against Play's policy pages.
+- [ ] CamAPS FX shortcuts disclosure: say it reads Boost and Ease-off timers and confirmed
+      bolus amounts, which stay on the phone, and give it an explicit accept (Play's
+      Accessibility API policy).
+- [ ] A disclosure with an accept step before calendar meals ask for calendar access (Play's
+      Health apps policy counts calendar as health-sensitive).
+- [ ] A privacy policy link in the app (Play's Health apps policy), e.g. in About.
 - [ ] A demo mode with sample readings, so Play's reviewers can see Rangemo without CamAPS FX.
 - [ ] Publish the listing and bundle from CI, as travelmo's `play` workflow does.
 

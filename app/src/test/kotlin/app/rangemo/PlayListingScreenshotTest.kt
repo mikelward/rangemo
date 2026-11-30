@@ -92,7 +92,7 @@ class PlayListingScreenshotTest {
         tagline.draw(canvas)
         canvas.restore()
 
-        bitmap.captureRoboImage(filePath = "$LISTING/feature-graphic.png")
+        writeOpaque(bitmap, "$LISTING/feature-graphic.png")
     }
 
     @Test fun phoneScreenshots() {
@@ -126,11 +126,15 @@ class PlayListingScreenshotTest {
         }
     }
 
-    /** One phone screenshot: a caption over the screen in a phone frame, 1080 × 2160 (Play's 2:1 maximum). */
+    /**
+     * One phone screenshot: a caption over the screen, 1080 × 1920 (9:16, the size Play's
+     * recommendations ask for). Play advises against device frames, so the screen has rounded
+     * corners and an outline and runs off the bottom edge, where every screen here is empty.
+     */
     private fun screenshot(name: String, caption: String, dark: Boolean, content: @Composable () -> Unit) {
         val screen = render(compose, dark, content)
         val width = 1080
-        val height = 2160
+        val height = 1920
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(BACKGROUND)
@@ -143,22 +147,43 @@ class PlayListingScreenshotTest {
         text.draw(canvas)
         canvas.restore()
 
-        // The screen, scaled into a dark bezel; the bezel runs off the bottom edge like a phone
-        // held in frame, so the screen's top is what shows.
-        val screenWidth = 760f
+        // Play advises keeping a caption under 20% of the image.
+        assertTrue("The caption must take under 20% of the height", captionTop + CAPTION_HEIGHT < height * 0.2f)
+        val screenWidth = 800f
         val screenHeight = screenWidth * screen.height / screen.width
-        val bezel = 18f
         val left = (width - screenWidth) / 2
-        val top = captionTop + CAPTION_HEIGHT + 72f
-        val frame = RectF(left - bezel, top - bezel, left + screenWidth + bezel, top + screenHeight + bezel)
-        canvas.drawRoundRect(frame, 72f, 72f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BEZEL })
+        val top = captionTop + CAPTION_HEIGHT + 64f
         val screenRect = RectF(left, top, left + screenWidth, top + screenHeight)
+        val corner = 48f
         canvas.save()
-        canvas.clipPath(Path().apply { addRoundRect(screenRect, 54f, 54f, Path.Direction.CW) })
+        canvas.clipPath(Path().apply { addRoundRect(screenRect, corner, corner, Path.Direction.CW) })
         canvas.drawBitmap(screen, null, screenRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         canvas.restore()
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = OUTLINE
+        }
+        canvas.drawRoundRect(screenRect, corner, corner, outline)
 
-        bitmap.captureRoboImage(filePath = "$LISTING/phone-screenshots/$name.png")
+        writeOpaque(bitmap, "$LISTING/phone-screenshots/$name.png")
+    }
+
+    /**
+     * Play takes the feature graphic and screenshots only as 24-bit PNG, with no alpha channel, so
+     * these are written as RGB rather than through Roborazzi, which keeps alpha. Like Roborazzi, it
+     * writes only with -Proborazzi.test.record=true; the encoding runs every time.
+     */
+    private fun writeOpaque(bitmap: Bitmap, path: String) {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        assertTrue("$path must be opaque", pixels.all { Color.alpha(it) == 255 })
+        val image = java.awt.image.BufferedImage(bitmap.width, bitmap.height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        image.setRGB(0, 0, bitmap.width, bitmap.height, pixels, 0, bitmap.width)
+        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            java.io.File(path).apply { parentFile?.mkdirs() }.writeBytes(png)
+        }
     }
 
     private fun layout(
@@ -193,7 +218,7 @@ class PlayListingScreenshotTest {
         val BACKGROUND = Color.parseColor("#E6F3F5")
         val INK = Color.parseColor("#0A3F47")
         val INK_MUTED = Color.parseColor("#2E5F66")
-        val BEZEL = Color.parseColor("#171717")
+        val OUTLINE = Color.parseColor("#B7D3D8")
 
         const val CAPTION_HEIGHT = 180f
 
