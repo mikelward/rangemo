@@ -226,9 +226,9 @@ action**:
   escalated notifications likewise offer a **Call** action (`ACTION_DIAL`) when a number is
   configured.
 - **Default escalation:** Escalate **Urgent low** if no corrective action is recorded within
-  **5 minutes** (configurable: Immediate, 5 min, 10 min, or Off; Low, Very high, and Stuck
-  high are Off by default and optionally configurable with a delay or Immediate for parents of
-  younger kids).
+  **5 minutes** (configurable: Off, Now, 5m, 10m, 15m) and **Stuck high** after **15 minutes**
+  (configurable: Off, Now, 15m, 30m). Low and Very high are Off by default and optionally
+  configurable with a delay or Now for parents of younger kids.
 - **Corrective actions only:**
   - Urgent low / Low: **Treated** or **Ease-off** (or glucose recovering above threshold).
   - Very high / Stuck high: **Boost** (tapped in Rangemo or observed active in CamAPS FX) or
@@ -299,8 +299,9 @@ sign-off before implementation and before any Google Play release:
 ### Decided
 
 - **Unanswered-alert escalation:** Follower defaults to escalating an Urgent low after 5
-  minutes without a **corrective action** (*Treated* or *Ease-off*; *Boost* or *Bolus* for
-  highs). Dismissing or swiping an alert on Primary does **not** count as a corrective action.
+  minutes and a Stuck high after 15 minutes without a **corrective action** (*Treated* or
+  *Ease-off*; *Boost* or *Bolus* for highs). Dismissing or swiping an alert on Primary does
+  **not** count as a corrective action.
 
 ### Still open (confirm before PR 3 / PR 4)
 

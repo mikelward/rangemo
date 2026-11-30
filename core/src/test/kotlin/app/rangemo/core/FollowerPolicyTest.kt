@@ -50,6 +50,28 @@ class FollowerPolicyTest {
         )
     }
 
+    @Test fun `stuck high defaults to pending for 15 minutes then escalates when no corrective action was taken`() {
+        val snap = snapshot(latestMmol = 12.0, activeAlerts = ActiveAlertState(stuckHighSince = base))
+
+        val at10Min = FollowerEscalationPolicy.evaluate(snap, now = base + 10 * min)
+        assertEquals(
+            FollowerEscalationPolicy.Decision.Pending(EscalationTier.STUCK_HIGH, base, base + 15 * min),
+            at10Min,
+        )
+
+        val at15Min = FollowerEscalationPolicy.evaluate(snap, now = base + 15 * min)
+        assertEquals(
+            FollowerEscalationPolicy.Decision.Escalate(EscalationTier.STUCK_HIGH, base, unansweredMinutes = 15),
+            at15Min,
+        )
+
+        // Explicitly turning Stuck high off suppresses escalation.
+        assertEquals(
+            FollowerEscalationPolicy.Decision.Quiet,
+            FollowerEscalationPolicy.evaluate(snap, now = base + 20 * min, config = FollowerAlertConfig(stuckHighDelayMinutes = null)),
+        )
+    }
+
     @Test fun `Treated or Ease-off cancels urgent low escalation, while Boost or old Treated does not`() {
         val snapTreated = snapshot(
             activeAlerts = ActiveAlertState(urgentLowSince = base),

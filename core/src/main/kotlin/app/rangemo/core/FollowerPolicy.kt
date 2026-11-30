@@ -12,14 +12,15 @@ enum class EscalationTier {
 /**
  * Follower alert delays in minutes (`null` = off, `0` = immediate).
  *
- * Defaults to escalating unanswered Urgent low alerts after 5 minutes (plus
- * immediate Help requests, which are always enabled).
+ * Defaults to escalating unanswered Urgent low alerts after 5 minutes and
+ * Stuck high alerts after 15 minutes (plus immediate Help requests, which
+ * are always enabled).
  */
 data class FollowerAlertConfig(
     val urgentLowDelayMinutes: Int? = DEFAULT_URGENT_LOW_DELAY_MINUTES,
     val lowDelayMinutes: Int? = null,
     val veryHighDelayMinutes: Int? = null,
-    val stuckHighDelayMinutes: Int? = null,
+    val stuckHighDelayMinutes: Int? = DEFAULT_STUCK_HIGH_DELAY_MINUTES,
 ) {
     fun delayMillisFor(tier: EscalationTier): Long? = when (tier) {
         EscalationTier.HELP_REQUESTED -> 0L
@@ -31,6 +32,7 @@ data class FollowerAlertConfig(
 
     companion object {
         const val DEFAULT_URGENT_LOW_DELAY_MINUTES = 5
+        const val DEFAULT_STUCK_HIGH_DELAY_MINUTES = 15
     }
 }
 
