@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
@@ -173,17 +174,45 @@ class AlarmSoundService : Service() {
         if (wanted != playingKey) {
             stopPlaying()
             playingKey = wanted
-            playing = try {
-                sound?.let { AlarmSound.player(this, it, audio) { handler.post { playerFailed() } } }
-            } catch (e: Exception) {
-                RangemoLog.failure(e, "alarm sound: couldn't play the %s sound; retrying at the next check", channel)
-                playingKey = null
-                null
+            val candidates = soundCandidates(channel, sound)
+            var usedFallback = false
+            var started: AutoCloseable? = null
+            for ((index, candidate) in candidates.withIndex()) {
+                try {
+                    started = AlarmSound.player(this, candidate, audio) { handler.post { playerFailed() } }
+                    usedFallback = index > 0
+                    break
+                } catch (e: Exception) {
+                    if (index < candidates.lastIndex) {
+                        RangemoLog.failure(e, "alarm sound: couldn't play %s sound; trying fallback", channel)
+                    } else {
+                        RangemoLog.failure(e, "alarm sound: couldn't play the %s sound; retrying at the next check", channel)
+                    }
+                }
             }
+            playing = started
+            if (candidates.isNotEmpty() && playing == null) playingKey = null
             AlarmSound.playing = playing != null
-            RangemoLog.event("alarm sound: %s for %s", if (playing != null) "looping" else "silent", channel)
+            RangemoLog.event(
+                "alarm sound: %s for %s",
+                when {
+                    playing == null -> "silent"
+                    usedFallback -> "looping fallback"
+                    else -> "looping"
+                },
+                channel,
+            )
         }
         handler.postDelayed(check, AlarmSound.CHECK_MILLIS)
+    }
+
+    private fun soundCandidates(channel: String, configured: Uri?): List<Uri> {
+        if (configured == null) return emptyList()
+        return listOfNotNull(
+            configured,
+            StatusNotifier.defaultAlarmSoundUri(this, channel),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+        ).distinct()
     }
 
     /** The player broke mid-alarm: drop it, so the next check starts a new one and the repeats sound meanwhile. */

@@ -53,14 +53,16 @@ class HighAlertTest {
         assertEquals(NotificationManager.IMPORTANCE_HIGH, veryHigh.importance)
         assertEquals(AudioAttributes.USAGE_ALARM, veryHigh.audioAttributes.usage)
         assertTrue(veryHigh.canBypassDnd())
-        assertEquals("android.resource://${app.packageName}/${R.raw.alert_very_high}", veryHigh.sound.toString())
+        assertEquals("android.resource://${app.packageName}/raw/alert_very_high", veryHigh.sound.toString())
+        assertNull(manager.getNotificationChannel("very_high"))
 
         val high = manager.getNotificationChannel(StatusNotifier.CHANNEL_HIGH)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, high.importance)
         assertEquals(AudioAttributes.USAGE_ALARM, high.audioAttributes.usage)
         assertTrue(high.canBypassDnd())
-        assertEquals("android.resource://${app.packageName}/${R.raw.alert_high}", high.sound.toString())
+        assertEquals("android.resource://${app.packageName}/raw/alert_high", high.sound.toString())
         assertNull(manager.getNotificationChannel("high"))
+        assertNull(manager.getNotificationChannel("high_v2"))
     }
 
     @Test fun `veryHighSilenced reports when the Very high channel is below Default`() {
