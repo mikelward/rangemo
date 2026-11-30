@@ -26,7 +26,11 @@ its own, and the developer receives nothing from it.
 - **Follower sharing.** Your recent readings and events are encrypted on your phone
   (end-to-end, AES-256-GCM) and sent to the relay you set up, where they expire after 48
   hours. Only the follower you invite holds the key; the relay and the developer can't read
-  them. Stop & revoke deletes them at once.
+  them. Your follower's phone keeps up to 90 days of what it receives. Stop & revoke deletes
+  what's on the relay at once, and your follower's phone deletes your history the next time
+  it checks in. The relay remembers the revocation (just a scrambled form of the follower's
+  access key, no data) for 30 days; a phone that checks in later, or a revoke more than 30
+  days after you last shared, can't be reached.
 - **Restaurant arrival** (not in Rangemo from Google Play). To find nearby restaurants without tracking you, Rangemo sends a
   point rounded to about 5.5 km to OpenStreetMap's public Overpass servers
   (`overpass-api.de`, or `overpass.kumi.systems` if that fails) and gets back the eating
@@ -40,7 +44,8 @@ Rangemo has no ads, no analytics and no crash reporting.
 ## Deleting your data
 
 Uninstall Rangemo, or clear its storage in Android's App info, and everything it kept is gone.
-Stop & revoke in sharing settings deletes what's on your relay.
+Stop & revoke in sharing settings deletes what's on your relay, and your followers' copies
+when their phones next check in.
 
 ## Children
 

@@ -914,6 +914,11 @@ internal fun ShareWithFollowerDialog(
                         onClick = { onSetPaused(!state.paused) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(if (state.paused) "Resume sharing" else "Pause sharing") }
+                    Text(
+                        "Stopping deletes your data from the relay, and followers delete your history from their phones when they next check.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedButton(
                         onClick = onStopAndRevoke,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

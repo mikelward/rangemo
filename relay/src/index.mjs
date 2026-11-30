@@ -11,6 +11,11 @@ export const MAX_BODY_BYTES = 32 * 1024;
 export const MIN_BODY_BYTES = 1 + 12 + 16;
 export const MAX_READ_TOKENS = 5;
 export const TTL_MS = 48 * 60 * 60 * 1000;
+// A channel's token hashes (never its data) outlive the 48-hour ciphertext by this long, so a
+// Stop & revoke can still be signaled after a pause; after a revoke, only the read token hashes
+// stay this long, so a follower that checks in can tell "revoked" (410, delete what you have)
+// from "expired" (404, keep it).
+export const REVOKED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const CHANNEL_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const TOKEN_RE = /^[\x21-\x7e]{16,256}$/;
@@ -178,6 +183,11 @@ export default {
 };
 
 const KEY_META = "meta";
+
+// When a channel's metadata is forgotten; a revocation marker's expiresAt is that time.
+function forgetAt(meta) {
+  return meta.revoked ? meta.expiresAt : (meta.forgetAt ?? meta.expiresAt);
+}
 const KEY_BLOB = "blob";
 
 export class ChannelDO {
@@ -201,21 +211,24 @@ export class ChannelDO {
   }
 
   async alarm() {
-    const meta = await this.storage.get(KEY_META);
-    const now = this.now();
-    if (!meta || now >= meta.expiresAt) {
-      await this.storage.deleteAll();
-      return;
-    }
-    await this.storage.setAlarm(meta.expiresAt);
+    const meta = await this.loadActiveMeta(this.now());
+    if (!meta) return;
+    await this.storage.setAlarm(meta.revoked || meta.dataExpired ? forgetAt(meta) : meta.expiresAt);
   }
 
+  // The channel's metadata, or null once forgotten. Past the 48-hour TTL the ciphertext is
+  // deleted and the metadata marked dataExpired, so a later Stop & revoke still leaves a marker.
   async loadActiveMeta(now) {
     const meta = await this.storage.get(KEY_META);
     if (!meta) return null;
-    if (now >= meta.expiresAt) {
+    if (now >= forgetAt(meta)) {
       await this.purge();
       return null;
+    }
+    if (!meta.revoked && !meta.dataExpired && now >= meta.expiresAt) {
+      await this.storage.delete(KEY_BLOB);
+      meta.dataExpired = true;
+      await this.storage.put({ [KEY_META]: meta });
     }
     return meta;
   }
@@ -253,11 +266,12 @@ export class ChannelDO {
     const existing = await this.loadActiveMeta(now);
 
     let readTokenHashes;
+    if (existing?.revoked) return response(410, "Gone");
     if (existing) {
       if (!constantTimeEqual(writeTokenHash, existing.writeTokenHash)) {
         return response(403, "Forbidden");
       }
-      if (seq <= existing.seq) {
+      if (!existing.dataExpired && seq <= existing.seq) {
         return response(409, "Sequence number must increase", {
           ETag: `"${existing.seq}"`,
           "X-Rangemo-Seq": String(existing.seq),
@@ -278,6 +292,7 @@ export class ChannelDO {
       seq,
       updatedAt: now,
       expiresAt,
+      forgetAt: now + REVOKED_TTL_MS,
     };
 
     await this.storage.put({
@@ -308,7 +323,10 @@ export class ChannelDO {
         authorized = true;
       }
     }
+    // Only a follower holding a valid token learns the channel was revoked.
+    if (meta.revoked) return response(authorized ? 410 : 404, authorized ? "Gone" : "Not Found");
     if (!authorized) return response(403, "Forbidden");
+    if (meta.dataExpired) return response(404, "Not Found");
 
     const commonHeaders = {
       ETag: `"${meta.seq}"`,
@@ -335,14 +353,21 @@ export class ChannelDO {
 
     const now = this.now();
     const meta = await this.loadActiveMeta(now);
-    if (!meta) return response(204);
+    if (!meta || meta.revoked) return response(204);
 
     const writeTokenHash = await sha256Hex(writeToken);
     if (!constantTimeEqual(writeTokenHash, meta.writeTokenHash)) {
       return response(403, "Forbidden");
     }
 
+    // Delete the snapshot and write token now; keep only the read token hashes, so followers
+    // learn of the revocation and delete their copies (docs/SHARING.md).
     await this.purge();
+    const expiresAt = now + REVOKED_TTL_MS;
+    await this.storage.put({
+      [KEY_META]: { revoked: true, readTokenHashes: meta.readTokenHashes, expiresAt },
+    });
+    await this.storage.setAlarm(expiresAt);
     return response(204);
   }
 }

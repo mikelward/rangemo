@@ -54,6 +54,8 @@ data class FollowerUiState(
     val lastError: String? = null,
     val consecutiveNetworkFailures: Int = 0,
     val alertConfig: FollowerAlertConfig = FollowerAlertConfig(),
+    /** Set once the person followed stops sharing: their name, or "" if unknown. */
+    val sharingEndedBy: String? = null,
 ) {
     val isFollower: Boolean get() = mode == AppMode.FOLLOWER
     val relayFailing: Boolean get() = isFollower && paired && consecutiveNetworkFailures >= FAILURE_WARNING_THRESHOLD
@@ -151,6 +153,7 @@ class FollowerStore(
         val cleanPhone = patientPhone.trim()
         inMemorySnapshot = null
         prefs.edit()
+            .remove(KEY_SHARING_ENDED_BY)
             .putString(KEY_APP_MODE, AppMode.FOLLOWER.name)
             .putString(KEY_RELAY_URL, invite.relayUrl)
             .putString(KEY_CHANNEL_ID, invite.channelId)
@@ -303,6 +306,12 @@ class FollowerStore(
             .apply()
     }
 
+    /** Remembers that [personName] stopped sharing, to say so until the next pairing. */
+    @Synchronized
+    fun recordSharingEnded(personName: String) {
+        prefs.edit().putString(KEY_SHARING_ENDED_BY, personName).apply()
+    }
+
     @Synchronized
     fun uiState(): FollowerUiState {
         val mode = appMode()
@@ -317,6 +326,7 @@ class FollowerStore(
             lastError = cfg?.lastError,
             consecutiveNetworkFailures = cfg?.consecutiveNetworkFailures ?: 0,
             alertConfig = loadAlertConfig(),
+            sharingEndedBy = if (cfg == null) prefs.getString(KEY_SHARING_ENDED_BY, null) else null,
         )
     }
 
@@ -333,6 +343,7 @@ class FollowerStore(
         private const val KEY_LAST_SEQ = "follower_last_seq"
         private const val KEY_LAST_SUCCESS_AT = "follower_last_success_at"
         private const val KEY_LAST_ERROR = "follower_last_error"
+        private const val KEY_SHARING_ENDED_BY = "follower_sharing_ended_by"
         private const val KEY_MISSES = "follower_misses"
         private const val KEY_NET_FAILURES = "follower_net_failures"
         private const val KEY_SIGNAL_WARN_AT = "follower_signal_warn_at"
