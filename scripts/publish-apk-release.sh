@@ -3,10 +3,11 @@
 # latest, so .../releases/latest/download/rangemo-debug.apk always serves the newest
 # debug APK ("Get latest version" in debug builds; docs/RELEASES.md).
 #
-# Adapted from mikelward/snoozemo's publish-github-release.sh, which publishes an
-# AAB for Play; this one attaches installable APKs instead.
+# Adapted from mikelward/snoozemo's publish-github-release.sh. It attaches the debug APK
+# to install directly and, once release signing is set up, the signed Play bundle to
+# upload to Play; the release build is never published as an installable APK.
 #
-# Needs: GH_TOKEN, HEAD_SHA, DEBUG_APK_PATH; RELEASE_APK_PATH when release signing
+# Needs: GH_TOKEN, HEAD_SHA, DEBUG_APK_PATH; PLAY_AAB_PATH when release signing
 # is set up; and a complete (unshallow) clone, since the versionCode is the commit count.
 set -euo pipefail
 
@@ -31,9 +32,9 @@ fi
 assets=()
 cp "$DEBUG_APK_PATH" "${RUNNER_TEMP}/rangemo-debug.apk"
 assets+=("${RUNNER_TEMP}/rangemo-debug.apk")
-if [ -n "${RELEASE_APK_PATH:-}" ]; then
-  cp "$RELEASE_APK_PATH" "${RUNNER_TEMP}/rangemo.apk"
-  assets+=("${RUNNER_TEMP}/rangemo.apk")
+if [ -n "${PLAY_AAB_PATH:-}" ]; then
+  cp "$PLAY_AAB_PATH" "${RUNNER_TEMP}/rangemo-${code}.aab"
+  assets+=("${RUNNER_TEMP}/rangemo-${code}.aab")
 fi
 
 notes="${RUNNER_TEMP}/release-notes.md"
@@ -42,6 +43,9 @@ notes="${RUNNER_TEMP}/release-notes.md"
   printf 'To install: download rangemo-debug.apk on the phone (or tap Get latest version in Rangemo), open it, '
   printf 'and allow installing from this source when asked. It installs over the previous debug build and keeps '
   printf 'your data. Use at your own risk: see the disclaimer in the app.\n'
+  if [ -n "${PLAY_AAB_PATH:-}" ]; then
+    printf '\nrangemo-%s.aab is the Google Play bundle, for uploading in Play Console; it cannot be installed directly.\n' "$code"
+  fi
 } > "$notes"
 
 if gh release view "$tag" >/dev/null 2>&1; then
@@ -51,4 +55,4 @@ else
   gh release create "$tag" "${assets[@]}" --title "Rangemo ${code}" --notes-file "$notes" \
     --latest --target "$HEAD_SHA"
 fi
-echo "publish-apk-release: ended, published ${tag} with ${#assets[@]} APK(s)"
+echo "publish-apk-release: ended, published ${tag} with ${#assets[@]} file(s)"

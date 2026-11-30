@@ -1,6 +1,6 @@
 name: release
 
-# Every push to main publishes the debug APK (and the signed release APK, once
+# Every push to main publishes the debug APK (and the signed Play bundle, once
 # its secrets exist) as the latest GitHub release (docs/RELEASES.md).
 on:
   push:
@@ -76,23 +76,27 @@ jobs:
           fi
           echo "RELEASE_KEYSTORE_FILE=${RUNNER_TEMP}/release.keystore" >> "${GITHUB_ENV}"
 
-      - name: Build signed release APK
+      # The release goes out only through Play, as the bundle Play App Signing re-signs; no
+      # installable release APK, which would clash with the Play install (docs/RELEASES.md).
+      - name: Build signed Play bundle
         if: env.HAS_RELEASE_KEYSTORE == 'true'
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
-          ./gradlew assembleRelease
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          echo "RELEASE_APK_PATH=app/build/outputs/apk/release/app-release.apk" >> "${GITHUB_ENV}"
+          ./gradlew :app:bundlePlay :app:verifyPlayManifest
+          aab=app/build/outputs/bundle/play/app-play.aab
+          jarsigner -verify "$aab"
+          echo "PLAY_AAB_PATH=$aab" >> "${GITHUB_ENV}"
 
-      - name: Upload APK artifacts
+      - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: rangemo-apks
-          path: app/build/outputs/apk/
+          name: rangemo-builds
+          path: |
+            app/build/outputs/apk/debug/
+            app/build/outputs/bundle/play/
           if-no-files-found: error
 
       - name: Publish release

@@ -15,8 +15,10 @@ pages didn't settle.
 1. **Check the privacy policy loads** at `https://github.com/mikelward/rangemo/blob/main/docs/PRIVACY.md`, the URL
    the listing, Data safety and the app's About all give; Play checks that it does. (GitHub
    Pages would give a tidier URL; change it in all three if you turn it on.)
-2. **Build with `./gradlew :app:bundlePlay`**, not `bundleRelease`: the Play build leaves out
-   restaurant arrival and its location permissions (below).
+2. **Upload the Play bundle**: `rangemo-<versionCode>.aab` from the latest GitHub release, or
+   `./gradlew :app:bundlePlay` (`docs/RELEASES.md`), not `bundleRelease`. It leaves out
+   restaurant arrival and its location permissions (below). When asked, let Google generate the
+   app signing key (Play App Signing), as the sibling apps do.
 3. **Record the demonstration videos** the Accessibility and foreground service declarations
    ask for, on a real phone with CamAPS FX.
 
