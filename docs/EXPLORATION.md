@@ -1,4 +1,4 @@
-# Steadmo: exploration
+# Rangemo: exploration
 
 An Android app that gives someone with type 1 diabetes, using an insulin pump and CGM, one place to see and act on their data.
 
@@ -18,11 +18,11 @@ There is no public API for CamAPS FX or the Ypsopump. The Ypsopump uses heavy
 encryption, and AAPS lists it as not loopable. CamAPS FX holds the pump's
 Bluetooth connection. So:
 
-* Steadmo **reads** data from notifications, xDrip+, cloud APIs and
+* Rangemo **reads** data from notifications, xDrip+, cloud APIs and
   (optionally) the CamAPS screen through an Accessibility service.
-* Steadmo **never delivers insulin**. Bolus, Boost and Ease-off actions open
+* Rangemo **never delivers insulin**. Bolus, Boost and Ease-off actions open
   CamAPS FX on the right screen with the amount ready. You confirm there.
-  Steadmo never automates the confirm tap.
+  Rangemo never automates the confirm tap.
 
 ## Integration routes
 

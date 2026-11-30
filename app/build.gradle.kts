@@ -35,18 +35,18 @@ check(releaseSigningConfigured || releaseVars.all { it == null }) {
 }
 
 /** The newest debug APK; the release workflow attaches it under this fixed name. */
-val latestDebugApkUrl = "https://github.com/mikelward/steadmo/releases/latest/download/steadmo-debug.apk"
+val latestDebugApkUrl = "https://github.com/mikelward/rangemo/releases/latest/download/rangemo-debug.apk"
 
 val commitCount: Int = git("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
 val shortSha: String = git("rev-parse", "--short", "HEAD") ?: "unknown"
 
 android {
-    namespace = "app.steadmo"
+    namespace = "app.rangemo"
     // The SDK the session-start hook installs (.claude/hooks/session-start.sh).
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.steadmo"
+        applicationId = "app.rangemo"
         // Android 15: the CamAPS FX phones in use are current, and it keeps
         // notification-listener and POST_NOTIFICATIONS handling to one path.
         minSdk = 35
@@ -76,17 +76,17 @@ android {
     }
 
     buildTypes {
-        // Debug builds install beside the release (app.steadmo.debug) and carry
+        // Debug builds install beside the release (app.rangemo.debug) and carry
         // the sibling apps' DEBUG badge and label, so the two are easy to tell apart.
         debug {
             applicationIdSuffix = ".debug"
             // Until Play, "Get latest version" downloads the newest debug APK directly.
             buildConfigField("String", "LATEST_DOWNLOAD_URL", "\"$latestDebugApkUrl\"")
             manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher_debug"
-            manifestPlaceholders["appLabel"] = "Steadmo Debug"
+            manifestPlaceholders["appLabel"] = "Rangemo Debug"
         }
         release {
-            buildConfigField("String", "LATEST_DOWNLOAD_URL", "\"https://github.com/mikelward/steadmo/releases\"")
+            buildConfigField("String", "LATEST_DOWNLOAD_URL", "\"https://github.com/mikelward/rangemo/releases\"")
             manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appLabel"] = "@string/app_name"
             isMinifyEnabled = true

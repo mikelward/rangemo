@@ -22,7 +22,7 @@ kover {
         filters {
             excludes {
                 // Generated code, not ours to cover.
-                classes("app.steadmo.R", "app.steadmo.R$*", "app.steadmo.BuildConfig", "*ComposableSingletons*")
+                classes("app.rangemo.R", "app.rangemo.R$*", "app.rangemo.BuildConfig", "*ComposableSingletons*")
             }
         }
     }

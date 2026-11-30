@@ -1,7 +1,7 @@
-# Steadmo
+# Rangemo
 
 **Status:** MVP · **Date:** 2026-11-27 · **Platform:** Android 15+
-**Application ID:** `app.steadmo`
+**Application ID:** `app.rangemo`
 
 One place for someone with type 1 diabetes on an insulin pump and CGM to see glucose, trend
 and loop state, and to act on them quickly. Built first for Ypsopump + Dexcom G7 looped by
@@ -19,15 +19,15 @@ CamAPS FX. The integration research is in `docs/EXPLORATION.md`; mocks are in
 
 ### Non-goals
 
-- Dosing. Steadmo never delivers insulin or confirms anything in CamAPS FX.
+- Dosing. Rangemo never delivers insulin or confirms anything in CamAPS FX.
 - Replacing CamAPS FX or Dexcom alarms.
-- User accounts or a Steadmo-operated multi-tenant cloud server (optional follower sharing uses a bring-your-own end-to-end encrypted relay, `docs/SHARING.md`).
+- User accounts or a Rangemo-operated multi-tenant cloud server (optional follower sharing uses a bring-your-own end-to-end encrypted relay, `docs/SHARING.md`).
 - Wear OS, for the MVP.
 
 ### Disclaimer
 
 On first open, and again whenever its wording changes (`Disclaimer.VERSION`, now 4),
-Steadmo shows a disclaimer: use at your own risk, no warranty, made for the developer's
+Rangemo shows a disclaimer: use at your own risk, no warranty, made for the developer's
 family and not tested for anyone else's circumstances, not a medical device and not
 approved by any regulator; it can be wrong or out of date, its alerts can be late or
 missing, its alerts aim to be actionable and avoid false alarms (which can be unsafe if
@@ -35,13 +35,13 @@ thresholds don't fit you or if you're inexperienced), its trends are its own est
 and optional follower sharing or follower mode depends on the user's chosen relay and network
 connectivity; no treatment decisions from it, keep CamAPS FX and sensor alarms on, and it never doses.
 Continue stays disabled until the user ticks "I have read this and accept the risk"; Leave
-closes the app. The home screen links back to it. If Steadmo ever offers a flow to silence
+closes the app. The home screen links back to it. If Rangemo ever offers a flow to silence
 any CamAPS FX alert, it must show an explicit warning first: that doing so is potentially
-unsafe, not to do it until confirming thresholds fit you, testing CamAPS FX and Steadmo side
-by side, and verifying all low and high alerts work in Steadmo alone; that it is the user's
+unsafe, not to do it until confirming thresholds fit you, testing CamAPS FX and Rangemo side
+by side, and verifying all low and high alerts work in Rangemo alone; that it is the user's
 responsibility to regularly test and update thresholds and settings as their needs,
 treatment, and/or body change; to report any bugs or issues to the developer; and to turn
-CamAPS FX's alerts back on before disabling or uninstalling Steadmo (Android provides no
+CamAPS FX's alerts back on before disabling or uninstalling Rangemo (Android provides no
 uninstall hook to remind the user). The same screen must make it just as easy to open those
 settings again to re-enable CamAPS FX's alerts.
 
@@ -55,15 +55,15 @@ notification and widgets at once.
 
 ### About
 
-⋮ → About shows the version, that Steadmo is a companion display and not a medical device,
-and its licence: Steadmo and every library it uses are Apache 2.0, and the licence text is
+⋮ → About shows the version, that Rangemo is a companion display and not a medical device,
+and its licence: Rangemo and every library it uses are Apache 2.0, and the licence text is
 bundled (`res/raw/license.txt`, a copy of `LICENSE`). A Source code button opens the
 GitHub repository.
 
 ### Appearance
 
 The app follows the system light or dark setting, with Material You colors. Range colors
-(low, in range, high) are the same in both. Every screen's top app bar shows Steadmo's
+(low, in range, high) are the same in both. Every screen's top app bar shows Rangemo's
 Target Ribbon logo in the top left (beside the Back button on child screens).
 
 ## 2. Key decisions
@@ -73,7 +73,7 @@ Target Ribbon logo in the top left (beside the Back button on child screens).
 | D1 | **CamAPS FX is the only source for the MVP** | The Dexcom G7 app can't run alongside CamAPS FX on the same phone, and CamAPS FX already receives the G7's readings. Other sources wait (`TODO.md`). |
 | D2 | **Read, never dose** | No public CamAPS FX or Ypsopump API exists; automating the confirm tap would bypass a medical-device safety step. Actions copy the amount and open CamAPS FX. CamAPS FX shortcuts (§4.6), which the user turns on, also tap through to the meal entry and enter the carbs, or open Boost or Ease-off's dialog: CamAPS FX exposes no screen but its launcher (checked on v1.4), and the user asked for it. They type the carbs in and press no confirm: confirming the carbs, Next and delivering stay manual. |
 | D3 | **Read CamAPS FX's "My diabetes info" notification** with a `NotificationListenerService` | It shows the value, unit, Auto mode state and a trend arrow, updates in real time, and needs no network. It is a custom layout, so its views are inflated and their text read in layout order. |
-| D4 | **Compute the trend in Steadmo** | CamAPS FX draws its arrow as an image, with no text to read. Steadmo fits its own slope to the readings, so the arrow works the same everywhere Steadmo shows it. The CamAPS image is logged so the two can be compared (`TODO.md`). |
+| D4 | **Compute the trend in Rangemo** | CamAPS FX draws its arrow as an image, with no text to read. Rangemo fits its own slope to the readings, so the arrow works the same everywhere Rangemo shows it. The CamAPS image is logged so the two can be compared (`TODO.md`). |
 | D5 | **Logic in a plain-Kotlin `:core`** | Parser, trend and alerts are tested on the JVM without an SDK. |
 
 ## 3. Reading CamAPS FX
@@ -107,7 +107,7 @@ more readings at least 5 minutes apart. Thresholds are the standard CGM ones:
 Arrows are vector drawables, so the same image is the status bar icon, the
 notification's large icon and the in-app arrow. A reading older than 10 minutes greys
 out in the app, and so does an Auto mode report older than 10 minutes, which also says how
-old it is. Steadmo's notification disappears 15 minutes after its reading.
+old it is. Rangemo's notification disappears 15 minutes after its reading.
 
 ### 4.2 Alerts
 
@@ -129,7 +129,7 @@ alerts for the configured low snooze).
 
 ### 4.3 Live Update
 
-On Android 16 and later, Steadmo's status notification becomes a Live Update while the
+On Android 16 and later, Rangemo's status notification becomes a Live Update while the
 latest reading is out of range (below 3.9 or above 10.0) or a "Low soon" alert is
 showing. The status bar chip shows the value (without units, capped at 7 characters so Android
 shows it in full) next to the arrow icon. The promoted card
@@ -141,7 +141,7 @@ status notification shows its end time (e.g. "Boost until 15:30") until it expir
 cancelled. The notification is demoted once a reading is back in range and no low is on the
 way. It needs `POST_PROMOTED_NOTIFICATIONS`; the user can turn it off in Settings. On
 Android 15 or Android 16 devices that don't expose Live Updates settings, the same
-notification posts unpromoted and Steadmo does not prompt for it; on Android 16+
+notification posts unpromoted and Rangemo does not prompt for it; on Android 16+
 devices that expose Live Update settings, a dismissible home-screen card offers to open them.
 
 ### 4.5 Home screen widget
@@ -155,7 +155,7 @@ A resizable widget, from 2x1 to a full page (4x5 by default):
 - From about 320 dp tall: Boost, Ease-off, 20 g, 40 g, 45 g and Other. They open CamAPS
   FX through a UI-less activity, which copies the meal amount first, as the app's buttons
   do.
-- Before the disclaimer is accepted, it only offers to open Steadmo.
+- Before the disclaimer is accepted, it only offers to open Rangemo.
 
 It redraws on each new reading, and once more 10 minutes later (or when an active Boost or
 Ease-off timer ends) so stale values grey out and expired modes clear without waiting for
@@ -163,16 +163,16 @@ the system's 30-minute refresh.
 
 ### 4.6 CamAPS FX shortcuts
 
-CamAPS FX opens only at its launch screen, so Steadmo's buttons can't open its meal,
+CamAPS FX opens only at its launch screen, so Rangemo's buttons can't open its meal,
 Boost or Ease-off screens directly. With CamAPS FX shortcuts on, an accessibility service
 does the navigation, from the app's buttons and the widget's, and reads active Boost or
 Ease-off countdowns from CamAPS FX's home screen:
 
-- Off until the user turns on "Steadmo CamAPS FX shortcuts" in Android's Accessibility
+- Off until the user turns on "Rangemo CamAPS FX shortcuts" in Android's Accessibility
   settings. Until then, or until they tap Not now, a home screen card suggests it. ⋮ → Settings → CamAPS FX shortcuts explains what they do and their risks first, and
   links there.
 - The service sees CamAPS FX's packages only (its config's `packageNames`), and can't
-  perform gestures. It taps or types only within 20 seconds of a Steadmo button, only while
+  perform gestures. It taps or types only within 20 seconds of a Rangemo button, only while
   CamAPS FX is the app in front (it never reads another app's screen), and only on views
   that are on screen.
 - `CamapsTask` in `:core` decides each step from the screen's views. In CamAPS FX v1.4
@@ -187,12 +187,12 @@ Ease-off countdowns from CamAPS FX's home screen:
   - Boost or Ease-off: the home tab if needed, then the button reading exactly "Boost" or
     "Ease-off", which opens CamAPS FX's own dialog for the user to set and confirm. If
     Boost or Ease-off is already running on CamAPS FX's home screen (showing its countdown
-    and a Cancel button), Steadmo never taps Cancel; it leaves CamAPS FX open on its home
+    and a Cancel button), Rangemo never taps Cancel; it leaves CamAPS FX open on its home
     screen and tells the user in a toast.
 - Active Boost / Ease-off state: CamAPS FX's notification still says "Auto mode On" while
   Boost or Ease-off is running. Whenever CamAPS FX's home screen is visible,
   `CamapsModeReader` in `:core` reads the active mode and `HH:MM:SS` countdown once, caches
-  `(mode, endsAt)` on-device, and displays the live remaining time on Steadmo's home screen
+  `(mode, endsAt)` on-device, and displays the live remaining time on Rangemo's home screen
   and bug report, and the end time ("Boost until 15:30") on the status notification and
   widget. It clears automatically when `endsAt` passes or as soon as CamAPS FX's home
   screen shows the inactive Boost/Ease-off buttons again.
@@ -222,8 +222,8 @@ Ease-off countdowns from CamAPS FX's home screen:
 ### 4.7 Signal loss
 
 Separate from glucose out of range: when no reading has come from CamAPS FX for 15
-minutes (three missed readings), Steadmo posts "No glucose for 15 min" on the alerts
-channel. The cause can be the sensor's signal, Bluetooth, CamAPS FX itself, or Steadmo's
+minutes (three missed readings), Rangemo posts "No glucose for 15 min" on the alerts
+channel. The cause can be the sensor's signal, Bluetooth, CamAPS FX itself, or Rangemo's
 notification access; when access is off, the warning says so. It repeats every 30 minutes
 for 2 hours, and the next reading clears it. Each reading sets an inexact alarm, allowed
 while idle, for 15 minutes later; the app re-arms it on start. It adds to CamAPS FX's
@@ -238,18 +238,18 @@ notifications are off.
 - **Urgent low**: below the configured threshold (default 3.0 mmol/L / 54 mg/dL, configurable
   from 2.8 to 4.0 in 0.1 mmol/L steps), under the sensor's range, or at or below the Low
   threshold and projected below Urgent low within 20 minutes (e.g. 3.5 trending down).
-  Each fresh reading sounds Steadmo's urgent low alarm on its "Urgent low" channel: a bundled
+  Each fresh reading sounds Rangemo's urgent low alarm on its "Urgent low" channel: a bundled
   three-note descending C-major chime (`G5 → E5 → C5`) with alarm usage and the alarm
   category, so Do Not Disturb lets it through wherever it lets alarms through, and insistent,
   so it loops until Treated, Ease-off or Help, or until swiped away. Android stops a
   notification's own sound for good when any other notification plays one (CamAPS FX's own
   alerts often arrive seconds later), so while an Urgent low, Low, Very high or Stuck high alarm is
-  showing, Steadmo loops the alarm channel's sound itself (as the user set it; none if
+  showing, Rangemo loops the alarm channel's sound itself (as the user set it; none if
   silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
   notification then sounds once itself, and a quiet "Alarm sounding" notification shows
   while the loop runs. A partial wake lock keeps it going with the screen off. The loop stops once no alarm is showing. As a backup (no exact-alarm
-  permission, or the service can't start), Steadmo posts each unanswered alarm again every
+  permission, or the service can't start), Rangemo posts each unanswered alarm again every
   30 seconds, which starts its sound again; it keeps the
   alarm's original expiry, and stops once it's answered, swiped away or expired. With
   "Alarms & reminders" allowed the repeat is an alarm clock alarm, which Doze never holds
@@ -290,17 +290,17 @@ notifications are off.
 
 ### 4.9 Launcher shortcuts
 
-A long press on Steadmo's icon offers 20 g, 40 g, 45 g and Boost. They run through the
+A long press on Rangemo's icon offers 20 g, 40 g, 45 g and Boost. They run through the
 widget's UI-less activity, so they behave exactly like the widget's buttons: copy the
 grams, open CamAPS FX (straight to the screen with CamAPS FX shortcuts on), and open
-Steadmo instead until the disclaimer is accepted. They are published as dynamic shortcuts
+Rangemo instead until the disclaimer is accepted. They are published as dynamic shortcuts
 on start, so they follow the debug build's package.
 
 ### 4.10 Treated
 
 Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status notification
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
-"Treated". It records a hypo treatment in Steadmo only (CamAPS FX doesn't hear of it), kept
+"Treated". It records a hypo treatment in Rangemo only (CamAPS FX doesn't hear of it), kept
 for 90 days:
 - a vertical dashed red marker line behind the glucose dots with a bottom tick (and
   compact "Treated" label on the app graph; §4.21); treatments within 15 minutes share one
@@ -315,7 +315,7 @@ for 90 days:
   15 minutes so the expected CGM lag while fast-acting carbs absorb does not re-alarm;
 - rise alerts (rising fast, high soon) hold off for 45 minutes, since the treatment
   explains the rise;
-- 15 minutes later, Steadmo rechecks: if glucose is still urgently low, Urgent low fires
+- 15 minutes later, Rangemo rechecks: if glucose is still urgently low, Urgent low fires
   again; if still below the Low threshold without visibly rising, Low fires again; if back at
   or above it or visibly rising (`↗`/`↑`/`⇈`), it stays quiet; if readings are stale or
   missing, it posts "Recheck your glucose".
@@ -325,7 +325,7 @@ for 90 days:
 - **Glucose**: the value and unit as its label, the trend and age ("Rising · 3 min ago") as
   its subtitle, and the trend arrow as its icon. It redraws each time the shade opens, so
   the age is current. Over 10 minutes old, or before the first reading, it shows no value
-  and is unavailable (greyed). Tapping opens Steadmo.
+  and is unavailable (greyed). Tapping opens Rangemo.
 - **Meal**: like the Other button, opens CamAPS FX's carbs box (with CamAPS FX shortcuts on)
   through the widget's UI-less activity, so the disclaimer gate applies.
 
@@ -333,12 +333,12 @@ for 90 days:
 
 The notification listener also sees Deliveroo, Uber Eats, Just Eat (and Menulog) and
 DoorDash. When one says the rider is nearby (nearly there, around the corner, approaching,
-arriving or minutes away under 5 minutes) and not that the food has arrived, Steadmo posts "Food
+arriving or minutes away under 5 minutes) and not that the food has arrived, Rangemo posts "Food
 nearly here" on a Reminders channel, with Bolus, which opens CamAPS FX's carbs box like
 Other. "On its way", "picked up" or "out for delivery" don't prompt: the maintainer wants
 the prompt when the rider is close, not when the order sets off. At most one per app per
 hour, only for posts under 15 minutes old (not old ones replayed on reconnect); it expires
-after 45 minutes. It is for a pre-bolus only: Steadmo doesn't try to detect unannounced
+after 45 minutes. It is for a pre-bolus only: Rangemo doesn't try to detect unannounced
 meals from a rise. What the delivery app says is never stored or logged; the last one is
 kept in memory for a bug report the user sends.
 
@@ -347,7 +347,7 @@ kept in memory for a bug report the user sends.
 The notification listener also sees OpenTable, Resy, SevenRooms, TheFork and Tock (package
 names to be confirmed from bug reports). When one says the table is ready, you've checked
 in, or the booking is now or within 15 minutes, and not that it was cancelled, changed or
-is about a past meal, Steadmo posts "Time to eat" on the Reminders channel with Bolus,
+is about a past meal, Rangemo posts "Time to eat" on the Reminders channel with Bolus,
 which opens CamAPS FX's carbs box like Other. Reminders the day before or hours ahead
 don't prompt. It shares the delivery prompts' rules (§4.12): at most one per app per hour,
 only for posts under 15 minutes old, expiring after 45 minutes, and what the app says is
@@ -357,7 +357,7 @@ location-based arrival prompt, which stays in TODO.)
 ### 4.20 Back in range
 
 After a low that sounded Low or Urgent low (§4.8), or that the user marked Treated (§4.10)
-while below Low, Steadmo posts "Back in range: 4.4 mmol/L" once, on the first fresh reading
+while below Low, Rangemo posts "Back in range: 4.4 mmol/L" once, on the first fresh reading
 at or above the configured Low threshold that isn't visibly falling (`↘`/`↓`/`⇊`; with no
 trend yet, it waits for one). It's good news, not an alarm: its own "Back in range" channel
 plays a soft bundled chord (`F5 + A5 + C6` struck together) once on the notification stream
@@ -404,9 +404,9 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
 Off by default (Primary mode only; suspended automatically in Follower mode). Turning on
 **Restaurant arrival** in ⋮ → Settings → Meal reminder shows a prominent disclosure explaining
 background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
-`ACCESS_BACKGROUND_LOCATION` so checks run when Steadmo is closed).
+`ACCESS_BACKGROUND_LOCATION` so checks run when Rangemo is closed).
 
-- **Offline 3-area cache**: Steadmo downloads named eating venues (`restaurant`, `cafe`,
+- **Offline 3-area cache**: Rangemo downloads named eating venues (`restaurant`, `cafe`,
   `fast_food`, `pub`, `food_court`, `biergarten`) within a 10 km radius of a coarse
   grid-snapped center (`0.05°` ≈ 5.5 km) using compact 5-column OpenStreetMap Overpass CSV
   (`~250 KB` gzipped even in central London, `$0/mo`, no API key, over cellular or Wi-Fi once
@@ -417,13 +417,13 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
   up to 60 nearest non-ignored restaurants as `DWELL` geofences (65 m radius, configurable 5–30 min
   dwell, default 15 min) plus one `EXIT` bubble (65 m–1.5 km, kept inside the 60-venue coverage
   radius) that re-centers the 60 nearest venues as you move, paired with `PASSIVE_PROVIDER`
-  updates. On devices without Play Services (or if geofencing is unavailable), Steadmo falls back
+  updates. On devices without Play Services (or if geofencing is unavailable), Rangemo falls back
   automatically to balanced-power `LocationManager` updates with 45-minute background-tolerant
   gap windows.
-- **Stopped-only downloads and retries**: outside cached areas, Steadmo monitors a single 500 m
+- **Stopped-only downloads and retries**: outside cached areas, Rangemo monitors a single 500 m
   `EXIT` + `DWELL` (1-minute) bubble (or 150 m stationary fixes in fallback mode) so highway and
   train travel makes zero downloads and zero retries — moving cancels any pending download. Once
-  you stop for at least 1 minute outside cached areas, Steadmo downloads that single snapped
+  you stop for at least 1 minute outside cached areas, Rangemo downloads that single snapped
   area, immediately arms geofences around your latest position, and checks your latest position
   (never an earlier spot you walked past). If Overpass is unreachable, retries happen only while
   stopped (5, 10, 20 min backoff) or on your next stop.
@@ -444,7 +444,7 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
 ### 4.15 Navigation
 
 ⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
-In debug builds, Steadmo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
+In debug builds, Rangemo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
 Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts, CamAPS FX alerts (§1) and Test alerts (§4.17), each with its current value, and each opens its dialog.
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
@@ -453,7 +453,7 @@ Dialog content scrolls when it doesn't fit.
 ### 4.16 Weekly report
 
 Once a week (on by default, Saturday at 11:00 local time; ⋮ → Settings → Weekly report turns
-it off or changes the day and time), Steadmo computes a 7-day summary on the device from the
+it off or changes the day and time), Rangemo computes a 7-day summary on the device from the
 90 days of stored readings and posts a notification on the Reminders channel with the headline
 stats and top issues. Tapping it opens the Weekly report screen (also reachable from ⋮ → Weekly
 report). The report shows time in range, low, very low (< 3.0 mmol/L), high, average glucose,
@@ -490,7 +490,7 @@ glucose is currently low so the Treated button stays front and center).
 ### 4.17 Reliability
 
 To keep readings, alerts and reminders running across Doze, reboots, app updates and long
-stretches without opening Steadmo:
+stretches without opening Rangemo:
 
 - **Reboot and update recovery**: `BootReceiver` listens for `BOOT_COMPLETED` and
   `MY_PACKAGE_REPLACED` (`RECEIVE_BOOT_COMPLETED`) and immediately re-arms all alarms
@@ -503,13 +503,13 @@ stretches without opening Steadmo:
   values grey out on time without consuming the Doze allow-while-idle quota needed by
   `SignalWatch`; `SignalWatch` also refreshes widgets when signal loss fires.
 - **Listener auto-rebind**: when the 15-minute signal-loss check fires and notification
-  access is still granted but `CamapsListener` is disconnected, Steadmo requests a rebind
+  access is still granted but `CamapsListener` is disconnected, Rangemo requests a rebind
   before posting the warning.
 - **Test alerts**: ⋮ → Settings → Test alerts opens a dialog to fire a test notification for
   each alert tier — Urgent low, Low, Very high, and Stuck high — on its real channel and
   sound using its own test notification ID (without touching real alarm acknowledgement
   state) so sound, vibration and Do Not Disturb can be verified on a real phone.
-- **Home screen checks**: Steadmo surfaces cards at the top of the home screen with an
+- **Home screen checks**: Rangemo surfaces cards at the top of the home screen with an
   amber warning border and exclamation triangle when something could silence or delay
   alerts, each linking straight to the relevant Android settings page (when two or more
   are active, they collapse into a single expandable banner at the top so warnings stay
@@ -582,7 +582,7 @@ stretches without opening Steadmo:
 - ⋮ → Settings → Alert messages lets you customize the prompt text on the five main glucose
   alarms (**1st high alert**, **2nd high alert**, **Very high**, **Low**, and **Urgent low**,
   also shown on the full-screen Urgent low screen) while keeping reading values, arrows,
-  durations, Boost times and swipe-snooze hints intact; leaving a field blank restores Steadmo's
+  durations, Boost times and swipe-snooze hints intact; leaving a field blank restores Rangemo's
   default wording.
 - Both add to CamAPS FX's and the sensor's own high alarms and never replace them.
 
@@ -590,23 +590,23 @@ stretches without opening Steadmo:
 
 Scheduled meal reminder rules, each with a time of day, days of the week, and on/off switch
 (one rule on by default at 18:00 every day; ⋮ → Settings → Meal reminder adds, edits, toggles
-or removes rules). At each matching time, Steadmo posts "Time to bolus for your meal?" on the
+or removes rules). At each matching time, Rangemo posts "Time to bolus for your meal?" on the
 Reminders channel, with Bolus (CamAPS FX's carbs box, like Other), In 30 min and In 60 min.
 Its alarms go off while the phone is idle.
 With "Alarms & reminders" (`SCHEDULE_EXACT_ALARM`, which the user grants) they're on time;
 without it they're inexact, and Android may deliver them up to an hour late. While it's not
 allowed, the Meal reminder dialog says so, with Allow. Granting it re-arms the reminders, a
 pending snooze and a pending recheck.
-Revoking it stops Steadmo and cancels its exact alarms, so app start restores the scheduled and
+Revoking it stops Rangemo and cancels its exact alarms, so app start restores the scheduled and
 calendar reminders, a pending snooze (if under 2 hours overdue) and a pending recheck. The signal-loss check and the recheck after Treated use exact alarms too when
-allowed. Steadmo doesn't use `USE_EXACT_ALARM`, which Play keeps for alarm clock and calendar
+allowed. Rangemo doesn't use `USE_EXACT_ALARM`, which Play keeps for alarm clock and calendar
 apps. App start re-arms the soonest scheduled alarm,
 each reminder sets the next, and a time zone or clock change sets it again, so each rule
 stays at its local time. Turning off or removing all scheduled rules cancels any snooze and clears a shown reminder.
 
 ### 4.14 Calendar meals
 
-Off until turned on in ⋮ → Settings → Meal reminder, which asks for calendar access. Steadmo reads the
+Off until turned on in ⋮ → Settings → Meal reminder, which asks for calendar access. Rangemo reads the
 next day's events, on the device, for timed events named for a meal (breakfast, brunch,
 lunch, dinner, supper, meal) or a restaurant booking (reservation, restaurant, "table for
 N"), which Gmail adds from booking emails. It skips events you've declined, cancelled
@@ -624,8 +624,8 @@ the daily reminder is on.
 
 ### 4.4 CamAPS FX's notification
 
-Steadmo reads CamAPS FX's "My diabetes info" notification, so the user keeps it on but can
-minimize it (Silent, then Minimize) to avoid seeing glucose twice. Steadmo knows the
+Rangemo reads CamAPS FX's "My diabetes info" notification, so the user keeps it on but can
+minimize it (Silent, then Minimize) to avoid seeing glucose twice. Rangemo knows the
 channel's importance from the listener's ranking and shows a "Minimize CamAPS FX's
 notification" card, with a button to that channel's settings, until it is minimized.
 
@@ -639,11 +639,11 @@ network requests until turned on):
 - **Follower sharing** (`docs/SHARING.md`): snapshots (including the last 24 hours of readings
   and primary/CamAPS FX events) are encrypted end-to-end with AES-256-GCM before upload to the
   user's own HTTPS relay (48-hour TTL, deletable immediately via Stop & revoke), and all tokens,
-  keys and invite links are kept out of `SteadmoLog` and bug reports.
+  keys and invite links are kept out of `RangemoLog` and bug reports.
 - **Restaurant arrival prompts** (§4.22): downloads a 10 km list of public OpenStreetMap
   eating venues around a coarse grid-snapped area (`~5.5 km` spacing) only when stopped
   outside the 3 cached areas, sending no exact coordinates, travel routes, visit timestamps
-  or glucose; coordinates and venue names are kept out of `SteadmoLog` and bug reports.
+  or glucose; coordinates and venue names are kept out of `RangemoLog` and bug reports.
 
 Debug builds also check GitHub's latest release tag (`HEAD .../releases/latest`) on app open,
 sending no glucose or user data. CamAPS FX shortcuts reads CamAPS FX's screens only (for
@@ -653,9 +653,9 @@ report, or CSV history export the user saves or shares themselves (§6, §4.16, 
 
 ## 6. Debug log and bug reports
 
-Steadmo uses the shared `mikelward/androidlog` log, as the sibling apps do:
+Rangemo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 
-- `SteadmoLog` records each step: the listener connecting, each CamAPS FX post and what
+- `RangemoLog` records each step: the listener connecting, each CamAPS FX post and what
   was parsed from it, readings added or dropped, the trend, alerts shown, held back or
   cleared, the status notification and Live Update, and the CamAPS FX buttons. Lines go to
   logcat and to a file in the app's cache, which keeps earlier runs. A crash is recorded
@@ -675,7 +675,7 @@ Steadmo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
 `AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
-`FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `SteadmoLog`. `:app`:
+`FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.
 `relay/`: optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay
 (`docs/SHARING.md`).

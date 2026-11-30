@@ -13,10 +13,10 @@
 - [x] Follow the system light or dark setting.
 - [x] Try on a real phone: check the parsed text and the arrow against CamAPS FX's own.
 - [ ] Map CamAPS FX's arrow image (logged as a pixel hash) to `TrendArrow`, and show
-      both if they disagree. Low priority: on the maintainer's phone Steadmo's arrow has
+      both if they disagree. Low priority: on the maintainer's phone Rangemo's arrow has
       matched CamAPS FX's so far.
 - [x] Read Boost and Ease-off state: CamAPS FX's notification still says "Auto mode On",
-      so Steadmo reads the active mode and countdown from CamAPS FX's home screen when
+      so Rangemo reads the active mode and countdown from CamAPS FX's home screen when
       CamAPS FX shortcuts are on, caches the end time locally, and displays it on the home
       screen, status notification, widget and bug report.
 - [x] Persist alert repeat times across process restarts.
@@ -30,8 +30,8 @@
       (maintainer's call).
 - [x] Setup step to minimize CamAPS FX's "My diabetes info" channel (Silent + Minimize,
       not off: a channel that is off posts nothing to read), opening its channel settings
-      with the channel id Steadmo has seen.
-- [x] "Treated" on low alerts and the urgent low alarm: recorded in Steadmo only (not
+      with the channel id Rangemo has seen.
+- [x] "Treated" on low alerts and the urgent low alarm: recorded in Rangemo only (not
       CamAPS FX), marked on the graph, holds off rise alerts for 45 minutes, and reminds you
       to recheck after 15 minutes (SPEC.md §4.10).
 
@@ -40,8 +40,8 @@
 - [x] Display units setting: mmol/L or mg/dL (⋮ → Settings → Units).
 - [ ] Bolus progress: if CamAPS FX shows a notification while a bolus is delivering,
       mirror its progress as a Live Update (check on a real phone first).
-- [x] Launcher shortcuts: 20 g, 40 g, 45 g and Boost on a long press of Steadmo's icon.
-- [x] Quick Settings tiles: Glucose (value, unit, trend, age; opens Steadmo) and Meal (opens
+- [x] Launcher shortcuts: 20 g, 40 g, 45 g and Boost on a long press of Rangemo's icon.
+- [x] Quick Settings tiles: Glucose (value, unit, trend, age; opens Rangemo) and Meal (opens
       CamAPS FX's carbs box, like Other) (SPEC.md §4.11).
 - [x] CamAPS FX shortcuts: an accessibility service, limited to CamAPS FX, that takes the
       meal, Boost and Ease-off buttons (app and widget) to their CamAPS FX screens and types
@@ -59,23 +59,23 @@
       the share sheet (clipboard fallback).
 - [x] Add androidlog to the weekly Gradle update batch, as the sibling apps do.
 
-## Phase 2b: Steadmo as the alerting app (to consider)
+## Phase 2b: Rangemo as the alerting app (to consider)
 
-Goal: alerts come from Steadmo's own logic, without double alarms, and never weaker than
+Goal: alerts come from Rangemo's own logic, without double alarms, and never weaker than
 CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisions.
 
 - [x] Settings → CamAPS FX alerts dialog showing the explicit safety warning first
       (keep authoritative alarms on; potentially unsafe to silence; confirm thresholds and
       test side-by-side first; regularly retest as needs/treatment/body change; report bugs;
-      re-enable before disabling or uninstalling Steadmo) with one-tap buttons in the same
+      re-enable before disabling or uninstalling Rangemo) with one-tap buttons in the same
       place to open CamAPS FX's notification settings or CamAPS FX itself to adjust or
       re-enable alerts (`SPEC.md` §1).
 - [ ] Decide which CamAPS FX high and low alerts (if any) can safely be silenced after
       real-phone side-by-side testing, and which must always stay on. An urgent low must
-      always reach the user, from CamAPS FX or Steadmo, even if Steadmo is killed or loses
+      always reach the user, from CamAPS FX or Rangemo, even if Rangemo is killed or loses
       notification access.
 - [x] Signal loss: warn when no glucose has come from CamAPS FX for 15 minutes (sensor,
-      Bluetooth, CamAPS FX, or Steadmo's notification access), repeating every 30 minutes
+      Bluetooth, CamAPS FX, or Rangemo's notification access), repeating every 30 minutes
       for 2 hours (SPEC.md §4.7).
 - [x] Say so in the app when notifications are off or the Alerts channel is set below
       Default, with a button to its settings.
@@ -194,11 +194,11 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
   Very high.
 - Launcher shortcuts are 20 g, 40 g, 45 g and Boost: launchers show about four, so Ease-off
   and Other stay on the widget and in the app.
-- About lists the licence once (Apache 2.0 covers Steadmo and all its libraries) rather
+- About lists the licence once (Apache 2.0 covers Rangemo and all its libraries) rather
   than adding a licence-listing library; add one if a non-Apache dependency arrives.
 - "Treated" snoozes both Low and Urgent low for 15 minutes, holds off rise alerts for
   45 minutes, and rechecks at 15 minutes (re-alerting only if still low without visibly
-  rising, or if readings are stale); it is Steadmo's own note, kept for 14 days, and not
+  rising, or if readings are stale); it is Rangemo's own note, kept for 14 days, and not
   sent to CamAPS FX.
 - The urgent low alarm takes over the screen after 5 minutes without OK or Treated.
 - Delivery prompts go on a new Reminders channel (default importance), at most one per app

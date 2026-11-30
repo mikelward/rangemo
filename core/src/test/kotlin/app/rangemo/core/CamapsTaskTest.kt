@@ -1,0 +1,370 @@
+package app.rangemo.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CamapsTaskTest {
+    private fun screen(vararg children: ScreenNode) = ScreenNode(className = "FrameLayout", children = children.toList())
+    private fun button(text: String, id: String? = null) = ScreenNode(text = text, viewId = id, clickable = true)
+    private fun field(hint: String? = null, id: String? = null) = ScreenNode(hint = hint, viewId = id, editable = true)
+    private fun label(text: String) = ScreenNode(text = text)
+    private fun row(vararg children: ScreenNode) = ScreenNode(className = "LinearLayout", children = children.toList())
+
+    private val home = screen(label("Auto mode"), button("Boost"), button("Ease-off"), button("Bolus"))
+    private val mealForm = screen(
+        row(label("Carbohydrates (g)"), field()),
+        row(label("Insulin (U)"), field()),
+        button("Deliver"),
+    )
+
+    @Test fun `types the grams into a form and leaves the rest to the user`() {
+        val fill = CamapsTask(CamapsGoal.Meal(61), startedAt = 0)
+        assertEquals(CamapsStep.Fill(listOf(0, 1), "61"), fill.next(mealForm, now = 1_000))
+        assertTrue(fill.finished)
+        assertEquals(CamapsStep.Wait, fill.next(mealForm, now = 2_000))
+    }
+
+    @Test fun `finds the field by its own hint or id`() {
+        assertEquals(listOf(listOf(1)), CamapsTask.carbFields(screen(label("Meal"), field(hint = "Carbs"))))
+        assertEquals(listOf(listOf(0)), CamapsTask.carbFields(screen(field(id = "pkg:id/meal_grams"), field(id = "pkg:id/note"))))
+    }
+
+    @Test fun `never takes a field about insulin`() {
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(screen(row(label("Meal bolus (U)"), field()))))
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(screen(field(hint = "Carbs"), label("units"))))
+    }
+
+    @Test fun `a label shared by two fields marks neither`() {
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(screen(label("Carbs"), field(), field())))
+    }
+
+    @Test fun `gives up when two fields look like carbs`() {
+        val fill = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val step = fill.next(screen(field(hint = "Carbs"), field(hint = "Meal")), now = 0)
+        assertEquals(CamapsStep.GiveUp("2 fields look like carbs"), step)
+        assertTrue(fill.finished)
+    }
+
+    @Test fun `taps through to the meal screen, best match first`() {
+        val fill = CamapsTask(CamapsGoal.Meal(40), startedAt = 0)
+        val menu = screen(button("History"), button("Bolus"), button("Meal"))
+        assertEquals(CamapsStep.Tap(listOf(2), "Meal"), fill.next(menu, now = 0))
+        assertEquals(CamapsStep.Tap(listOf(1), "Bolus"), fill.next(menu, now = 100))
+        assertEquals(CamapsStep.Fill(listOf(0, 1), "40"), fill.next(mealForm, now = 200))
+    }
+
+    @Test fun `reads a button's label from its children and id`() {
+        val icon = ScreenNode(clickable = true, viewId = "pkg:id/btn_bolus", children = listOf(ScreenNode(description = "icon")))
+        assertEquals(listOf(listOf(0) to "icon btn_bolus"), CamapsTask.buttons(screen(icon)))
+        val calculator = ScreenNode(clickable = true, children = listOf(label("Bolus calculator")))
+        assertEquals(listOf(listOf(0) to "Bolus calculator"), CamapsTask.buttons(screen(calculator)))
+    }
+
+    @Test fun `never taps anything that confirms, doses or changes a setting`() {
+        val dangerous = listOf(
+            "Deliver bolus", "Confirm bolus", "Start bolus", "OK", "Boost", "Ease-off", "Stop insulin",
+            "Bolus settings", "Meal: save", "Next", "Bolus 2 units", "Auto mode",
+            "Bolus 2U", "Bolus 2.5", "2 U bolus", "Give bolus", "Bolus now", "Inject", "Insulin",
+            "Small meal size", "Very large meal size",
+        )
+        dangerous.forEach { text ->
+            assertEquals(text, emptyList<Pair<List<Int>, String>>(), CamapsTask.buttons(screen(button(text))))
+        }
+        assertEquals(emptyList<Pair<List<Int>, String>>(), CamapsTask.buttons(screen(label("Bolus"), field(hint = "Bolus"))))
+    }
+
+    @Test fun `never taps on a form, even one with a meal button`() {
+        val fill = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val form = screen(row(label("Insulin"), field()), button("Meal"))
+        assertEquals(CamapsStep.GiveUp("a form with no field for carbs"), fill.next(form, now = 0))
+    }
+
+    @Test fun `taps each button once, then at most three`() {
+        val fill = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val menu = screen(button("Meal"))
+        assertTrue(fill.next(menu, 0) is CamapsStep.Tap)
+        assertEquals(CamapsStep.Wait, fill.next(menu, 10))
+        assertFalse(fill.finished)
+
+        val many = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        listOf("Meal", "Carbs", "Bolus").forEach { assertTrue(many.next(screen(button(it)), 0) is CamapsStep.Tap) }
+        assertEquals(CamapsStep.GiveUp("not there after 3 taps"), many.next(screen(button("Bolus calculator")), 0))
+    }
+
+    @Test fun `gives up after the timeout`() {
+        val fill = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        assertEquals(CamapsStep.Wait, fill.next(home.copy(children = emptyList()), CamapsTask.TIMEOUT_MILLIS))
+        assertEquals(CamapsStep.GiveUp("not there within 20 s"), fill.next(home, CamapsTask.TIMEOUT_MILLIS + 1))
+    }
+
+    @Test fun `logs the screen's structure with every digit masked`() {
+        val node = ScreenNode(
+            className = "android.widget.FrameLayout",
+            children = listOf(
+                ScreenNode(text = "6.4\nmmol/L", viewId = "pkg:id/bg"),
+                ScreenNode(description = "Bolus 2U", hint = "Carbs 45", clickable = true, editable = true),
+            ),
+        )
+        assertEquals(
+            "FrameLayout\n  #bg \"#.# mmol/L\"\n  [Bolus #U] {Carbs ##} clickable editable\n",
+            node.describe(),
+        )
+    }
+
+    // CamAPS FX v1.4, from the maintainer's phone: home, the meal tab, and the
+    // Carbohydrates dialog its Carbs cell opens.
+    private fun tab() = ScreenNode(className = "androidx.appcompat.app.ActionBar.Tab", clickable = true,
+        children = listOf(ScreenNode(className = "android.widget.ImageView")))
+    private val tabs = row(tab(), tab(), tab())
+    private val camapsHome = screen(
+        ScreenNode(description = "Open navigation drawer", clickable = true), label("CamAPS FX"), tabs,
+        label("5.8"), label("mmol/L"), button("Boost"), button("Ease-off"),
+        row(label("Auto mode"), label("On"), ScreenNode(className = "android.widget.Switch", clickable = true)),
+    )
+    private val camapsMeal = screen(
+        label("CamAPS FX"), tabs, label("Meal size"),
+        ScreenNode(className = "android.widget.SeekBar", clickable = true, description = "Meal size"),
+        row(
+            row(label("Glucose"), label("mmol/L")), button("5.8"), label("="), label("0.0"),
+            row(label("Carbs"), label("g CHO")), button("---"), label("="), label("0.0"),
+        ),
+        label("0.0"), label("Total Units"), button("Cancel"), button("Next"),
+    )
+    private val camapsDialog = screen(
+        label("Carbohydrates"), ScreenNode(description = "Close", clickable = true),
+        row(field(hint = "Value")), label("g CHO"), button("Cancel"), button("Confirm"),
+    )
+
+    // CamAPS FX v1.4 (1.4(195).101) as the maintainer's phone reported it in a bug report:
+    // labeled tabs, the current one not clickable, and a flat meal screen.
+    private fun desc(d: String, clickable: Boolean = true) = ScreenNode(className = "LinearLayout", description = d, clickable = clickable)
+    private fun realTabs(current: Int) = ScreenNode(
+        className = "HorizontalScrollView",
+        children = listOf("Home", "Bolus calculator", "Calibration").mapIndexed { i, d -> desc(d, clickable = i != current) },
+    )
+    private val realHome = screen(
+        ScreenNode(className = "ImageButton", description = "Open options", clickable = true), label("CamAPS FX"),
+        ScreenNode(className = "DrawerLayout", children = listOf(ScreenNode(children = listOf(
+            realTabs(0),
+            ScreenNode(className = "FrameLayout", children = listOf(
+                label("8.3"), label("mmol/L"), label("Boost"), label("01:23:45"),
+                ScreenNode(className = "ImageButton", description = "Cancel", clickable = true),
+                ScreenNode(className = "android.widget.Switch", clickable = true), label("Auto mode"), label("On"),
+            )),
+        )))),
+    )
+    private fun realMeal(carbs: String) = screen(
+        ScreenNode(className = "ImageButton", description = "Open options", clickable = true), label("CamAPS FX"),
+        ScreenNode(className = "DrawerLayout", children = listOf(ScreenNode(children = listOf(
+            realTabs(1),
+            ScreenNode(className = "ImageButton", description = "Help", clickable = true),
+            label("Meal size"),
+            ScreenNode(className = "LinearLayout", clickable = true, viewId = "pkg:id/2131297020", children = listOf(ScreenNode(description = "Small meal size"))),
+            ScreenNode(className = "LinearLayout", clickable = true, viewId = "pkg:id/2131297017", children = listOf(ScreenNode(description = "Medium meal size"))),
+            ScreenNode(className = "LinearLayout", clickable = true, viewId = "pkg:id/2131297016", children = listOf(ScreenNode(description = "Large meal size"))),
+            ScreenNode(className = "LinearLayout", clickable = true, viewId = "pkg:id/2131297021", children = listOf(ScreenNode(description = "Very large meal size"))),
+            ScreenNode(className = "android.widget.SeekBar"),
+            label("Glucose"), label("mmol/L"), ScreenNode(hint = "8.3", clickable = true, viewId = "pkg:id/2131296433"),
+            label("="), label("0.0"), label("("), label("-0.4"), label(")"),
+            label("Carbs"), label("g CHO"), ScreenNode(text = carbs, clickable = true, viewId = "pkg:id/2131296421"),
+            label("="), label("0.0"), label("0.0"), label("Total Units"),
+            ScreenNode(className = "RelativeLayout", clickable = true, children = listOf(ScreenNode(description = "Back"), label("Cancel"))),
+            ScreenNode(className = "RelativeLayout", clickable = true, children = listOf(label("Next"), ScreenNode(description = "Next"))),
+        )))),
+    )
+
+    @Test fun `CamAPS FX v1_4 as reported - Bolus calculator tab, then the Carbs cell, never a meal size`() {
+        for (carbs in listOf("---", "40")) {
+            val fill = CamapsTask(CamapsGoal.Meal(45), startedAt = 0)
+            assertEquals(CamapsStep.Tap(listOf(2, 0, 0, 1), "Bolus calculator"), fill.next(realHome, 0))
+            assertEquals(carbs, CamapsStep.Tap(listOf(2, 0, 18), "Carbs g CHO $carbs 2131296421"), fill.next(realMeal(carbs), 100))
+        }
+        val labels = CamapsTask.buttons(realMeal("---")).map { it.second }
+        assertTrue(labels.toString(), labels.none { "size" in it })
+        // Other gets to the same cell.
+        val entry = CamapsTask(CamapsGoal.MealEntry, startedAt = 0)
+        entry.next(realHome, 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 18), "Carbs g CHO --- 2131296421"), entry.next(realMeal("---"), 100))
+        // A named viewId on the value cell must not hide its preceding Carbs label.
+        val named = screen(row(label("Carbs"), label("g CHO"), ScreenNode(text = "---", clickable = true, viewId = "pkg:id/value")))
+        assertEquals(listOf(listOf(0, 2) to "Carbs g CHO --- value"), CamapsTask.buttons(named))
+    }
+
+    @Test fun `CamAPS FX v1_4 - meal tab, Carbs cell, then types and leaves Confirm`() {
+        val fill = CamapsTask(CamapsGoal.Meal(45), startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 1), "tab 2 of 3"), fill.next(camapsHome, 0))
+        assertEquals(CamapsStep.Tap(listOf(4, 5), "Carbs g CHO ---"), fill.next(camapsMeal, 100))
+        assertEquals(CamapsStep.Fill(listOf(2, 0), "45"), fill.next(camapsDialog, 200))
+        assertTrue(fill.finished)
+    }
+
+    private fun typed(text: String) = camapsDialog.copy(
+        children = camapsDialog.children.toMutableList().also { it[2] = row(field(hint = "Value").copy(text = text)) },
+    )
+
+    @Test fun `prefill only - never taps Confirm, whatever the grams`() {
+        for (grams in listOf(20, 60, 61)) {
+            val fill = CamapsTask(CamapsGoal.Meal(grams), startedAt = 0)
+            assertEquals(CamapsStep.Fill(listOf(2, 0), "$grams"), fill.next(camapsDialog, 0))
+            assertTrue(fill.finished)
+            assertTrue(fill.entered)
+            assertEquals(CamapsStep.Wait, fill.next(typed("$grams"), 10))
+            assertEquals(CamapsStep.Wait, fill.next(camapsDialog, 20))
+        }
+    }
+
+    @Test fun `finds the Carbs cell by its label, whatever value it shows`() {
+        for (value in listOf("---", "40", "40 g", "40g", "12.5 g")) {
+            val meal = camapsMeal.copy(
+                children = camapsMeal.children.toMutableList().also { children ->
+                    val cells = children[4]
+                    children[4] = cells.copy(children = cells.children.toMutableList().also { it[5] = button(value) })
+                },
+            )
+            val fill = CamapsTask(CamapsGoal.Meal(45), startedAt = 0)
+            assertEquals(value, CamapsStep.Tap(listOf(4, 5), "Carbs g CHO $value"), fill.next(meal, 0))
+        }
+        // A dose cell is never one, whatever label is beside it.
+        val dose = screen(row(label("Carbs"), button("2.5 U")))
+        assertEquals(emptyList<Pair<List<Int>, String>>(), CamapsTask.buttons(dose))
+    }
+
+    @Test fun `never taps a slider or switch, or a tab once labeled`() {
+        assertEquals(emptyList<Pair<List<Int>, String>>(), CamapsTask.buttons(camapsHome))
+        val labeled = screen(row(tab(), tab().copy(description = "Meal"), tab()))
+        assertEquals(null, CamapsTask.tab(labeled, 1))
+        assertEquals(null, CamapsTask.tab(screen(row(tab(), tab())), 1))
+    }
+
+    @Test fun `a one-field dialog counts only if nothing on it is about insulin`() {
+        val units = camapsDialog.copy(children = camapsDialog.children + label("Total Units"))
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(units))
+        val doseId = screen(label("Carbohydrates"), row(field(id = "pkg:id/insulin_dose")))
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(doseId))
+        val glucose = screen(label("Glucose"), row(field(hint = "Value")), label("mmol/L"))
+        assertEquals(emptyList<List<Int>>(), CamapsTask.carbFields(glucose))
+    }
+
+    @Test fun `Boost taps the home screen's Boost button and stops there`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(5), "Boost"), boost.next(camapsHome, 0))
+        assertTrue(boost.finished)
+        assertEquals(CamapsStep.Wait, boost.next(camapsHome, 10))
+        assertEquals(CamapsStep.Tap(listOf(6), "Ease-off"), CamapsTask(CamapsGoal.EASE_OFF, 0).next(camapsHome, 0))
+    }
+
+    @Test fun `Boost goes home from another tab first`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(1, 0), "tab 1 of 3"), boost.next(camapsMeal.copy(children = camapsMeal.children.take(3)), 0))
+        assertEquals(CamapsStep.Tap(listOf(5), "Boost"), boost.next(camapsHome, 100))
+    }
+
+    @Test fun `Boost never taps a button that only mentions it, or on a form`() {
+        val stop = screen(button("Stop Boost"), button("Boost settings"))
+        assertEquals(CamapsStep.Wait, CamapsTask(CamapsGoal.BOOST, 0).next(stop, 0))
+        assertEquals(
+            CamapsStep.GiveUp("2 buttons read Boost"),
+            CamapsTask(CamapsGoal.BOOST, 0).next(screen(button("Boost"), button("Boost")), 0),
+        )
+        assertEquals(
+            CamapsStep.GiveUp("a form, not the home screen"),
+            CamapsTask(CamapsGoal.EASE_OFF, 0).next(camapsDialog, 0),
+        )
+    }
+
+    @Test fun `Boost never taps on a dialog, whose Boost button would start it`() {
+        val dialog = screen(label("Boost for 2 hours?"), button("Cancel"), button("Boost"))
+        assertEquals(CamapsStep.GiveUp("a dialog, not the home screen"), CamapsTask(CamapsGoal.BOOST, 0).next(dialog, 0))
+    }
+
+    @Test fun `Boost and Ease-off stop cleanly when Boost is already active and never tap Cancel`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Done("Boost is already on"), boost.next(realHome, 100))
+        assertTrue(boost.finished)
+
+        val easeOff = CamapsTask(CamapsGoal.EASE_OFF, startedAt = 0)
+        assertEquals(
+            CamapsStep.Done("Boost is active — cancel it in CamAPS FX first"),
+            easeOff.next(realHome, 100),
+        )
+        assertTrue(easeOff.finished)
+    }
+
+    @Test fun `Boost taps the labeled Home tab on CamAPS FX v1_4 when on Bolus calculator`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 0, 0), "Home"), boost.next(realMeal("---"), 0))
+        assertFalse(boost.finished)
+        assertEquals(CamapsStep.Done("Boost is already on"), boost.next(realHome, 100))
+        assertTrue(boost.finished)
+    }
+
+    @Test fun `Other goes to the meal entry and stops, typing nothing`() {
+        val entry = CamapsTask(CamapsGoal.MealEntry, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 1), "tab 2 of 3"), entry.next(camapsHome, 0))
+        assertEquals(CamapsStep.Tap(listOf(4, 5), "Carbs g CHO ---"), entry.next(camapsMeal, 100))
+        assertEquals(CamapsStep.Done("the carbs field is open"), entry.next(camapsDialog, 200))
+        assertTrue(entry.finished)
+        assertEquals(
+            CamapsStep.GiveUp("a form with no field for carbs"),
+            CamapsTask(CamapsGoal.MealEntry, 0).next(screen(row(label("Insulin"), field())), 0),
+        )
+        assertEquals("meal-entry", RepeatGuard.key(CamapsGoal.MealEntry))
+    }
+
+    @Test fun `retries a failed tap after backoff and gives up once retries are exhausted`() {
+        val meal = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val first = meal.next(realHome, now = 350) as CamapsStep.Tap
+        assertEquals("Bolus calculator", first.label)
+        assertTrue(meal.onActionFailed(first, now = 350))
+        // Bursts of content-changed events during the backoff window wait instead of burning retries.
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = 351))
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = 350 + CamapsTask.RETRY_DELAY_MILLIS - 1))
+        // Once backoff elapses, the same button is offered again.
+        val retry = meal.next(realHome, now = 350 + CamapsTask.RETRY_DELAY_MILLIS) as CamapsStep.Tap
+        assertEquals("Bolus calculator", retry.label)
+        assertFalse(meal.finished)
+
+        // Exhausting all retries marks the task finished.
+        var t = 350 + CamapsTask.RETRY_DELAY_MILLIS
+        repeat(CamapsTask.MAX_ACTION_RETRIES - 1) {
+            assertTrue(meal.onActionFailed(retry, now = t))
+            t += CamapsTask.RETRY_DELAY_MILLIS
+            assertEquals(retry, meal.next(realHome, now = t))
+        }
+        assertFalse(meal.onActionFailed(retry, now = t))
+        assertTrue(meal.finished)
+        assertEquals(CamapsStep.Wait, meal.next(realHome, now = t + CamapsTask.RETRY_DELAY_MILLIS))
+    }
+
+    @Test fun `retries a failed mode tap and a failed fill, resetting retries per step`() {
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        val tapBoost = boost.next(camapsHome, now = 100) as CamapsStep.Tap
+        assertTrue(boost.finished)
+        assertTrue(boost.onActionFailed(tapBoost, now = 100))
+        assertFalse(boost.finished)
+        assertEquals(tapBoost, boost.next(camapsHome, now = 100 + CamapsTask.RETRY_DELAY_MILLIS))
+        assertTrue(boost.finished)
+
+        val meal = CamapsTask(CamapsGoal.Meal(20), startedAt = 0)
+        val tapTab = meal.next(realHome, now = 100) as CamapsStep.Tap
+        // Fail the tab tap 3 times, then succeed on the 4th attempt.
+        var t = 100L
+        repeat(CamapsTask.MAX_ACTION_RETRIES) {
+            assertTrue(meal.onActionFailed(tapTab, now = t))
+            t += CamapsTask.RETRY_DELAY_MILLIS
+            assertEquals(tapTab, meal.next(realHome, now = t))
+        }
+        // Typing on the dialog still gets its own retries, and entered stays false while failing.
+        val fill = meal.next(camapsDialog, now = t + 100) as CamapsStep.Fill
+        assertTrue(meal.entered)
+        assertTrue(meal.onActionFailed(fill, now = t + 100))
+        assertFalse(meal.entered)
+        assertFalse(meal.finished)
+        val retryFill = meal.next(camapsDialog, now = t + 100 + CamapsTask.RETRY_DELAY_MILLIS) as CamapsStep.Fill
+        assertEquals(fill, retryFill)
+        assertTrue(meal.entered)
+        assertFalse(meal.onActionFailed(CamapsStep.Wait, now = t + 100))
+    }
+}

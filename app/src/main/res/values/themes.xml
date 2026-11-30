@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Follows the system light or dark setting: values-night holds the dark parent. -->
-    <style name="Theme.Steadmo" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Rangemo" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

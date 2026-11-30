@@ -1,10 +1,10 @@
 ---
 trigger: always_on
 alwaysApply: true
-last_modified: 2026-11-27
+last_modified: 2026-11-30
 ---
 
-# Steadmo
+# Rangemo
 
 An Android app (Kotlin, Compose) for someone with type 1 diabetes on CamAPS FX: one place
 for glucose, trend and loop state, with quick ways into CamAPS FX to act on them. `SPEC.md`
@@ -126,7 +126,7 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
 
 ### Principles, in order
 
-1. Never dose. Bolus, Boost and Ease-off are set and confirmed in CamAPS FX. Steadmo opens
+1. Never dose. Bolus, Boost and Ease-off are set and confirmed in CamAPS FX. Rangemo opens
    it; CamAPS FX shortcuts may tap through to the meal entry and type the carbs in (prefill
    only), or open Boost or Ease-off's dialog, but never tap Confirm, Next, deliver, start
    Boost or Ease-off, or change a setting (`SPEC.md` §4.6).
@@ -141,7 +141,7 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
   are tested against captured notification text. Android code stays thin.
 - **Privacy**. Glucose data never leaves the device. Anything new leaving it is a
   product decision.
-- **Medical safety**. Steadmo is a companion display, not a medical device. CamAPS FX
+- **Medical safety**. Rangemo is a companion display, not a medical device. CamAPS FX
   and Dexcom alarms stay authoritative; never suggest turning them off.
 - **Play policy questions**. Permissions (notification access especially), foreground
   services and Data Safety go to the user with the policy text, even on autopilot.
@@ -154,7 +154,7 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
   on any difference. Light and dark for every screen.
 - **UI**. 4dp grid, short copy, standard Material icons. Trend arrows use the seven
   standard CGM arrows (`SPEC.md` §4).
-- **Logging**. Through `SteadmoLog` (mikelward/androidlog), never `android.util.Log`:
+- **Logging**. Through `RangemoLog` (mikelward/androidlog), never `android.util.Log`:
   a format string plus arguments, one line per decision, with the reason. Every catch logs
   with `failure(e, ...)`.
 - **Units**. mmol/L first; mg/dL is converted on the way in.

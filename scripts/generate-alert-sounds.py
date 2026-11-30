@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesizes Steadmo's bundled alert tones into app/src/main/res/raw/."""
+"""Synthesizes Rangemo's bundled alert tones into app/src/main/res/raw/."""
 
 import math
 import pathlib

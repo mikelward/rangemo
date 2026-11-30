@@ -29,7 +29,7 @@ fi
 
 # The hook's record: when it started, how it ended, and the SDK tools' own
 # output, kept where it outlasts the session's terminal.
-log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/steadmo"
+log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/rangemo"
 mkdir -p "$log_dir"
 LOG="$log_dir/session-start.log"
 log() { printf '%s session-start: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG" >&2; }
