@@ -444,9 +444,14 @@ fun HomeScreen(
                         }
                     }
                 } else {
+                    val endedBy = followerState.sharingEndedBy
                     SetupCard(
-                        "Follow someone",
-                        "Paste an invite link from the person you're following to see their glucose and unanswered urgent alerts.",
+                        if (endedBy == null) "Follow someone" else "${endedBy.ifBlank { "They" }} stopped sharing",
+                        if (endedBy == null) {
+                            "Paste an invite link from the person you're following to see their glucose and unanswered urgent alerts."
+                        } else {
+                            "Their readings and events are deleted from this phone. Paste a new invite link to follow again."
+                        },
                         "Paste invite link",
                         onOpenFollowerSettings,
                     )

@@ -73,6 +73,8 @@ sealed interface SyncPublishResult {
 sealed interface SyncFetchResult {
     data class Updated(val snapshot: SharedSnapshot) : SyncFetchResult
     data object Unchanged : SyncFetchResult
+    /** The person stopped sharing (Stop & revoke): the follower deletes what it has of theirs. */
+    data object Revoked : SyncFetchResult
     data class Failed(val reason: String, val retryable: Boolean = true) : SyncFetchResult
 }
 

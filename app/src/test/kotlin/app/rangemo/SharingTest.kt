@@ -239,6 +239,10 @@ class SharingTest {
             assertFalse((client.fetch(null) as SyncFetchResult.Failed).retryable)
             assertFalse((client.deleteChannel() as SyncPublishResult.Failed).retryable)
 
+            // A revoked channel (Stop & revoke) tells the follower to delete its copy.
+            overrideStatus = 410
+            assertEquals(SyncFetchResult.Revoked, client.fetch(null))
+
             overrideStatus = 503
             assertTrue((client.publish(snap1.copy(seq = 2)) as SyncPublishResult.Failed).retryable)
             assertTrue((client.fetch(null) as SyncFetchResult.Failed).retryable)

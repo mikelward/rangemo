@@ -61,9 +61,9 @@ Any HTTPS server implementing these three endpoints works with Rangemo:
 
 | Endpoint | Auth | Request / Response |
 |---|---|---|
-| `PUT /v1/channels/{channelId}` | `Authorization: Bearer <writeToken>` | Headers: `X-Rangemo-Seq: <positive integer>`, `X-Rangemo-Read-Tokens: <1..5 comma-separated lowercase SHA-256 hex hashes>` (required on creation, optional on update). Body: 29 B – 32 KB ciphertext. Returns `204` (`ETag: "<seq>"`), `409` if `seq` did not increase, `403` on wrong token, `413` if over 32 KB. Stores SHA-256 token hashes only and expires the channel after 48 hours. |
-| `GET /v1/channels/{channelId}` | `Authorization: Bearer <readToken>` | Optional `If-None-Match: "<seq>"` → `304 Not Modified`. Otherwise `200 OK` (`application/octet-stream`) with `ETag: "<seq>"`, `X-Rangemo-Seq`, `X-Rangemo-Updated-At`, `Cache-Control: no-store`. Returns `404` if missing or expired, `403` on wrong token. |
-| `DELETE /v1/channels/{channelId}` | `Authorization: Bearer <writeToken>` | Immediately deletes channel state and tokens. Idempotent `204`, or `403` on wrong token. |
+| `PUT /v1/channels/{channelId}` | `Authorization: Bearer <writeToken>` | Headers: `X-Rangemo-Seq: <positive integer>`, `X-Rangemo-Read-Tokens: <1..5 comma-separated lowercase SHA-256 hex hashes>` (required on creation, optional on update). Body: 29 B – 32 KB ciphertext. Returns `204` (`ETag: "<seq>"`), `409` if `seq` did not increase, `403` on wrong token, `413` if over 32 KB. Stores SHA-256 token hashes only. Deletes the ciphertext 48 hours after the last write and the token hashes 30 days after it, so a later revoke can still reach followers; the owner can resume with any `seq` in between. |
+| `GET /v1/channels/{channelId}` | `Authorization: Bearer <readToken>` | Optional `If-None-Match: "<seq>"` → `304 Not Modified`. Otherwise `200 OK` (`application/octet-stream`) with `ETag: "<seq>"`, `X-Rangemo-Seq`, `X-Rangemo-Updated-At`, `Cache-Control: no-store`. Returns `404` if missing or expired, `410` if revoked (to a valid read token), `403` on wrong token. |
+| `DELETE /v1/channels/{channelId}` | `Authorization: Bearer <writeToken>` | Immediately deletes the ciphertext and write token, keeping only the read token hashes for 30 days as a revocation marker: a follower's `GET` then returns `410 Gone` (it deletes its copy of the history), anyone else's `404`, and `PUT` `410`. Idempotent `204`, or `403` on wrong token. |
 
 ## Running tests
 

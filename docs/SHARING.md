@@ -123,7 +123,7 @@ Any server implementing these three HTTPS endpoints works with Rangemo:
 |---|---|---|
 | `PUT /v1/channels/{channelId}` | `Bearer <writeToken>` | Creates channel on first write (storing `SHA-256` of `writeToken` and `readToken`s) or overwrites latest ciphertext blob + `seq` + `updatedAt`. Enforces 32 KB max body and 48-hour TTL. |
 | `GET /v1/channels/{channelId}` | `Bearer <readToken>` | Returns latest ciphertext blob + `seq` (or `304 Not Modified` when `If-None-Match` matches `seq`). |
-| `DELETE /v1/channels/{channelId}` | `Bearer <writeToken>` | Immediately deletes channel state and tokens (revocation). |
+| `DELETE /v1/channels/{channelId}` | `Bearer <writeToken>` | Immediately deletes the ciphertext and write token (revocation), keeping only the read token hashes for 30 days so a follower's `GET` gets `410 Gone` and deletes its copy; anyone else gets `404`. |
 
 The relay logs no request bodies, no auth headers, and no client IPs beyond platform defaults.
 
@@ -152,7 +152,13 @@ The relay logs no request bodies, no auth headers, and no client IPs beyond plat
    *(Using the URL fragment `#` ensures keys never appear in HTTP server logs if tapped in a
    browser.)*
 3. Shows last successful upload time and any error, with **Pause sharing** and **Stop &
-   revoke** (`DELETE` on the relay + wipe local keys).
+   revoke** (`DELETE` on the relay + wipe local keys). Followers that check in within 30 days
+   get `410 Gone`, delete the person's readings and events and pairing, and say "<name>
+   stopped sharing" on the home screen (maintainer's decision, 2026-11-30). The relay keeps a
+   channel's token hashes (never its data) for 30 days after the last upload, so a revoke after
+   a pause still leaves the marker. A 404 (ciphertext expired after 48 hours unused, or an
+   older relay without the marker) keeps the follower's copy, since the person may simply be
+   offline.
 
 ### Follower phone (onboarding or `⋮ → Settings → Mode`)
 

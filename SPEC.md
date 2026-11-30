@@ -386,7 +386,8 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
   events travel inside the existing E2EE `SharedSnapshot` (`docs/SHARING.md`) and merge
   without duplicates into the follower's 90-day local history alongside follower-local
   escalations, dismissals, and signal loss. Switching between Primary and Follower (or
-  pairing with a new person) clears `files/events.csv` alongside `files/readings.csv`.
+  pairing with a new person) clears `files/events.csv` alongside `files/readings.csv`, and
+  so does the person's Stop & revoke, once the follower next checks in (`docs/SHARING.md`).
 - **Chart markers (Primary and Follower)**: the 3-hour chart on the home screen and widget
   draws color-coded vertical dashed lines behind the glucose dots (plus bottom ticks, and
   compact non-overlapping labels on the app chart) for therapy and treatment events in the

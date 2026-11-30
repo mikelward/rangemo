@@ -151,6 +151,10 @@ class E2eeRelayClient(
                     RangemoLog.warning("sharing: channel %s not found or expired (HTTP 404)", redactedChannel)
                     SyncFetchResult.Failed("Channel not found or expired", retryable = false)
                 }
+                410 -> {
+                    RangemoLog.event("sharing: channel %s was revoked by its owner (HTTP 410)", redactedChannel)
+                    SyncFetchResult.Revoked
+                }
                 401, 403 -> {
                     RangemoLog.warning("sharing: relay rejected read token for %s (HTTP %s)", redactedChannel, code)
                     SyncFetchResult.Failed("Invite revoked or invalid (HTTP $code)", retryable = false)

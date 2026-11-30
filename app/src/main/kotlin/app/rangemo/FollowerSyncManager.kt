@@ -142,16 +142,21 @@ class FollowerSyncManager(
     fun stopFollowing() {
         synchronized(stateLock) {
             RangemoLog.event("follower: stopped following")
-            pairingGeneration.incrementAndGet()
-            _activeEscalation.value = null
-            lastRecordedEscalation = null
-            cancelPollAlarm()
-            notifier.cancelFollowerEscalations()
-            notifier.cancelSignalLoss()
-            store.clearFollower()
-            repository.setFollowerMode(follower = true, personName = null, clearReadings = true)
+            clearFollowing()
             _uiState.value = store.uiState()
         }
+    }
+
+    /** Forgets the person followed and deletes their readings and events; call with [stateLock] held. */
+    private fun clearFollowing() {
+        pairingGeneration.incrementAndGet()
+        _activeEscalation.value = null
+        lastRecordedEscalation = null
+        cancelPollAlarm()
+        notifier.cancelFollowerEscalations()
+        notifier.cancelSignalLoss()
+        store.clearFollower()
+        repository.setFollowerMode(follower = true, personName = null, clearReadings = true)
     }
 
     fun setPersonDetails(name: String, phone: String) {
@@ -260,6 +265,14 @@ class FollowerSyncManager(
                 is SyncFetchResult.Failed -> {
                     store.recordFailure(result.reason)
                     repository.pruneActiveMode(now = now, redrawStatus = true)
+                }
+                SyncFetchResult.Revoked -> {
+                    // They stopped sharing: delete their readings and events from this phone too.
+                    RangemoLog.event("follower: sharing was revoked; deleting their history from this phone")
+                    clearFollowing()
+                    store.recordSharingEnded(currentName.orEmpty())
+                    _uiState.value = store.uiState()
+                    return
                 }
             }
             evaluateAndSchedule(now, expectedGeneration)

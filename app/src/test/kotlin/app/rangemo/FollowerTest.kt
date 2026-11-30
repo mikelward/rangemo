@@ -112,6 +112,47 @@ class FollowerTest {
         assertNull(store.loadCachedSnapshot())
     }
 
+    @Test fun `when they stop sharing, the follower deletes their history and says so until the next pairing`() {
+        val base = 1_700_000_000_000L
+        var fetchResult: SyncFetchResult = SyncFetchResult.Updated(
+            SharedSnapshot(seq = 1L, publishedAt = base, readings = listOf(Reading(base, 6.2)), autoMode = "On", statusTime = base),
+        )
+        val store = FollowerStore(context, InMemorySecretProtector())
+        val notifier = StatusNotifier(context) { base }
+        val repo = GlucoseRepository(context, notifier, directExecutor, clock = { base })
+        val manager = FollowerSyncManager(
+            context = context,
+            store = store,
+            repository = repo,
+            notifier = notifier,
+            executor = directExecutor,
+            clock = { base },
+            batteryUnrestricted = { true },
+            sourceFactory = { SyncSource { fetchResult } },
+        )
+        assertTrue(manager.pair(sampleInvite().toUri(), "Alex", "").isSuccess)
+        assertNotNull(repo.state.value.latest)
+
+        // A relay outage or 48-hour expiry keeps what the follower has.
+        fetchResult = SyncFetchResult.Failed("Channel not found or expired", retryable = false)
+        manager.pollBlocking()
+        assertNotNull(repo.state.value.latest)
+        assertTrue(manager.uiState.value.paired)
+
+        fetchResult = SyncFetchResult.Revoked
+        manager.pollBlocking()
+        assertNull(repo.state.value.latest)
+        assertTrue(repo.state.value.readings.isEmpty())
+        assertFalse(manager.uiState.value.paired)
+        assertTrue(manager.isFollowerMode())
+        assertEquals("Alex", manager.uiState.value.sharingEndedBy)
+        assertNull(store.loadFollower())
+
+        fetchResult = SyncFetchResult.Unchanged
+        assertTrue(manager.pair(sampleInvite().toUri(), "Sam", "").isSuccess)
+        assertNull(manager.uiState.value.sharingEndedBy)
+    }
+
     @Test fun `FollowerSyncManager polls, escalates unanswered urgent lows even offline, handles Help, and clears on dismiss or recovery`() {
         shadowOf(context.applicationContext as RangemoApp)
             .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -409,6 +450,27 @@ class FollowerTest {
         }
         compose.onNodeWithText("Paste invite link").performScrollTo().performClick()
         assertTrue(openedFollower)
+    }
+
+    @Test fun `HomeScreen says when the person followed stopped sharing`() {
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                HomeScreen(
+                    state = GlucoseState(followerMode = true),
+                    listenerAllowed = false,
+                    notificationsAllowed = true,
+                    onAllowListener = {},
+                    onAllowNotifications = {},
+                    onOpenCamaps = {},
+                    onMeal = {},
+                    followerState = FollowerUiState(mode = AppMode.FOLLOWER, paired = false, sharingEndedBy = "Alex"),
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Alex stopped sharing").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("deleted from this phone", substring = true).assertIsDisplayed()
     }
 
     @Test fun `Follower mode guards WidgetActionActivity, MealTileService, and Primary receivers`() {

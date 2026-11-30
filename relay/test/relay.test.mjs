@@ -6,6 +6,7 @@ import worker, {
   MAX_READ_TOKENS,
   MIN_BODY_BYTES,
   TTL_MS,
+  REVOKED_TTL_MS,
   constantTimeEqual,
   matchesIfNoneMatch,
   parseBearerToken,
@@ -31,6 +32,10 @@ class FakeStorage {
     for (const [k, v] of Object.entries(entries)) {
       this.map.set(k, v instanceof Uint8Array ? new Uint8Array(v) : structuredClone(v));
     }
+  }
+
+  async delete(key) {
+    return this.map.delete(key);
   }
 
   async deleteAll() {
@@ -228,18 +233,32 @@ describe("relay worker and ChannelDO", () => {
     assert.equal(get2.headers.get("ETag"), '"2"');
     assert.deepEqual(new Uint8Array(await get2.arrayBuffer()), blob2);
 
-    // 6. DELETE removes channel state and alarm; subsequent GET returns 404; second DELETE is idempotent 204.
+    // 6. DELETE removes the snapshot and write token, keeping only read token hashes as a
+    // revocation marker: the follower gets 410 Gone (and deletes its copy), anyone else 404.
     const del1 = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${WRITE_TOKEN}` },
     });
     assert.equal(del1.status, 204);
-    assert.equal(h.getInstance(CHANNEL).storage.alarmAt, null);
+    const tombstone = await h.getInstance(CHANNEL).storage.get("meta");
+    assert.deepEqual(Object.keys(tombstone).sort(), ["expiresAt", "readTokenHashes", "revoked"]);
+    assert.equal(await h.getInstance(CHANNEL).storage.get("blob"), undefined);
+    assert.equal(h.getInstance(CHANNEL).storage.alarmAt, h.getNow() + REVOKED_TTL_MS);
 
     const getAfterDel = await h.fetch(`/v1/channels/${CHANNEL}`, {
       headers: { Authorization: `Bearer ${READ_TOKEN_1}` },
     });
-    assert.equal(getAfterDel.status, 404);
+    assert.equal(getAfterDel.status, 410);
+    const strangerAfterDel = await h.fetch(`/v1/channels/${CHANNEL}`, {
+      headers: { Authorization: "Bearer wrong-read-token-0123456789" },
+    });
+    assert.equal(strangerAfterDel.status, 404);
+    const putAfterDel = await h.fetch(`/v1/channels/${CHANNEL}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${WRITE_TOKEN}`, "X-Rangemo-Seq": "9", "X-Rangemo-Read-Tokens": readHash1 },
+      body: sampleBlob(),
+    });
+    assert.equal(putAfterDel.status, 410);
 
     const del2 = await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "DELETE",
@@ -375,58 +394,81 @@ describe("relay worker and ChannelDO", () => {
     assert.equal(exactMax.status, 204);
   });
 
-  it("expires channels after 48 hours via read check and Durable Object alarm", async () => {
+  it("keeps a revocation marker for 30 days, then forgets the channel", async () => {
     const h = createHarness(1_700_000_000_000);
     const readHash1 = await sha256Hex(READ_TOKEN_1);
-
     await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
-      headers: {
-        Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Rangemo-Seq": "1",
-        "X-Rangemo-Read-Tokens": readHash1,
-      },
+      headers: { Authorization: `Bearer ${WRITE_TOKEN}`, "X-Rangemo-Seq": "1", "X-Rangemo-Read-Tokens": readHash1 },
       body: sampleBlob(),
     });
+    await h.fetch(`/v1/channels/${CHANNEL}`, { method: "DELETE", headers: { Authorization: `Bearer ${WRITE_TOKEN}` } });
 
-    // Early alarm before expiry reschedules without deleting.
-    h.advance(TTL_MS - 1_000);
+    h.advance(REVOKED_TTL_MS - 1_000);
     await h.getInstance(CHANNEL).stub.alarm();
-    assert.equal((await h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } })).status, 200);
+    assert.equal((await h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } })).status, 410);
 
-    // Alarm at/after expiry wipes storage.
     h.advance(1_000);
     await h.getInstance(CHANNEL).stub.alarm();
     assert.equal(h.getInstance(CHANNEL).storage.map.size, 0);
     assert.equal((await h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } })).status, 404);
+  });
 
-    // Recreate channel and verify GET also purges expired state even if alarm hasn't fired yet.
-    const put2 = await h.fetch(`/v1/channels/${CHANNEL}`, {
+  it("deletes ciphertext after 48 hours but keeps token hashes for 30 days", async () => {
+    const h = createHarness(1_700_000_000_000);
+    const readHash1 = await sha256Hex(READ_TOKEN_1);
+    const put = (token, seq) => h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
-      headers: {
-        Authorization: `Bearer ${WRITE_TOKEN}`,
-        "X-Rangemo-Seq": "1",
-        "X-Rangemo-Read-Tokens": readHash1,
-      },
+      headers: { Authorization: `Bearer ${token}`, "X-Rangemo-Seq": String(seq), "X-Rangemo-Read-Tokens": readHash1 },
       body: sampleBlob(),
     });
-    assert.equal(put2.status, 204);
+    const get = () => h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } });
+    assert.equal((await put(WRITE_TOKEN, 1)).status, 204);
+
+    // Early alarm before expiry reschedules without deleting.
+    h.advance(TTL_MS - 1_000);
+    await h.getInstance(CHANNEL).stub.alarm();
+    assert.equal((await get()).status, 200);
+
+    // At expiry the ciphertext goes; the metadata stays, marked expired, until forgotten.
+    h.advance(1_000);
+    await h.getInstance(CHANNEL).stub.alarm();
+    const storage = h.getInstance(CHANNEL).storage;
+    assert.equal(await storage.get("blob"), undefined);
+    assert.equal((await storage.get("meta")).dataExpired, true);
+    assert.equal(storage.alarmAt, 1_700_000_000_000 + REVOKED_TTL_MS);
+    assert.equal((await get()).status, 404);
+
+    // The owner can resume with any seq; nobody else can take the channel over.
+    assert.equal((await put("new-write-token-0123456789abcdef", 1)).status, 403);
+    assert.equal((await put(WRITE_TOKEN, 1)).status, 204);
+    assert.equal((await get()).status, 200);
+
+    // A GET past expiry also drops the ciphertext even if the alarm hasn't fired yet.
     h.advance(TTL_MS);
-    assert.equal((await h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } })).status, 404);
-    assert.equal(h.getInstance(CHANNEL).storage.map.size, 0);
+    assert.equal((await get()).status, 404);
+    assert.equal(await h.getInstance(CHANNEL).storage.get("blob"), undefined);
 
-    // After expiry, a new write token can claim the channel with seq=1.
-    const newWriteToken = "new-write-token-0123456789abcdef";
-    const put3 = await h.fetch(`/v1/channels/${CHANNEL}`, {
+    // 30 days after the last write, everything is forgotten and the ID is free again.
+    h.advance(REVOKED_TTL_MS);
+    await h.getInstance(CHANNEL).stub.alarm();
+    assert.equal(h.getInstance(CHANNEL).storage.map.size, 0);
+    assert.equal((await put("new-write-token-0123456789abcdef", 1)).status, 204);
+  });
+
+  it("still signals a revoke that arrives after the ciphertext expired", async () => {
+    const h = createHarness(1_700_000_000_000);
+    const readHash1 = await sha256Hex(READ_TOKEN_1);
+    await h.fetch(`/v1/channels/${CHANNEL}`, {
       method: "PUT",
-      headers: {
-        Authorization: `Bearer ${newWriteToken}`,
-        "X-Rangemo-Seq": "1",
-        "X-Rangemo-Read-Tokens": readHash1,
-      },
+      headers: { Authorization: `Bearer ${WRITE_TOKEN}`, "X-Rangemo-Seq": "1", "X-Rangemo-Read-Tokens": readHash1 },
       body: sampleBlob(),
     });
-    assert.equal(put3.status, 204);
+    // Paused (or offline) for more than 48 hours, then Stop & revoke.
+    h.advance(TTL_MS + 60_000);
+    const del = await h.fetch(`/v1/channels/${CHANNEL}`, { method: "DELETE", headers: { Authorization: `Bearer ${WRITE_TOKEN}` } });
+    assert.equal(del.status, 204);
+    assert.equal((await h.fetch(`/v1/channels/${CHANNEL}`, { headers: { Authorization: `Bearer ${READ_TOKEN_1}` } })).status, 410);
   });
 
   it("rejects oversized streamed bodies without Content-Length and empty read-token updates", async () => {
