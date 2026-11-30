@@ -418,6 +418,13 @@ class SharingTest {
         manager.onHighChanged(includeVeryHigh = true, state = repo.state.value)
         assertNull(manager.alerts.activeAlerts().stuckHighSince)
         assertNull(manager.alerts.activeAlerts().veryHighSince)
+
+        // "Wait" on Stuck high clears stuckHighSince without touching veryHighSince.
+        manager.alerts.markStuckHighActive(clockNow + 120_000L)
+        manager.alerts.markVeryHighActive(clockNow + 120_000L)
+        manager.onHighWait(state = repo.state.value)
+        assertNull(manager.alerts.activeAlerts().stuckHighSince)
+        assertEquals(clockNow + 120_000L, manager.alerts.activeAlerts().veryHighSince)
     }
 
     @Test fun `EmergencyHelpActivity records help and opens emergency dialer`() {

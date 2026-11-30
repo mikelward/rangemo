@@ -192,4 +192,10 @@ object HighAlert {
         veryHigh: Boolean,
         messages: AlertMessages = AlertMessages(),
     ): String = messages.highPrompt(alertStep, veryHigh)
+
+    /** Sustained highs under 2 hours offer "Wait" instead of "Help" (SPEC.md §4.18). */
+    const val WAIT_INSTEAD_OF_HELP_MINUTES = 120L
+
+    /** True during the first 2 hours of a sustained high, when the 3rd action is "Wait" instead of "Help". */
+    fun offerWaitInsteadOfHelp(highMinutes: Long): Boolean = highMinutes < WAIT_INSTEAD_OF_HELP_MINUTES
 }

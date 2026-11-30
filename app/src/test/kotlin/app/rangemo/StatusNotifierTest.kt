@@ -307,25 +307,27 @@ class StatusNotifierTest {
         )
         assertEquals(listOf("Boost", "Changed", "Help"), vhStep2.actions.map { it.title })
 
-        // Stuck high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_HIGH.
+        // Stuck high under 2 hours with active Boost -> mentions Boost end time and offers Bolus, Changed, Wait.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = endsAt)
         val high = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
             "Steady · Above 10.0 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Changed", "Help"), high.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Changed", "Wait"), high.actions.map { it.title })
         val highBolus = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
         assertEquals("rangemo://widget/camaps/meal", highBolus.dataString)
         assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
         val highChanged = org.robolectric.Shadows.shadowOf(high.actions[1].actionIntent).savedIntent
         assertEquals(HighAckReceiver.ACTION_HIGH_CHANGED, highChanged.action)
+        val highWait = org.robolectric.Shadows.shadowOf(high.actions[2].actionIntent).savedIntent
+        assertEquals(HighAckReceiver.ACTION_HIGH_WAIT, highWait.action)
 
-        // Expired boostEndsAt reverts Stuck high back to Boost; step 2 escalates the check hint.
-        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = 7 * MINUTE, alertStep = 2)
+        // At 2+ hours, Stuck high switches its 3rd action from Wait to Help; expired boostEndsAt reverts to Boost.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 120L, boostEndsAt = 7 * MINUTE, alertStep = 2)
         val highStep2 = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
-            "Steady · Above 10.0 for 1 h. Check your tubing, insulin and ketones.",
+            "Steady · Above 10.0 for 2 h. Check your tubing, insulin and ketones.",
             highStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(listOf("Boost", "Changed", "Help"), highStep2.actions.map { it.title })

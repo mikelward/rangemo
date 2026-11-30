@@ -94,7 +94,7 @@ object HighAck {
 }
 
 /**
- * Handles the "Changed" button (configured high snooze without opening CamAPS FX)
+ * Handles the "Changed" and "Wait" buttons (configured high snooze without opening CamAPS FX)
  * and swiping away (short swipe snooze) on Very high and Stuck high notifications
  * (SPEC.md §4.18).
  */
@@ -104,6 +104,11 @@ class HighAckReceiver : BroadcastReceiver() {
         if (action == ACTION_VERY_HIGH_CHANGED || action == ACTION_HIGH_CHANGED) {
             val id = if (action == ACTION_VERY_HIGH_CHANGED) StatusNotifier.ID_VERY_HIGH else StatusNotifier.ID_HIGH
             val said = context.repository.onHighChanged(id)
+            Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (action == ACTION_HIGH_WAIT) {
+            val said = context.repository.onHighWait()
             Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
             return
         }
@@ -146,6 +151,7 @@ class HighAckReceiver : BroadcastReceiver() {
         const val ACTION_HIGH_DISMISSED = "app.rangemo.HIGH_DISMISSED"
         const val ACTION_VERY_HIGH_CHANGED = "app.rangemo.VERY_HIGH_CHANGED"
         const val ACTION_HIGH_CHANGED = "app.rangemo.HIGH_CHANGED"
+        const val ACTION_HIGH_WAIT = "app.rangemo.HIGH_WAIT"
         const val EXTRA_EXPIRES = "expires"
 
         private const val EXPIRY_SLACK_MILLIS = 5_000L

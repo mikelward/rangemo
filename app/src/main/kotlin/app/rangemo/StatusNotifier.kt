@@ -643,10 +643,16 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 },
             )
             .addAction(changedAction(requestCode = 61, action = HighAckReceiver.ACTION_HIGH_CHANGED))
-            .addAction(helpAction(requestCode = 39, cancelId = ID_HIGH))
+            .addAction(
+                if (app.rangemo.core.HighAlert.offerWaitInsteadOfHelp(highMinutes)) {
+                    waitAction(requestCode = 62)
+                } else {
+                    helpAction(requestCode = 39, cancelId = ID_HIGH)
+                },
+            )
             .setOnlyAlertOnce(quiet)
             .build()
-        // Loops until Boost, Bolus, Changed, Help or a swipe, as the other alarms do.
+        // Loops until Boost, Bolus, Changed, Wait/Help or a swipe, as the other alarms do.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         RangemoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
         return post(ID_HIGH, notification)
@@ -660,6 +666,16 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             PendingIntent.getBroadcast(
                 context, requestCode,
                 Intent(context, HighAckReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).build()
+
+    private fun waitAction(requestCode: Int): Notification.Action =
+        Notification.Action.Builder(
+            null, "Wait",
+            PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_WAIT),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         ).build()

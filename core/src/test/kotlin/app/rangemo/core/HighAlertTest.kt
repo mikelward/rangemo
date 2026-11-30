@@ -326,4 +326,12 @@ class HighAlertTest {
         assertEquals("Check your tubing, insulin and ketones.", HighAlert.checkHint(2, veryHigh = false))
         assertEquals("Check your tubing, insulin and ketones.", HighAlert.checkHint(2, veryHigh = true))
     }
+
+    @Test fun `offerWaitInsteadOfHelp is true under 2 hours and false from 2 hours onward`() {
+        assertTrue(HighAlert.offerWaitInsteadOfHelp(0L))
+        assertTrue(HighAlert.offerWaitInsteadOfHelp(60L))
+        assertTrue(HighAlert.offerWaitInsteadOfHelp(119L))
+        assertFalse(HighAlert.offerWaitInsteadOfHelp(120L))
+        assertFalse(HighAlert.offerWaitInsteadOfHelp(180L))
+    }
 }

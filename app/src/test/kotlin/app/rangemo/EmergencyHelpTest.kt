@@ -175,7 +175,7 @@ class EmergencyHelpTest {
         notifier.showUrgentLow(Reading(now, 2.8), GlucoseUnit.MMOL)
         notifier.showLow(Reading(now, 3.5), null, GlucoseUnit.MMOL)
         notifier.showVeryHigh(Reading(now, 16.0), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL)
-        notifier.showHigh(Reading(now, 12.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L)
+        notifier.showHigh(Reading(now, 12.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 120L)
 
         for (id in listOf(StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH)) {
             val help = app.posted(id)!!.actions.single { it.title == "Help" }
