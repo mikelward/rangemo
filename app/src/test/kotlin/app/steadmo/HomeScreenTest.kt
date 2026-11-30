@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -672,15 +673,59 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Swipe to snooze").assertIsDisplayed()
-        compose.onNodeWithText("5 min").assertIsDisplayed()
+        compose.onNodeWithText("Swipe to snooze").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("5 min").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Swipe to snooze").performClick()
         compose.onAllNodesWithText("Off").onLast().performScrollTo().performClick()
         assertEquals(0, minutes.intValue)
         compose.onNodeWithText("3 min").performScrollTo().performClick()
         assertEquals(3, minutes.intValue)
         compose.onNodeWithText("Close").performClick()
-        compose.onNodeWithText("3 min").assertIsDisplayed()
+        compose.onNodeWithText("3 min").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `Alert messages dialog edits, saves, and resets custom notification prompts`() {
+        val saved = androidx.compose.runtime.mutableStateOf(app.steadmo.core.AlertMessages())
+        compose.setContent {
+            SteadmoTheme(dark = false) {
+                SettingsScreen(
+                    GlucoseUnit.MMOL,
+                    onSetUnit = {},
+                    onBack = {},
+                    alertMessages = saved.value,
+                    onSetAlertMessages = { saved.value = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Alert messages").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Default").assertIsDisplayed()
+        compose.onNodeWithText("Alert messages").performClick()
+
+        compose.onNodeWithText("1st high alert").performScrollTo().performTextInput("Check cannula")
+        compose.onNodeWithText("2nd high alert").performScrollTo().performTextInput("Change tubing and insulin")
+        compose.onNodeWithText("Very high").performScrollTo().performTextInput("Check ketones now!")
+        compose.onNodeWithText("Low").performScrollTo().performTextInput("Eat 4 tabs")
+        compose.onNodeWithText("Urgent low").performScrollTo().performTextInput("Juice box now")
+        compose.onNodeWithText("Save").performClick()
+
+        assertEquals(
+            app.steadmo.core.AlertMessages(
+                firstHigh = "Check cannula",
+                secondHigh = "Change tubing and insulin",
+                veryHigh = "Check ketones now!",
+                low = "Eat 4 tabs",
+                urgentLow = "Juice box now",
+            ),
+            saved.value,
+        )
+        compose.onNodeWithText("5 custom").assertIsDisplayed()
+
+        // Reopen and reset to defaults.
+        compose.onNodeWithText("Alert messages").performScrollTo().performClick()
+        compose.onNodeWithText("Reset to defaults").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(app.steadmo.core.AlertMessages(), saved.value)
+        compose.onNodeWithText("Default").assertIsDisplayed()
     }
 
     @Test fun `custom low threshold offers Treated on HomeScreen above 3_9`() {

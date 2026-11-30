@@ -150,6 +150,24 @@ class HomeScreenScreenshotTest {
             onDismiss = {},
         )
     }
+    @Test fun alertMessagesDialogLight() = dialog("alert-messages-dialog", dark = false) {
+        AlertMessagesDialog(
+            messages = app.steadmo.core.AlertMessages(
+                firstHigh = "Check cannula and adhesive.",
+            ),
+            onSave = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun alertMessagesDialogDark() = dialog("alert-messages-dialog", dark = true) {
+        AlertMessagesDialog(
+            messages = app.steadmo.core.AlertMessages(
+                firstHigh = "Check cannula and adhesive.",
+            ),
+            onSave = {},
+            onDismiss = {},
+        )
+    }
     @Test fun camapsAlertsDialogLight() = dialog("camaps-alerts-dialog", dark = false) {
         CamapsAlertsDialog(onOpenNotificationSettings = {}, onOpenCamaps = {}, onDismiss = {})
     }

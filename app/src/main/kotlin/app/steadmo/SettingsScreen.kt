@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.steadmo.core.AlertMessages
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.HighAlertConfig
 import app.steadmo.core.LowAlertConfig
@@ -58,6 +59,8 @@ fun SettingsScreen(
     onSetLowAlertConfig: (LowAlertConfig) -> Unit = {},
     highAlertConfig: HighAlertConfig = HighAlertConfig(),
     onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
+    alertMessages: AlertMessages = AlertMessages(),
+    onSetAlertMessages: (AlertMessages) -> Unit = {},
     swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     onSetSwipeSnoozeMinutes: (Int) -> Unit = {},
     mealReminderRules: List<MealReminderRule> = listOf(MealReminder.defaultRule()),
@@ -127,6 +130,7 @@ fun SettingsScreen(
             } else {
                 SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
                 SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
+                SettingRow("Alert messages", alertMessages.summary()) { showing = ALERT_MESSAGES }
                 SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
                 val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
                 val scheduledSummary = when (activeRules.size) {
@@ -188,6 +192,11 @@ fun SettingsScreen(
             config = highAlertConfig,
             unit = unit,
             onChange = onSetHighAlertConfig,
+            onDismiss = close,
+        )
+        ALERT_MESSAGES -> AlertMessagesDialog(
+            messages = alertMessages,
+            onSave = onSetAlertMessages,
             onDismiss = close,
         )
         SWIPE_SNOOZE -> SwipeSnoozeDialog(
@@ -391,6 +400,115 @@ internal fun HighAlertsDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Configures custom prompt text for the five main glucose alarms (SPEC.md §4.8, §4.18). */
+@Composable
+internal fun AlertMessagesDialog(
+    messages: AlertMessages,
+    onSave: (AlertMessages) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var firstHigh by rememberSaveable(messages) { mutableStateOf(messages.firstHigh.orEmpty()) }
+    var secondHigh by rememberSaveable(messages) { mutableStateOf(messages.secondHigh.orEmpty()) }
+    var veryHigh by rememberSaveable(messages) { mutableStateOf(messages.veryHigh.orEmpty()) }
+    var low by rememberSaveable(messages) { mutableStateOf(messages.low.orEmpty()) }
+    var urgentLow by rememberSaveable(messages) { mutableStateOf(messages.urgentLow.orEmpty()) }
+    val hasCustom = listOf(firstHigh, secondHigh, veryHigh, low, urgentLow).any { it.isNotBlank() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Alert messages") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Leave blank to use Steadmo's default wording.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AlertMessageField(
+                    label = "1st high alert",
+                    placeholder = AlertMessages.DEFAULT_FIRST_HIGH,
+                    value = firstHigh,
+                    onValueChange = { firstHigh = it },
+                )
+                AlertMessageField(
+                    label = "2nd high alert",
+                    placeholder = AlertMessages.DEFAULT_SECOND_HIGH,
+                    value = secondHigh,
+                    onValueChange = { secondHigh = it },
+                )
+                AlertMessageField(
+                    label = "Very high",
+                    placeholder = AlertMessages.DEFAULT_VERY_HIGH,
+                    value = veryHigh,
+                    onValueChange = { veryHigh = it },
+                )
+                AlertMessageField(
+                    label = "Low",
+                    placeholder = AlertMessages.DEFAULT_LOW,
+                    value = low,
+                    onValueChange = { low = it },
+                )
+                AlertMessageField(
+                    label = "Urgent low",
+                    placeholder = AlertMessages.DEFAULT_URGENT_LOW,
+                    value = urgentLow,
+                    onValueChange = { urgentLow = it },
+                )
+                if (hasCustom) {
+                    OutlinedButton(
+                        onClick = {
+                            firstHigh = ""
+                            secondHigh = ""
+                            veryHigh = ""
+                            low = ""
+                            urgentLow = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Reset to defaults") }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        AlertMessages(
+                            firstHigh = firstHigh,
+                            secondHigh = secondHigh,
+                            veryHigh = veryHigh,
+                            low = low,
+                            urgentLow = urgentLow,
+                        ).normalized(),
+                    )
+                    onDismiss()
+                },
+            ) { Text("Save") }
+        },
+    )
+}
+
+@Composable
+private fun AlertMessageField(
+    label: String,
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(it.take(AlertMessages.MAX_LENGTH)) },
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        supportingText = if (value.isBlank()) {
+            { Text("Default: $placeholder") }
+        } else {
+            null
+        },
+        maxLines = 2,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -1018,6 +1136,7 @@ private const val FOLLOWER_CONNECTION = SETTINGS_DIALOG_FOLLOWER_CONNECTION
 private const val FOLLOWER_ALERTS = "follower_alerts"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
+private const val ALERT_MESSAGES = "alert_messages"
 private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"

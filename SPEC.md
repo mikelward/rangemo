@@ -481,6 +481,11 @@ stretches without opening Steadmo:
   reposts keep the current step; recovery to or below the Stuck high threshold resets it.
 - ⋮ → Settings → High alerts adjusts both thresholds (formatted in the chosen display unit),
   the Stuck high duration and Snooze after acting, with a Reset button to restore defaults.
+- ⋮ → Settings → Alert messages lets you customize the prompt text on the five main glucose
+  alarms (**1st high alert**, **2nd high alert**, **Very high**, **Low**, and **Urgent low**,
+  also shown on the full-screen Urgent low screen) while keeping reading values, arrows,
+  durations, Boost times and swipe-snooze hints intact; leaving a field blank restores Steadmo's
+  default wording.
 - Both add to CamAPS FX's and the sensor's own high alarms and never replace them.
 
 ### 4.13 Meal reminder

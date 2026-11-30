@@ -4,6 +4,7 @@ import app.steadmo.core.SteadmoLog
 import android.content.Context
 import app.steadmo.core.ActiveCamapsMode
 import app.steadmo.core.AlertKind
+import app.steadmo.core.AlertMessages
 import app.steadmo.core.AlertPolicy
 import app.steadmo.core.CamapsMode
 import app.steadmo.core.CorrectiveActionKind
@@ -55,6 +56,8 @@ data class GlucoseState(
     val lowConfig: LowAlertConfig = LowAlertConfig(),
     /** User-configurable high alert thresholds (SPEC.md §4.18). */
     val highConfig: HighAlertConfig = HighAlertConfig(),
+    /** User-customizable prompt text for main glucose alarms (SPEC.md §4.8, §4.18). */
+    val alertMessages: AlertMessages = AlertMessages(),
     /** Minutes an alert snoozes when swiped away without acting (SPEC.md §4.8, §4.18). */
     val swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     /** Active Boost or Ease-off countdown observed on CamAPS FX's home screen (SPEC.md §4.6). */
@@ -102,6 +105,7 @@ class GlucoseRepository(
             treatments = loadTreatments(),
             lowConfig = loadLowConfig(),
             highConfig = loadHighConfig(),
+            alertMessages = loadAlertMessages(),
             swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
             activeMode = loadActiveMode(),
             followerMode = initialFollowerMode,
@@ -233,31 +237,7 @@ class GlucoseRepository(
             notifier.showAlert(redrawn, time, quiet = true, boostActive = boostEndsAt != null)
         }
         // Likewise the low, urgent low, high and very high alarms, without restarting their sounds.
-        if (notifier.lowShowing()) {
-            notifier.showLow(latest, trend, unit, lowMmol = current.lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true)
-        }
-        if (notifier.urgentLowShowing()) {
-            // Keeping the full-screen takeover if it had escalated.
-            val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
-            val minutes = UrgentLow.minutesUntil(latest, trend, current.lowConfig)
-            notifier.showUrgentLow(
-                latest,
-                unit,
-                minutesUntilUrgent = minutes,
-                urgentLowMmol = current.lowConfig.urgentLowMmol,
-                swipeSnoozeMinutes = current.swipeSnoozeMinutes,
-                quiet = true,
-                fullScreen = takeOver,
-            )
-        }
-        val highStep = HighAck.episodeStep(appContext).coerceAtLeast(1)
-        if (notifier.veryHighShowing()) {
-            notifier.showVeryHigh(latest, trend, unit, current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt, alertStep = highStep)
-        }
-        if (notifier.highShowing() && highSince != null) {
-            val highMinutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
-            notifier.showHigh(latest, trend, unit, current.highConfig.stuckHighMmol, highMinutes, current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt, alertStep = highStep)
-        }
+        redrawActiveAlarms(current)
     }
 
     /** Saves [config] (normalized) for Low and Urgent low alerts (SPEC.md §4.8). */
@@ -293,6 +273,7 @@ class GlucoseRepository(
                 swipeSnoozeMinutes = current.swipeSnoozeMinutes,
                 quiet = true,
                 fullScreen = takeOver,
+                alertMessages = current.alertMessages,
             )
         }
         if (!latest.belowThreshold(normalized.lowMmol)) {
@@ -303,7 +284,11 @@ class GlucoseRepository(
             notifier.cancelLow()
             if (sharing?.alerts?.clearLow() == true) alertChanged = true
         } else if (notifier.lowShowing()) {
-            notifier.showLow(latest, trend, current.unit, lowMmol = normalized.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true)
+            notifier.showLow(
+                latest, trend, current.unit, lowMmol = normalized.lowMmol,
+                swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true,
+                alertMessages = current.alertMessages,
+            )
         }
         val activeAlert = shownAlert ?: notifier.shownAlertKind()
         if (activeAlert == AlertKind.LOW_SOON && notifier.alertShowing()) {
@@ -369,6 +354,7 @@ class GlucoseRepository(
                     latest, trend, current.unit, normalized.stuckHighMmol, highMinutes,
                     swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = activeBoostEndsAt(),
                     alertStep = HighAck.episodeStep(appContext).coerceAtLeast(1),
+                    alertMessages = current.alertMessages,
                 )
             }
         } else {
@@ -383,6 +369,24 @@ class GlucoseRepository(
         }
     }
 
+    /** Saves custom prompt text for Steadmo's main glucose alarms (SPEC.md §4.8, §4.18). */
+    @Synchronized
+    fun setAlertMessages(messages: AlertMessages) {
+        val normalized = messages.normalized()
+        // Never log custom message text itself: users may enter personal notes or names.
+        SteadmoLog.event("settings: alert messages (%s)", normalized.summary())
+        settings.edit()
+            .putOrRemoveString(KEY_MSG_FIRST_HIGH, normalized.firstHigh)
+            .putOrRemoveString(KEY_MSG_SECOND_HIGH, normalized.secondHigh)
+            .putOrRemoveString(KEY_MSG_VERY_HIGH, normalized.veryHigh)
+            .putOrRemoveString(KEY_MSG_LOW, normalized.low)
+            .putOrRemoveString(KEY_MSG_URGENT_LOW, normalized.urgentLow)
+            .apply()
+        _state.update { it.copy(alertMessages = normalized) }
+        val current = _state.value
+        if (!current.followerMode) redrawActiveAlarms(current)
+    }
+
     /** Saves [minutes] (normalized) for swiping an alert notification away (SPEC.md §4.8, §4.18). */
     @Synchronized
     fun setSwipeSnoozeMinutes(minutes: Int) {
@@ -390,31 +394,44 @@ class GlucoseRepository(
         SteadmoLog.event("settings: swipe snooze %s min", normalized)
         settings.edit().putInt(KEY_SWIPE_SNOOZE_MINUTES, normalized).apply()
         _state.update { it.copy(swipeSnoozeMinutes = normalized) }
-        val current = _state.value
+        redrawActiveAlarms(_state.value)
+    }
+
+    /** Quietly redraws any currently-showing glucose alarms so settings changes take effect immediately. */
+    private fun redrawActiveAlarms(current: GlucoseState) {
         val latest = current.latest ?: return
         val trend = current.trend
         val boostEndsAt = activeBoostEndsAt()
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
         if (notifier.lowShowing()) {
-            notifier.showLow(latest, trend, current.unit, lowMmol = current.lowConfig.lowMmol, swipeSnoozeMinutes = normalized, quiet = true)
+            notifier.showLow(
+                latest, trend, current.unit, lowMmol = current.lowConfig.lowMmol,
+                swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true,
+                alertMessages = current.alertMessages,
+            )
         }
         if (notifier.urgentLowShowing()) {
             val takeOver = UrgentLow.escalates(UrgentLowAck.alertingSince(appContext), latest.timeMillis)
             val until = UrgentLow.minutesUntil(latest, trend, current.lowConfig)
             notifier.showUrgentLow(
                 latest, current.unit, minutesUntilUrgent = until, urgentLowMmol = current.lowConfig.urgentLowMmol,
-                swipeSnoozeMinutes = normalized, quiet = true, fullScreen = takeOver,
+                swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, fullScreen = takeOver,
+                alertMessages = current.alertMessages,
             )
         }
         val highStep = HighAck.episodeStep(appContext).coerceAtLeast(1)
         if (notifier.veryHighShowing()) {
-            notifier.showVeryHigh(latest, trend, current.unit, normalized, quiet = true, boostEndsAt = boostEndsAt, alertStep = highStep)
+            notifier.showVeryHigh(
+                latest, trend, current.unit, current.swipeSnoozeMinutes, quiet = true,
+                boostEndsAt = boostEndsAt, alertStep = highStep, alertMessages = current.alertMessages,
+            )
         }
         if (notifier.highShowing() && highSince != null) {
             val highMinutes = maxOf(1L, (latest.timeMillis - highSince) / 60_000L)
             notifier.showHigh(
                 latest, trend, current.unit, current.highConfig.stuckHighMmol, highMinutes,
-                swipeSnoozeMinutes = normalized, quiet = true, boostEndsAt = boostEndsAt, alertStep = highStep,
+                swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true,
+                boostEndsAt = boostEndsAt, alertStep = highStep, alertMessages = current.alertMessages,
             )
         }
     }
@@ -479,6 +496,7 @@ class GlucoseRepository(
                         urgentLowMmol = lowConfig.urgentLowMmol,
                         swipeSnoozeMinutes = current.swipeSnoozeMinutes,
                         fullScreen = takeOver,
+                        alertMessages = current.alertMessages,
                     )
                 } else {
                     SteadmoLog.event("urgent low: replayed reading; not sounding")
@@ -545,7 +563,13 @@ class GlucoseRepository(
         ) {
             LowAlert.Decision.ALERT ->
                 if (fresh) {
-                    if (notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
+                    if (
+                        notifier.showLow(
+                            latest, trend, current.unit, lowMmol = lowConfig.lowMmol,
+                            swipeSnoozeMinutes = current.swipeSnoozeMinutes,
+                            alertMessages = current.alertMessages,
+                        )
+                    ) {
                         LowAck.recordAlert(appContext, latest.timeMillis)
                         sharing?.alerts?.markLowActive(latest.timeMillis)
                         markLow(latest.timeMillis)
@@ -555,7 +579,11 @@ class GlucoseRepository(
                 }
             LowAlert.Decision.KEEP ->
                 if (fresh && notifier.lowShowing()) {
-                    notifier.showLow(latest, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true)
+                    notifier.showLow(
+                        latest, trend, current.unit, lowMmol = lowConfig.lowMmol,
+                        swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true,
+                        alertMessages = current.alertMessages,
+                    )
                 }
             LowAlert.Decision.SNOOZED -> SteadmoLog.event("low: snoozed; not sounding")
             LowAlert.Decision.RECOVERING -> {
@@ -600,7 +628,13 @@ class GlucoseRepository(
                         currentStep = HighAck.episodeStep(appContext),
                         keepStep = repost || snoozedAt != null,
                     )
-                    if (notifier.showVeryHigh(latest, trend, current.unit, current.swipeSnoozeMinutes, boostEndsAt = boostEndsAt, alertStep = step)) {
+                    if (
+                        notifier.showVeryHigh(
+                            latest, trend, current.unit, current.swipeSnoozeMinutes,
+                            boostEndsAt = boostEndsAt, alertStep = step,
+                            alertMessages = current.alertMessages,
+                        )
+                    ) {
                         VeryHighAck.recordAlert(appContext, latest.timeMillis)
                         HighAck.recordEpisodeStep(appContext, step)
                         sharing?.alerts?.markVeryHighActive(latest.timeMillis)
@@ -613,6 +647,7 @@ class GlucoseRepository(
                     notifier.showVeryHigh(
                         latest, trend, current.unit, current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt,
                         alertStep = HighAck.episodeStep(appContext).coerceAtLeast(1),
+                        alertMessages = current.alertMessages,
                     )
                 }
             VeryHigh.Decision.SNOOZED -> SteadmoLog.event("very high: snoozed; not sounding")
@@ -777,7 +812,12 @@ class GlucoseRepository(
                         currentStep = HighAck.episodeStep(appContext),
                         keepStep = repost || snoozedAt != null,
                     )
-                    if (notifier.showHigh(latest, trend, current.unit, config.stuckHighMmol, minutes, current.swipeSnoozeMinutes, boostEndsAt = boostEndsAt, alertStep = step)) {
+                    if (
+                        notifier.showHigh(
+                            latest, trend, current.unit, config.stuckHighMmol, minutes, current.swipeSnoozeMinutes,
+                            boostEndsAt = boostEndsAt, alertStep = step, alertMessages = current.alertMessages,
+                        )
+                    ) {
                         HighAck.recordAlert(appContext, latest.timeMillis)
                         HighAck.recordEpisodeStep(appContext, step)
                         sharing?.alerts?.markStuckHighActive(latest.timeMillis)
@@ -792,6 +832,7 @@ class GlucoseRepository(
                         latest, trend, current.unit, config.stuckHighMmol, minutes, current.swipeSnoozeMinutes,
                         quiet = true, boostEndsAt = boostEndsAt,
                         alertStep = HighAck.episodeStep(appContext).coerceAtLeast(1),
+                        alertMessages = current.alertMessages,
                     )
                 }
             HighAlert.Decision.SNOOZED -> SteadmoLog.event("high: acknowledged recently; not sounding")
@@ -937,6 +978,7 @@ class GlucoseRepository(
                         urgentLowMmol = lowConfig.urgentLowMmol,
                         swipeSnoozeMinutes = current.swipeSnoozeMinutes,
                         fullScreen = takeOver,
+                        alertMessages = current.alertMessages,
                     )
                     sharing?.publishNow(_state.value, "recheck_urgent_low")
                 }
@@ -957,7 +999,13 @@ class GlucoseRepository(
                     ) == LowAlert.Decision.ALERT
                 ) {
                     SteadmoLog.warning("treated: recheck — still low (%s); alerting", reading.display)
-                    if (notifier.showLow(reading, trend, current.unit, lowMmol = lowConfig.lowMmol, swipeSnoozeMinutes = current.swipeSnoozeMinutes)) {
+                    if (
+                        notifier.showLow(
+                            reading, trend, current.unit, lowMmol = lowConfig.lowMmol,
+                            swipeSnoozeMinutes = current.swipeSnoozeMinutes,
+                            alertMessages = current.alertMessages,
+                        )
+                    ) {
                         LowAck.recordAlert(appContext, effectiveNow)
                         sharing?.alerts?.markLowActive(effectiveNow)
                         markLow(reading.timeMillis)
@@ -1003,6 +1051,14 @@ class GlucoseRepository(
         return HighAlertConfig(stuck, minutes, veryHigh, snooze).normalized()
     }
 
+    private fun loadAlertMessages(): AlertMessages = AlertMessages(
+        firstHigh = settings.getString(KEY_MSG_FIRST_HIGH, null),
+        secondHigh = settings.getString(KEY_MSG_SECOND_HIGH, null),
+        veryHigh = settings.getString(KEY_MSG_VERY_HIGH, null),
+        low = settings.getString(KEY_MSG_LOW, null),
+        urgentLow = settings.getString(KEY_MSG_URGENT_LOW, null),
+    ).normalized()
+
     private fun loadSwipeSnoozeMinutes(): Int = app.steadmo.core.normalizeSwipeSnoozeMinutes(
         settings.getInt(KEY_SWIPE_SNOOZE_MINUTES, app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES),
     )
@@ -1038,7 +1094,7 @@ class GlucoseRepository(
             notifier.showVeryHigh(
                 latest, trend, current.unit,
                 swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt,
-                alertStep = highStep,
+                alertStep = highStep, alertMessages = current.alertMessages,
             )
         }
         if (notifier.highShowing() && highSince != null) {
@@ -1046,7 +1102,7 @@ class GlucoseRepository(
             notifier.showHigh(
                 latest, trend, current.unit, current.highConfig.stuckHighMmol, highMinutes,
                 swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt,
-                alertStep = highStep,
+                alertStep = highStep, alertMessages = current.alertMessages,
             )
         }
         val activeAlert = shownAlert ?: notifier.shownAlertKind()
@@ -1252,9 +1308,19 @@ class GlucoseRepository(
         private const val KEY_STUCK_HIGH_MINUTES = "stuck_high_minutes"
         private const val KEY_VERY_HIGH_MMOL = "very_high_mmol"
         private const val KEY_HIGH_SNOOZE_MINUTES = "high_snooze_minutes"
+        private const val KEY_MSG_FIRST_HIGH = "msg_first_high"
+        private const val KEY_MSG_SECOND_HIGH = "msg_second_high"
+        private const val KEY_MSG_VERY_HIGH = "msg_very_high"
+        private const val KEY_MSG_LOW = "msg_low"
+        private const val KEY_MSG_URGENT_LOW = "msg_urgent_low"
         private const val KEY_SWIPE_SNOOZE_MINUTES = "swipe_snooze_minutes"
         private const val KEY_ACTIVE_MODE = "active_mode"
         private const val KEY_ACTIVE_MODE_ENDS_AT = "active_mode_ends_at"
+
+        private fun android.content.SharedPreferences.Editor.putOrRemoveString(
+            key: String,
+            value: String?,
+        ): android.content.SharedPreferences.Editor = if (value == null) remove(key) else putString(key, value)
     }
 
     private fun load(): ReadingLog = try {

@@ -76,6 +76,7 @@ class UrgentLowActivity : ComponentActivity() {
                     minutesUntilUrgent = UrgentLow.minutesUntil(latest, trend, lowConfig),
                     urgentThreshold = state.unit.value(lowConfig.urgentLowMmol),
                     swipeSnoozeMinutes = state.swipeSnoozeMinutes,
+                    urgentLowPrompt = state.alertMessages.urgentLowPrompt(),
                     onTreated = {
                         SteadmoLog.event("urgent low: Treated from full screen")
                         repository.recordTreatment(System.currentTimeMillis())
@@ -118,13 +119,14 @@ internal fun UrgentLowScreen(
     minutesUntilUrgent: Int? = null,
     urgentThreshold: String = "3.0",
     swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
+    urgentLowPrompt: String = app.steadmo.core.AlertMessages.DEFAULT_URGENT_LOW,
 ) {
     val valueColor = if (stale) MaterialTheme.colorScheme.outline else LowColor
     val heading = if (minutesUntilUrgent == null) "Urgent low" else "Urgent low soon"
     val prompt = if (minutesUntilUrgent == null) {
-        "Treat it now."
+        urgentLowPrompt
     } else {
-        "Heading below $urgentThreshold in about $minutesUntilUrgent min. Treat it now."
+        "Heading below $urgentThreshold in about $minutesUntilUrgent min. $urgentLowPrompt"
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
       Column(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {

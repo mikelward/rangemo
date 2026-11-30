@@ -1,5 +1,6 @@
 package app.steadmo
 
+import app.steadmo.core.AlertMessages
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.GlucoseUnit
 import app.steadmo.core.Reading
@@ -110,5 +111,13 @@ class UrgentLowActivityTest {
         compose.onNodeWithText("Help").assertExists()
         compose.onNodeWithText("Dismiss").assertDoesNotExist()
         compose.onNodeWithText("Snooze", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `shows custom Urgent low prompt from AlertMessages`() {
+        compose.runOnUiThread {
+            app.repository.setAlertMessages(AlertMessages(urgentLow = "Drink juice now!"))
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Drink juice now!").assertExists()
     }
 }

@@ -299,6 +299,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         fullScreen: Boolean = false,
+        alertMessages: app.steadmo.core.AlertMessages = app.steadmo.core.AlertMessages(),
     ) {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return
@@ -312,20 +313,23 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         )
         val shown = "${unit.reading(latest)} ${unit.label}"
         val title = if (minutesUntilUrgent == null) "Urgent low: $shown" else "Urgent low soon: $shown"
+        val urgentPrompt = alertMessages.urgentLowPrompt()
         val text = if (minutesUntilUrgent == null) {
-            if (swipeSnoozeMinutes > 0) {
-                "Treat it now. Repeats until you tap Treated or Ease-off, or swipe to snooze $swipeSnoozeMinutes min."
+            val tail = if (swipeSnoozeMinutes > 0) {
+                "Repeats until you tap Treated or Ease-off, or swipe to snooze $swipeSnoozeMinutes min."
             } else {
-                "Treat it now. Repeats until you tap Treated or Ease-off."
+                "Repeats until you tap Treated or Ease-off."
             }
+            app.steadmo.core.AlertMessages.joinSentences(urgentPrompt, tail)
         } else {
-            "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. Treat it now."
+            "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. $urgentPrompt"
         }
         val notification = Notification.Builder(context, CHANNEL_URGENT)
             .setSmallIcon(R.drawable.ic_trend_double_down)
             .setColor(LowColor.toArgb())
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
             .setOngoing(swipeSnoozeMinutes == 0)
@@ -438,6 +442,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         lowMmol: Double = LOW_MMOL,
         swipeSnoozeMinutes: Int = app.steadmo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
+        alertMessages: app.steadmo.core.AlertMessages = app.steadmo.core.AlertMessages(),
     ): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return false
@@ -450,7 +455,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val arrow = trend?.arrow
         val text = listOfNotNull(
             arrow?.label,
-            "Below ${unit.value(lowMmol)}. Tap Treated once you've had carbs.",
+            "Below ${unit.value(lowMmol)}. ${alertMessages.lowPrompt()}",
         ).joinToString(" · ")
         val notification = Notification.Builder(context, CHANNEL_LOW)
             .setSmallIcon(arrow.drawable())
@@ -458,6 +463,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setColor(LowColor.toArgb())
             .setContentTitle("Low: ${unit.reading(latest)} ${unit.label}")
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
             .setOngoing(swipeSnoozeMinutes == 0)
@@ -515,6 +521,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
+        alertMessages: app.steadmo.core.AlertMessages = app.steadmo.core.AlertMessages(),
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -529,10 +536,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
         }
         val arrow = trend?.arrow
-        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = true)
+        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = true, messages = alertMessages)
         val actionHint = when {
             boostUntil != null -> "Boost is on until $boostUntil — still very high. $checkHint"
-            swipeSnoozeMinutes > 0 -> "$checkHint Swipe to snooze $swipeSnoozeMinutes min."
+            swipeSnoozeMinutes > 0 -> app.steadmo.core.AlertMessages.joinSentences(
+                checkHint,
+                "Swipe to snooze $swipeSnoozeMinutes min.",
+            )
             else -> checkHint
         }
         val text = listOfNotNull(
@@ -584,6 +594,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         quiet: Boolean = false,
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
+        alertMessages: app.steadmo.core.AlertMessages = app.steadmo.core.AlertMessages(),
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -600,7 +611,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val arrow = trend?.arrow
         val detail = "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}"
         val summary = if (boostUntil != null) "$detail (Boost on until $boostUntil)." else "$detail."
-        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = false)
+        val checkHint = app.steadmo.core.HighAlert.checkHint(alertStep, veryHigh = false, messages = alertMessages)
         val text = listOfNotNull(
             arrow?.label,
             "$summary $checkHint",

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import androidx.test.core.app.ApplicationProvider
 import app.steadmo.core.ActiveCamapsMode
+import app.steadmo.core.AlertMessages
 import app.steadmo.core.CamapsMode
 import app.steadmo.core.CamapsParser
 import app.steadmo.core.GlucoseUnit
@@ -652,5 +653,49 @@ class HighAlertTest {
         now = VeryHighAck.get(app)!! + 61 * MINUTE
         post("15.7", 0)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+    }
+
+    @Test fun `custom AlertMessages persist across restarts and quietly redraw active alarms`() {
+        now = System.currentTimeMillis() - 180 * MINUTE
+        val custom = AlertMessages(
+            firstHigh = "Inspect infusion site",
+            secondHigh = "Check reservoir, tubing and ketones",
+            veryHigh = "Very high: check ketones now",
+            low = "Take 15g fast carbs",
+            urgentLow = "Treat urgent low immediately",
+        )
+        repo.setAlertMessages(custom)
+        assertEquals(custom, repo.state.value.alertMessages)
+
+        // Fresh repository reloads saved custom messages from SharedPreferences.
+        val reloaded = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = { it.run() }, clock = { now })
+        assertEquals(custom, reloaded.state.value.alertMessages)
+
+        // 1st Stuck high alert uses custom firstHigh; updating messages quietly redraws it.
+        post("12.0", 0)
+        for (i in 1..6) post("12.0", 10 * MINUTE)
+        val first = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(first.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Inspect infusion site"))
+
+        repo.setAlertMessages(custom.copy(firstHigh = "Check cannula first"))
+        val redrawn = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(redrawn.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check cannula first"))
+        assertTrue(redrawn.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        // 2nd alert in the same episode uses custom secondHigh.
+        repo.onBoostTapped()
+        for (i in 1..6) post("12.4", 10 * MINUTE)
+        val second = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(second.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check reservoir, tubing and ketones"))
+
+        // Recovery + Very high -> uses custom veryHigh on step 1; resetting to defaults restores default wording.
+        post("8.5", 5 * MINUTE)
+        post("16.0", 5 * MINUTE)
+        val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertTrue(vh.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Very high: check ketones now"))
+
+        repo.setAlertMessages(AlertMessages())
+        val vhDefault = app.posted(StatusNotifier.ID_VERY_HIGH)!!
+        assertTrue(vhDefault.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site and ketones."))
     }
 }
