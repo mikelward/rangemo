@@ -3,10 +3,13 @@
 Every push to `main` publishes a GitHub release tagged `v<versionCode>`, marked latest
 ([`.github/workflows/release.yml`](../.github/workflows/release.yml)):
 
-- `rangemo-debug.apk`: the debug build (`app.rangemo.debug`, "Rangemo Debug"). Until Rangemo is
-  on Google Play, this is the one to install.
-- `rangemo.apk`: the signed release build (`app.rangemo`), once release signing is set up
-  (below).
+- `rangemo-debug.apk`: the debug build (`app.rangemo.debug`, "Rangemo Debug"), the one to
+  install from GitHub. It's a separate app from the Play one, so both can be installed.
+- `rangemo-<versionCode>.aab`: the signed Google Play bundle (`app.rangemo`, without restaurant
+  arrival), once release signing is set up (below), for uploading in Play Console. It can't be
+  installed directly. The release build is published only through Play: Play App Signing
+  re-signs it with Google's key, so an installable release APK signed with ours couldn't be
+  updated from Play.
 
 ## Installing and updating the debug build
 
@@ -21,9 +24,9 @@ committed as `app/debug.keystore` (Android's standard debug key, password `andro
 new debug APK installs over the last one and keeps your data. The key isn't a secret, and
 nobody should treat a debug build as more than a family test build.
 
-## Release signing (for later, and for Play)
+## Release signing (for Play)
 
-The signed release APK needs four secrets in the repository's `production` environment. Until they exist, the workflow
+The signed Play bundle needs four secrets in the repository's `production` environment. Until they exist, the workflow
 publishes the debug APK only and leaves a notice saying so. Create the key once, on your own
 computer, and keep the keystore file and passwords safe: losing them means the next release
 can't install over the old one.
@@ -50,9 +53,13 @@ workflows can read):
 Delete the `.b64` file afterwards. To publish without a new commit, run the **release**
 workflow from the Actions tab.
 
-## Building a signed APK locally
+## Building the signed Play bundle locally
 
 ```sh
 RELEASE_KEYSTORE_FILE=$PWD/rangemo-release.keystore RELEASE_KEYSTORE_PASSWORD=... \
-  RELEASE_KEY_ALIAS=rangemo RELEASE_KEY_PASSWORD=... ./gradlew assembleRelease
+  RELEASE_KEY_ALIAS=rangemo RELEASE_KEY_PASSWORD=... ./gradlew :app:bundlePlay
 ```
+
+It lands in `app/build/outputs/bundle/play/app-play.aab`. Upload it in Play Console and accept
+Play App Signing (Google generates and keeps the app signing key; ours is only the upload key;
+maintainer's decision, 2026-11-30).
