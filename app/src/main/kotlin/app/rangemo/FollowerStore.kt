@@ -197,7 +197,7 @@ class FollowerStore(
         urgentLowDelayMinutes = prefs.getInt(KEY_DELAY_URGENT_LOW, FollowerAlertConfig.DEFAULT_URGENT_LOW_DELAY_MINUTES).takeIf { it >= 0 },
         lowDelayMinutes = prefs.getInt(KEY_DELAY_LOW, DELAY_OFF).takeIf { it >= 0 },
         veryHighDelayMinutes = prefs.getInt(KEY_DELAY_VERY_HIGH, DELAY_OFF).takeIf { it >= 0 },
-        stuckHighDelayMinutes = prefs.getInt(KEY_DELAY_STUCK_HIGH, DELAY_OFF).takeIf { it >= 0 },
+        stuckHighDelayMinutes = prefs.getInt(KEY_DELAY_STUCK_HIGH, FollowerAlertConfig.DEFAULT_STUCK_HIGH_DELAY_MINUTES).takeIf { it >= 0 },
     )
 
     @Synchronized

@@ -74,7 +74,7 @@ class FollowerTest {
         assertFalse(cfg.toString().contains(invite.readToken))
         assertFalse(cfg.toString().contains(SharingCrypto.encodeKey(invite.encryptionKey)))
         assertEquals("Following Alex", store.uiState().modeSummary())
-        assertEquals("Urgent low 5m", store.uiState().alertsSummary())
+        assertEquals("Urgent low 5m · High 15m", store.uiState().alertsSummary())
 
         val snap = SharedSnapshot(
             seq = 4L,
@@ -95,8 +95,8 @@ class FollowerTest {
         assertTrue(store.uiState().relayFailing)
 
         store.saveAlertConfig(FollowerAlertConfig(urgentLowDelayMinutes = 0, lowDelayMinutes = 10))
-        assertEquals("Urgent low immediately · Low 10m", store.uiState().alertsSummary())
-        store.saveAlertConfig(FollowerAlertConfig(urgentLowDelayMinutes = null))
+        assertEquals("Urgent low immediately · Low 10m · High 15m", store.uiState().alertsSummary())
+        store.saveAlertConfig(FollowerAlertConfig(urgentLowDelayMinutes = null, stuckHighDelayMinutes = null))
         assertEquals("Help only", store.uiState().alertsSummary())
 
         store.recordDismissed(EscalationTier.URGENT_LOW, 1234L)
