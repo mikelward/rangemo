@@ -254,7 +254,7 @@ private fun ColumnScope.Showing(
             Button("Ease-off", widgetAction(context, "camaps/ease-off"), modifier = GlanceModifier.defaultWeight())
         }
         Spacer(GlanceModifier.height(8.dp))
-        val meals = listOf("20 g" to "meal/20", "40 g" to "meal/40", "45 g" to "meal/45", "Other" to "camaps/meal")
+        val meals = model.mealPresets.map { "$it g" to "meal/$it" } + ("Other" to "camaps/meal")
         // Four across needs room for each label; narrower widgets get two rows of two.
         val rows = if (layout.mealRows == 1) listOf(meals) else meals.chunked(2)
         rows.forEachIndexed { i, row ->

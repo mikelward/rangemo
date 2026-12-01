@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.rangemo.core.AlertMessages
 import app.rangemo.core.GlucoseUnit
@@ -42,6 +44,7 @@ import app.rangemo.core.HighAlertConfig
 import app.rangemo.core.KetoneConfig
 import app.rangemo.core.Ketones
 import app.rangemo.core.LowAlertConfig
+import app.rangemo.core.MealPresets
 import app.rangemo.core.MealReminder
 import app.rangemo.core.MealReminderRule
 import app.rangemo.core.RestaurantArrival
@@ -68,6 +71,8 @@ fun SettingsScreen(
     onSetAlertMessages: (AlertMessages) -> Unit = {},
     swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     onSetSwipeSnoozeMinutes: (Int) -> Unit = {},
+    mealPresets: MealPresets = MealPresets(),
+    onSetMealPresets: (MealPresets) -> Unit = {},
     mealReminderRules: List<MealReminderRule> = listOf(MealReminder.defaultRule()),
     formatTime: (LocalTime) -> String = { String.format(Locale.US, "%02d:%02d", it.hour, it.minute) },
     onToggleMealRule: (MealReminderRule, Boolean) -> Unit = { _, _ -> },
@@ -156,6 +161,7 @@ fun SettingsScreen(
                 SettingRow("Ketones", ketoneConfig.summary()) { showing = KETONES }
                 SettingRow("Alert messages", alertMessages.summary()) { showing = ALERT_MESSAGES }
                 SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
+                SettingRow("Meal bolus presets", mealPresets.summary()) { showing = MEAL_PRESETS }
                 val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
                 val scheduledSummary = when (activeRules.size) {
                     0 -> null
@@ -236,6 +242,11 @@ fun SettingsScreen(
         SWIPE_SNOOZE -> SwipeSnoozeDialog(
             minutes = swipeSnoozeMinutes,
             onPick = onSetSwipeSnoozeMinutes,
+            onDismiss = close,
+        )
+        MEAL_PRESETS -> MealPresetsDialog(
+            presets = mealPresets,
+            onSave = onSetMealPresets,
             onDismiss = close,
         )
         MEAL_REMINDER -> MealReminderDialog(
@@ -1230,12 +1241,93 @@ private const val HIGH_ALERTS = "high_alerts"
 private const val KETONES = "ketones"
 private const val ALERT_MESSAGES = "alert_messages"
 private const val SWIPE_SNOOZE = "swipe_snooze"
+private const val MEAL_PRESETS = "meal_presets"
 private const val MEAL_REMINDER = "meal_reminder"
 private const val WEEKLY_REPORT = "weekly_report"
 private const val SHARING = SETTINGS_DIALOG_SHARING
 private const val SHORTCUTS = "shortcuts"
 private const val CAMAPS_ALERTS = "camaps_alerts"
 private const val TEST_ALERTS = "test_alerts"
+
+/** Configures the three quick-pick carb amounts (grams) for meal boluses (SPEC.md §4.5, §4.9, §4.15). */
+@Composable
+internal fun MealPresetsDialog(
+    presets: MealPresets,
+    onSave: (MealPresets) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val current = presets.normalized().grams
+    val defaults = MealPresets.DEFAULT_GRAMS
+    var first by rememberSaveable(presets) { mutableStateOf(current[0].toString()) }
+    var second by rememberSaveable(presets) { mutableStateOf(current[1].toString()) }
+    var third by rememberSaveable(presets) { mutableStateOf(current[2].toString()) }
+    val result = MealPresets.parse(listOf(first, second, third))
+    val matchesDefault = first.trim() == defaults[0].toString() &&
+        second.trim() == defaults[1].toString() &&
+        third.trim() == defaults[2].toString()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Meal bolus presets") },
+        text = {
+            DialogBody(spacing = 12.dp) {
+                Text(
+                    "Carb amounts shown on Meal, the widget, and app shortcuts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                MealPresetField("Preset 1 (g)", first) { first = it }
+                MealPresetField("Preset 2 (g)", second) { second = it }
+                MealPresetField("Preset 3 (g)", third) { third = it }
+                if (result is MealPresets.ParseResult.Invalid) {
+                    Text(
+                        result.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (!matchesDefault) {
+                    OutlinedButton(
+                        onClick = {
+                            first = defaults[0].toString()
+                            second = defaults[1].toString()
+                            third = defaults[2].toString()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Reset to defaults") }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(
+                enabled = result is MealPresets.ParseResult.Valid,
+                onClick = {
+                    if (result is MealPresets.ParseResult.Valid) {
+                        onSave(result.presets)
+                        onDismiss()
+                    }
+                },
+            ) { Text("Save") }
+        },
+    )
+}
+
+@Composable
+private fun MealPresetField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { input -> onValueChange(input.filter(Char::isDigit).take(3)) },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
 
 /** Configures blood ketone caution and urgent thresholds (mmol/L). */
 @Composable

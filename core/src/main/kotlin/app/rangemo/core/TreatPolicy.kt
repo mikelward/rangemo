@@ -12,7 +12,7 @@ object TreatPolicy {
     val HYPO_PRESETS_GRAMS = listOf(10, 15)
 
     /** Default quick-pick carb presets for a meal bolus (grams). */
-    val MEAL_PRESETS_GRAMS = listOf(20, 40, 45)
+    val MEAL_PRESETS_GRAMS = MealPresets.DEFAULT_GRAMS
 
     const val DEFAULT_STALE_MILLIS = 10 * 60_000L
 

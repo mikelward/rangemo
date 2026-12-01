@@ -153,9 +153,9 @@ A resizable widget, from 2x1 to a full page (4x5 by default):
   rate, Auto mode, and any active Boost or Ease-off end time. A reading over 10 minutes
   old greys out and says so.
 - From about 200 dp tall: the 3-hour graph, drawn to a bitmap.
-- From about 320 dp tall: Boost, Ease-off, 20 g, 40 g, 45 g and Other. They open CamAPS
-  FX through a UI-less activity, which copies the meal amount first, as the app's buttons
-  do.
+- From about 320 dp tall: Boost, Ease-off, the three configured meal presets (default
+  20 g, 30 g, 40 g) and Other. They open CamAPS FX through a UI-less activity, which copies
+  the meal amount first, as the app's buttons do.
 - Before the disclaimer is accepted, it only offers to open Rangemo.
 
 It redraws on each new reading, and once more 10 minutes later (or when an active Boost or
@@ -301,11 +301,12 @@ notifications are off.
 
 ### 4.9 Launcher shortcuts
 
-A long press on Rangemo's icon offers 20 g, 40 g, 45 g and Boost. They run through the
-widget's UI-less activity, so they behave exactly like the widget's buttons: copy the
-grams, open CamAPS FX (straight to the screen with CamAPS FX shortcuts on), and open
-Rangemo instead until the disclaimer is accepted. They are published as dynamic shortcuts
-on start, so they follow the debug build's package.
+A long press on Rangemo's icon offers the three configured meal presets (default 20 g, 30 g,
+40 g) and Boost. They run through the widget's UI-less activity, so they behave exactly like
+the widget's buttons: copy the grams, open CamAPS FX (straight to the screen with CamAPS FX
+shortcuts on), and open Rangemo instead until the disclaimer is accepted. They are published
+as dynamic shortcuts on start and updated whenever Meal bolus presets change in Settings, so
+they follow the debug build's package.
 
 ### 4.10 Treated
 
@@ -461,11 +462,11 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
 
 The home screen offers **Treat** and **Meal** buttons below the graph:
 - **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`, and opened directly over the lock screen from glucose alert notifications' **Treat** button): shows a live-updating current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, plus **Changed site**) so the relevant section is highlighted first, and keeps **Help** one tap away. Rangemo-local actions (**Help**, **Changed site**, and recording **Treated low**) work immediately while locked; actions that launch CamAPS FX prompt to unlock first. Glucose alarm notifications offer **Treat** and **Wait** (snoozing the alarm without opening CamAPS FX), keeping **Help** on Urgent low and Stuck high past the Help-only threshold.
-- **Meal** opens `MealScreen`: upfront **Meal bolus** presets (`20 g`, `40 g`, `45 g`, `Other`) and CamAPS FX's **Add meal (no upfront bolus)** options (**Slow / fatty** → *Slowly absorbed meal*, **Snack** → *Meal or snack*).
+- **Meal** opens `MealScreen`: upfront **Meal bolus** presets (default `20 g`, `30 g`, `40 g`, configurable from 1 to 250 g in ⋮ → Settings → Meal bolus presets, plus `Other`) and CamAPS FX's **Add meal (no upfront bolus)** options (**Slow / fatty** → *Slowly absorbed meal*, **Snack** → *Meal or snack*).
 
 ⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Rangemo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
-Settings lists Units, Low alerts, High alerts, Meal reminder, Weekly report, CamAPS FX shortcuts, CamAPS FX alerts (§1) and Test alerts (§4.17), each with its current value, and each opens its dialog.
+Settings lists Units, Low alerts, High alerts, Ketones, Alert messages, Swipe to snooze, Meal bolus presets, Meal reminder, Weekly report, Share with follower, CamAPS FX shortcuts, CamAPS FX alerts (§1) and Test alerts (§4.17), each with its current value, and each opens its dialog.
 Back closes a dialog, and from a page returns home; only home's back leaves the app. On first
 run, back on the disclaimer leaves, as Leave does. The open page and dialog survive rotation.
 Dialog content scrolls when it doesn't fit.
@@ -737,7 +738,7 @@ Both thresholds are configurable in ⋮ → Settings → **Ketones** (0.1 mmol/L
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
-`AlertPolicy`, `TreatPolicy`, `SupplyTracker`, `AutoModeAlert`, `Ketones`, `WeeklyReport`,
+`AlertPolicy`, `TreatPolicy`, `MealPresets`, `SupplyTracker`, `AutoModeAlert`, `Ketones`, `WeeklyReport`,
 `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`, `FollowerEscalationPolicy`,
 `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.

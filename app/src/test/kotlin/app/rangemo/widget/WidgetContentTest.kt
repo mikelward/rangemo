@@ -29,7 +29,8 @@ class WidgetContentTest {
         onNode(hasContentDescription("Glucose over the last 3 hours")).assertExists()
         onNode(hasText("Boost")).assertExists()
         onNode(hasText("Ease-off")).assertExists()
-        onNode(hasText("45 g")).assertExists()
+        onNode(hasText("30 g")).assertExists()
+        onNode(hasText("40 g")).assertExists()
         onNode(hasText("Other")).assertExists()
     }
 
@@ -134,7 +135,7 @@ class WidgetContentTest {
         setContext(ApplicationProvider.getApplicationContext())
         setAppWidgetSize(DpSize(250.dp, 420.dp))
         provideComposable { GlanceTheme { WidgetContent(showing(), Samples.NOW) } }
-        listOf("20 g", "40 g", "45 g", "Other", "Boost", "Ease-off").forEach { onNode(hasText(it)).assertExists() }
+        listOf("20 g", "30 g", "40 g", "Other", "Boost", "Ease-off").forEach { onNode(hasText(it)).assertExists() }
     }
 
     @Test fun `small shows just the reading`() = runGlanceAppWidgetUnitTest {
