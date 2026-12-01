@@ -5,6 +5,7 @@ import app.rangemo.GlucoseState
 import app.rangemo.drawable
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.HistoryEvent
+import app.rangemo.core.MealPresets
 import app.rangemo.core.rate
 import app.rangemo.core.reading
 import app.rangemo.core.Reading
@@ -45,6 +46,8 @@ sealed interface WidgetModel {
         /** Read-only Follower mode: never shows CamAPS FX action buttons. */
         val readOnly: Boolean = false,
         val personName: String? = null,
+        /** Configured meal bolus presets (grams) shown on full-size widgets. */
+        val mealPresets: List<Int> = MealPresets.DEFAULT_GRAMS,
     ) : WidgetModel
 
     companion object {
@@ -86,6 +89,7 @@ sealed interface WidgetModel {
                 events = state.events,
                 readOnly = state.followerMode,
                 personName = state.followingName,
+                mealPresets = state.mealPresets.normalized().grams,
             )
         }
     }

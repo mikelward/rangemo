@@ -269,6 +269,8 @@ class MainActivity : ComponentActivity() {
                         onSetAlertMessages = repository::setAlertMessages,
                         swipeSnoozeMinutes = state.swipeSnoozeMinutes,
                         onSetSwipeSnoozeMinutes = repository::setSwipeSnoozeMinutes,
+                        mealPresets = state.mealPresets,
+                        onSetMealPresets = repository::setMealPresets,
                         mealReminderRules = mealReminderRules,
                         formatTime = ::formatTime,
                         onToggleMealRule = { rule, on ->

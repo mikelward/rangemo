@@ -178,8 +178,9 @@ fun TreatScreen(
 
 /**
  * Full-screen meal picker opened from the home screen's "Meal" button:
- * upfront Meal bolus presets (20 g, 40 g, 45 g, Other) and CamAPS FX's
- * Add meal options (Slow / fatty, Snack). Never confirms or delivers insulin.
+ * upfront Meal bolus presets (default 20 g, 30 g, 40 g, configurable in
+ * Settings, plus Other) and CamAPS FX's Add meal options (Slow / fatty,
+ * Snack). Never confirms or delivers insulin.
  */
 @Composable
 fun MealScreen(
@@ -215,7 +216,11 @@ fun MealScreen(
                 if (latest != null) {
                     CurrentReadingStrip(state = state, stale = stale, now = now)
                 }
-                MealBolusSection(onMeal = onMeal, onOtherMeal = onOtherMeal)
+                MealBolusSection(
+                    mealPresets = state.mealPresets,
+                    onMeal = onMeal,
+                    onOtherMeal = onOtherMeal,
+                )
                 AddMealSection(onAddMeal = onAddMeal)
                 Text(
                     "These open CamAPS FX, where you check and confirm the dose.",
@@ -391,6 +396,7 @@ private fun HighSection(
 
 @Composable
 private fun MealBolusSection(
+    mealPresets: app.rangemo.core.MealPresets,
     onMeal: (Int) -> Unit,
     onOtherMeal: () -> Unit,
 ) {
@@ -398,7 +404,7 @@ private fun MealBolusSection(
     TreatSectionCard(title = "Meal bolus") {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val perRow = if (maxWidth >= 216.dp + 160.dp * fontScale) 4 else 2
-            val meals: List<Pair<String, () -> Unit>> = TreatPolicy.MEAL_PRESETS_GRAMS.map { grams ->
+            val meals: List<Pair<String, () -> Unit>> = mealPresets.normalized().grams.map { grams ->
                 "$grams g" to { onMeal(grams) }
             } + ("Other" to onOtherMeal)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

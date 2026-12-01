@@ -294,4 +294,21 @@ class LargeFontTest {
             compose.onNodeWithText(label).assertSingleLine(label)
         }
     }
+
+    @Test fun mealScreenCustomPresets() {
+        setLargeFontContent {
+            MealScreen(
+                state = Samples.rising().copy(mealPresets = app.rangemo.core.MealPresets(listOf(100, 120, 150))),
+                onBack = {},
+                onMeal = {},
+                onOtherMeal = {},
+                onAddMeal = {},
+                clock = { Samples.NOW },
+                ticking = false,
+            )
+        }
+        listOf("100 g", "120 g", "150 g", "Other").forEach { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertSingleLine(label)
+        }
+    }
 }

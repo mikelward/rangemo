@@ -83,6 +83,8 @@ data class GlucoseState(
     val autoModeTime: Long? = null,
     /** Configurable blood ketone caution and urgent thresholds (mmol/L). */
     val ketoneConfig: app.rangemo.core.KetoneConfig = app.rangemo.core.KetoneConfig(),
+    /** User-configurable quick-pick meal bolus carb amounts (SPEC.md §4.5, §4.9, §4.15). */
+    val mealPresets: app.rangemo.core.MealPresets = app.rangemo.core.MealPresets(),
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
@@ -141,6 +143,7 @@ class GlucoseRepository(
                 followingName = initialFollowingName,
                 supplies = loadSupplies(),
                 ketoneConfig = loadKetoneConfig(),
+                mealPresets = loadMealPresets(),
             ),
         )
     }
@@ -1825,6 +1828,7 @@ class GlucoseRepository(
         private const val KEY_AUTO_MODE_LAST_ALERT_AT = "auto_mode_last_alert_at"
         private const val KEY_KETONE_CAUTION_MMOL = "ketone_caution_mmol"
         private const val KEY_KETONE_URGENT_MMOL = "ketone_urgent_mmol"
+        private const val KEY_MEAL_PRESETS = "meal_presets"
         private const val SUPPLIES_PREFS = "supplies"
 
         private fun supplyKey(kind: app.rangemo.core.SupplyKind) = "changed_${kind.name.lowercase()}"
@@ -1833,6 +1837,21 @@ class GlucoseRepository(
             key: String,
             value: String?,
         ): android.content.SharedPreferences.Editor = if (value == null) remove(key) else putString(key, value)
+    }
+
+    private fun loadMealPresets(): app.rangemo.core.MealPresets =
+        app.rangemo.core.MealPresets.decode(settings.getString(KEY_MEAL_PRESETS, null))
+
+    @Synchronized
+    fun setMealPresets(presets: app.rangemo.core.MealPresets) {
+        val norm = presets.normalized()
+        if (_state.value.mealPresets == norm) return
+        settings.edit().putString(KEY_MEAL_PRESETS, norm.encode()).apply()
+        _state.update { it.copy(mealPresets = norm) }
+        RangemoLog.event("meals: presets set to %s", norm.summary())
+        if (!_state.value.followerMode) {
+            LauncherShortcuts.publish(appContext, norm.grams)
+        }
     }
 
     private fun loadKetoneConfig(): app.rangemo.core.KetoneConfig {

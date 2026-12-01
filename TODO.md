@@ -69,6 +69,8 @@
 - [x] Treat → Test ketones: record blood ketone values (mmol/L) to event history with
       configurable Caution (default ≥ 0.6) and Urgent (default ≥ 1.5, with one-tap Help)
       thresholds in Settings.
+- [x] Make meal bolus presets configurable in Settings (default 20 g, 30 g, 40 g; 1–250 g),
+      updating Meal, the home screen widget, and launcher shortcuts.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):
@@ -218,7 +220,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
   interact" for follower sharing; restaurant arrival's Overpass download declared as shared
   approximate location (`docs/play-store/README.md`).
 
-- Meal presets are grams of carbs (20, 40, 45), copied to the clipboard.
+- Meal presets are grams of carbs (default 20, 30, 40, configurable in Settings from 1 to
+  250 g), copied to the clipboard and shown on Meal, the widget, and launcher shortcuts.
 - CamAPS FX shortcuts give up after 3 taps or 20 seconds, and treat any screen with a field
   but no carbs field as a form not to touch.
 - With three unlabeled tabs, CamAPS FX shortcuts take the first as home and the second as
@@ -245,8 +248,8 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
   60 minutes (configurable 30–120 min) when not visibly falling, playing three G5 pulses once
   on a normal channel (obeys DND), snoozing for 60 minutes on OK or Boost without blocking
   Very high.
-- Launcher shortcuts are 20 g, 40 g, 45 g and Boost: launchers show about four, so Ease-off
-  and Other stay on the widget and in the app.
+- Launcher shortcuts are the three configured meal presets (default 20 g, 30 g, 40 g) and
+  Boost: launchers show about four, so Ease-off and Other stay on the widget and in the app.
 - About lists the licence once (Apache 2.0 covers Rangemo and all its libraries) rather
   than adding a licence-listing library; add one if a non-Apache dependency arrives.
 - "Treated" snoozes both Low and Urgent low for 15 minutes, holds off rise alerts for

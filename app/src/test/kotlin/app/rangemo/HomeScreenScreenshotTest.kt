@@ -218,6 +218,20 @@ class HomeScreenScreenshotTest {
             onDismiss = {},
         )
     }
+    @Test fun mealPresetsDialogLight() = dialog("meal-presets-dialog", dark = false) {
+        MealPresetsDialog(
+            presets = app.rangemo.core.MealPresets(),
+            onSave = {},
+            onDismiss = {},
+        )
+    }
+    @Test fun mealPresetsDialogDark() = dialog("meal-presets-dialog", dark = true) {
+        MealPresetsDialog(
+            presets = app.rangemo.core.MealPresets(),
+            onSave = {},
+            onDismiss = {},
+        )
+    }
     @Test fun camapsAlertsDialogLight() = dialog("camaps-alerts-dialog", dark = false) {
         CamapsAlertsDialog(onOpenNotificationSettings = {}, onOpenCamaps = {}, onDismiss = {})
     }

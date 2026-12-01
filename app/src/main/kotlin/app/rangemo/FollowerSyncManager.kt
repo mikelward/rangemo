@@ -132,7 +132,7 @@ class FollowerSyncManager(
             store.clearFollower()
             store.setAppMode(AppMode.PRIMARY)
             repository.setFollowerMode(follower = false, personName = null, clearReadings = true)
-            LauncherShortcuts.publish(appContext)
+            LauncherShortcuts.publish(appContext, repository.state.value.mealPresets.grams)
             Reliability.restoreAlarms(appContext)
             _uiState.value = store.uiState()
         }

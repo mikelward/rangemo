@@ -106,14 +106,14 @@ class TreatScreenTest {
 
         compose.onNodeWithText("Meal bolus").assertIsDisplayed()
         compose.onNodeWithText("20 g").performScrollTo().performClick()
+        compose.onNodeWithText("30 g").performScrollTo().performClick()
         compose.onNodeWithText("40 g").performScrollTo().performClick()
-        compose.onNodeWithText("45 g").performScrollTo().performClick()
         compose.onNodeWithText("Other").performScrollTo().performClick()
         compose.onNodeWithText("Slow / fatty").performScrollTo().performClick()
         compose.onNodeWithText("Snack").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
 
-        assertEquals(listOf(20, 40, 45), meals)
+        assertEquals(listOf(20, 30, 40), meals)
         assertEquals(1, otherMeals)
         assertEquals(listOf(AddMealKind.SLOW, AddMealKind.SNACK), addMeals)
         assertEquals(1, backs)

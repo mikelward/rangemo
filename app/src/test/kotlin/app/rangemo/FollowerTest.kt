@@ -427,6 +427,7 @@ class FollowerTest {
         compose.onNodeWithText("Follower alerts").assertIsDisplayed()
         compose.onNodeWithText("Share with follower").assertDoesNotExist()
         compose.onNodeWithText("CamAPS FX shortcuts").assertDoesNotExist()
+        compose.onNodeWithText("Meal bolus presets").assertDoesNotExist()
     }
 
     @Test fun `HomeScreen shows Follow someone card on unpaired Follower and Primary setup`() {

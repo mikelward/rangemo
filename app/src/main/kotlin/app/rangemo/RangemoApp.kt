@@ -65,7 +65,7 @@ open class RangemoApp : Application() {
             _follower.pollNow()
         } else {
             watchSignal()
-            LauncherShortcuts.publish(this)
+            LauncherShortcuts.publish(this, repository.state.value.mealPresets.grams)
             MealReminders.schedule(this)
             MealReminders.restoreSnooze(this)
             CalendarMealReminders.scan(this)
@@ -115,6 +115,7 @@ open class RangemoApp : Application() {
                     listOf(
                         it.latest, it.trend, it.status?.autoMode, it.statusTime,
                         it.activeMode, it.unit, it.treatments, it.events, it.followerMode, it.followingName,
+                        it.mealPresets,
                     )
                 }
                 .distinctUntilChanged()
