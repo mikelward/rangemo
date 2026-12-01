@@ -2,7 +2,9 @@ package app.rangemo
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -14,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import app.rangemo.core.EscalationTier
 import app.rangemo.core.RangemoLog
 
 /**
@@ -42,6 +45,8 @@ object AlarmSound {
         StatusNotifier.ID_HIGH_TEST,
     )
 
+    internal const val ACTION_DISMISSED = "app.rangemo.ALARM_SOUND_DISMISSED"
+
     /** Whether the service is looping a sound now. */
     @Volatile var playing = false
         internal set
@@ -63,6 +68,14 @@ object AlarmSound {
         } catch (e: SecurityException) {
             RangemoLog.failure(e, "alarm sound: not allowed to start the service")
             false
+        }
+    }
+
+    /** Stops the service immediately when no looping alarm notification remains active. */
+    fun stopIfIdle(context: Context) {
+        val active = context.getSystemService(NotificationManager::class.java).activeNotifications
+        if (ALARM_IDS.none { id -> active.any { it.id == id } }) {
+            context.stopService(Intent(context, AlarmSoundService::class.java))
         }
     }
 
@@ -113,6 +126,38 @@ object AlarmSound {
     const val WAKE_MILLIS = 10 * CHECK_MILLIS
 }
 
+/**
+ * Handles swiping away the "Alarm sounding" foreground notification (Android 14+ lets users
+ * swipe ongoing notifications): routes the swipe to the currently sounding alarm so swiping
+ * "Alarm sounding" snoozes/dismisses it instead of leaving it blaring.
+ */
+class AlarmSoundDismissReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != AlarmSound.ACTION_DISMISSED) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val active = manager.activeNotifications
+        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id -> active.firstOrNull { it.id == id } } ?: return
+        when (shown.id) {
+            StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH -> {
+                RangemoLog.event("alarm sound: swiped; forwarding to alert %s", shown.id)
+                context.repository.onAlertSwiped(shown.id)
+            }
+            StatusNotifier.ID_URGENT_TEST, StatusNotifier.ID_LOW_TEST, StatusNotifier.ID_VERY_HIGH_TEST, StatusNotifier.ID_HIGH_TEST -> {
+                RangemoLog.event("alarm sound: swiped; stopping test alert %s", shown.id)
+                StatusNotifier(context).cancel(shown.id)
+            }
+            in StatusNotifier.FOLLOWER_ALARM_IDS -> {
+                val key = shown.notification.extras.getString(StatusNotifier.EXTRA_FOLLOWER_ALERT_KEY) ?: return
+                val parts = key.split(':')
+                val tier = parts.getOrNull(0)?.let { name -> EscalationTier.entries.firstOrNull { it.name == name } } ?: return
+                val since = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L } ?: return
+                RangemoLog.event("alarm sound: swiped; dismissing follower escalation %s", tier)
+                context.follower.dismissEscalation(tier, since)
+            }
+        }
+    }
+}
+
 class AlarmSoundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var playing: AutoCloseable? = null
@@ -129,6 +174,16 @@ class AlarmSoundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val dismissed = PendingIntent.getBroadcast(
+            this, 250,
+            Intent(this, AlarmSoundDismissReceiver::class.java).setAction(AlarmSound.ACTION_DISMISSED),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         try {
             startForeground(
                 StatusNotifier.ID_ALARM_SOUND,
@@ -136,6 +191,8 @@ class AlarmSoundService : Service() {
                     .setSmallIcon(R.drawable.ic_trend_flat)
                     .setContentTitle(getString(R.string.alarm_sound_sounding))
                     .setOngoing(true)
+                    .setContentIntent(openApp)
+                    .setDeleteIntent(dismissed)
                     .build(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
             )

@@ -371,7 +371,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         post(ID_URGENT, notification)
     }
 
-    fun cancelUrgentLow() = manager.cancel(ID_URGENT)
+    fun cancelUrgentLow() = cancel(ID_URGENT)
 
     /**
      * Fires a test notification for [kind] so the user can check sound,
@@ -416,6 +416,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setCategory(category)
             .setAutoCancel(true)
             .setContentIntent(openApp())
+            .setDeleteIntent(ok)
             .addAction(Notification.Action.Builder(null, "OK", ok).build())
             .build()
         if (insistent) {
@@ -486,7 +487,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         return post(ID_LOW, notification)
     }
 
-    fun cancelLow() = manager.cancel(ID_LOW)
+    fun cancelLow() = cancel(ID_LOW)
 
     /**
      * "Back in range" (SPEC.md §4.20): once, after a low, and only while
@@ -584,7 +585,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         return post(ID_VERY_HIGH, notification)
     }
 
-    fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
+    fun cancelVeryHigh() = cancel(ID_VERY_HIGH)
 
     /**
      * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until acted on or swiped,
@@ -661,7 +662,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         return post(ID_HIGH, notification)
     }
 
-    fun cancelHigh() = manager.cancel(ID_HIGH)
+    fun cancelHigh() = cancel(ID_HIGH)
 
     private fun highAckAction(label: String, requestCode: Int, action: String): Notification.Action =
         Notification.Action.Builder(
@@ -892,7 +893,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelTimelyInsight() = manager.cancel(ID_TIMELY_INSIGHT)
 
-    fun cancel(id: Int) = manager.cancel(id)
+    fun cancel(id: Int) {
+        manager.cancel(id)
+        if (id in AlarmSound.ALARM_IDS) {
+            AlarmRepeat.cancel(context, id)
+            AlarmSound.stopIfIdle(context)
+        }
+    }
 
     private fun treatedAction(): Notification.Action = Notification.Action.Builder(
         null, "Treated",
@@ -1067,7 +1074,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelFollowerEscalations(exceptId: Int? = null) {
         FOLLOWER_ALARM_IDS
             .filter { it != exceptId }
-            .forEach { manager.cancel(it) }
+            .forEach { cancel(it) }
     }
 
     /**
@@ -1184,7 +1191,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         /** A pre-bolus suggestion is no use once the food has long arrived. */
         const val PRE_BOLUS_TIMEOUT_MILLIS = 45 * 60_000L
         private const val EXTRA_KIND = "app.rangemo.alert_kind"
-        private const val EXTRA_FOLLOWER_ALERT_KEY = "app.rangemo.follower_alert_key"
+        internal const val EXTRA_FOLLOWER_ALERT_KEY = "app.rangemo.follower_alert_key"
         private val LEGACY_CHANNELS = listOf(
             "urgent_low",
             "urgent_low_v2",

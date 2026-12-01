@@ -31,21 +31,24 @@ object UrgentLowAck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SINCE, 0L).takeIf { it > 0 }
 
     fun startAlerting(context: Context, at: Long) {
-        if (alertingSince(context) == null) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SINCE, at).apply()
-        }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            if (prefs.getLong(KEY_SINCE, 0L) <= 0L) putLong(KEY_SINCE, at)
+            remove(KEY_SNOOZED)
+        }.apply()
     }
 
     /** Treated or Ease-off: quiet for the configured low snooze, and the next alarm starts a new count. */
     fun acknowledge(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY, at).remove(KEY_SINCE).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY, at).remove(KEY_SINCE).remove(KEY_SNOOZED).apply()
 
-    /** Snooze 5 min or swipe: quiet for 5 minutes without acting. */
+    /** Snooze or swipe: quiet for the configured swipe snooze without acting. */
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_SINCE).apply()
 }
 
-/** Snooze 5 min on the urgent low alarm, or the alarm swiped away: quiet it for 5 minutes. */
+/** Snooze on the urgent low alarm, or the alarm swiped away: quiet it for the configured swipe snooze. */
 class UrgentLowAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TEST_OK) {
@@ -60,16 +63,7 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
             RangemoLog.event("urgent low: timed out with its reading; not a snooze")
             return
         }
-        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
-            RangemoLog.event("urgent low: swipe snooze is off; keeping alert active")
-            context.repository.onSwipeDismissIgnored(StatusNotifier.ID_URGENT)
-            return
-        }
-        RangemoLog.event("urgent low: snoozed by swipe")
-        val now = System.currentTimeMillis()
-        UrgentLowAck.snooze(context, now)
-        context.repository.recordAlertSnoozed("Urgent low", context.repository.state.value.swipeSnoozeMinutes, now)
-        StatusNotifier(context).cancelUrgentLow()
+        context.repository.onAlertSwiped(StatusNotifier.ID_URGENT)
     }
 
     companion object {

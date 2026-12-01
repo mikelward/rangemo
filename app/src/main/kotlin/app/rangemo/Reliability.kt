@@ -103,6 +103,7 @@ object Reliability {
         RestaurantReminders.restore(context)
         WeeklyReports.schedule(context)
         Recheck.restore(context, context.repository.state.value.treatments)
+        SwipeSnooze.restore(context, context.repository.state.value.swipeSnoozeMinutes)
         ActiveModeExpiry.schedule(context, context.repository.state.value.activeMode)
         WidgetUpdates.scheduleStale(context, context.repository.state.value)
         SignalWatch.run(context)

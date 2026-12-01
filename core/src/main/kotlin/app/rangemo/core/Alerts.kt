@@ -41,18 +41,19 @@ class AlertPolicy(private val lastAlerted: MutableMap<AlertKind, Long> = mutable
         lowConfig: LowAlertConfig = LowAlertConfig(),
         easeOffAt: Long? = null,
         boostAt: Long? = null,
+        now: Long = latest.timeMillis,
     ): TrendAlert? {
         val alert = applying(latest, trend, unit, highConfig, highSince, lowConfig) ?: return null
-        if (Treatment.explains(alert.kind, treatedAt, latest.timeMillis)) return null
+        if (Treatment.explains(alert.kind, treatedAt, now)) return null
         if (alert.kind.isLow) {
-            if (treatedAt != null && latest.timeMillis - treatedAt in 0 until lowConfig.snoozeMillis) return null
-            if (easeOffAt != null && latest.timeMillis - easeOffAt in 0 until lowConfig.snoozeMillis) return null
+            if (treatedAt != null && now - treatedAt in 0 until lowConfig.snoozeMillis) return null
+            if (easeOffAt != null && now - easeOffAt in 0 until lowConfig.snoozeMillis) return null
         } else {
-            if (boostAt != null && latest.timeMillis - boostAt in 0 until highConfig.snoozeMillis) return null
+            if (boostAt != null && now - boostAt in 0 until highConfig.snoozeMillis) return null
         }
         val last = lastAlerted[alert.kind]
-        if (last != null && latest.timeMillis - last in 0 until REPEAT_MILLIS) return null
-        lastAlerted[alert.kind] = latest.timeMillis
+        if (last != null && now - last in 0 until REPEAT_MILLIS) return null
+        lastAlerted[alert.kind] = now
         return alert
     }
 

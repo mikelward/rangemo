@@ -26,7 +26,7 @@ object LowAck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_EASE_OFF, 0L).takeIf { it > 0 }
 
     fun recordAlert(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).remove(KEY_SNOOZED).apply()
 
     fun clearLastAlerted(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
@@ -36,9 +36,10 @@ object LowAck {
 
     /** Treated or Ease-off: quiet Low for the configured low snooze (without suppressing Urgent Low). */
     fun acknowledge(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ACK, at).remove(KEY_ALERTED).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
 
-    /** Snooze 5 min or swipe: quiet Low for 5 minutes (without suppressing Urgent Low). */
+    /** Swipe to snooze: quiet Low for the configured swipe snooze (without suppressing Urgent Low). */
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
 
@@ -47,7 +48,7 @@ object LowAck {
             .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).apply()
 }
 
-/** Snooze 5 min on the low alarm, or the alarm swiped away: quiet Low for 5 minutes. */
+/** Swiping the low alarm away: quiet Low for the configured swipe snooze. */
 class LowAckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val expires = intent.getLongExtra(EXTRA_EXPIRES, Long.MAX_VALUE)
@@ -56,16 +57,7 @@ class LowAckReceiver : BroadcastReceiver() {
             RangemoLog.event("low: timed out with its reading; not a snooze")
             return
         }
-        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
-            RangemoLog.event("low: swipe snooze is off; keeping alert active")
-            context.repository.onSwipeDismissIgnored(StatusNotifier.ID_LOW)
-            return
-        }
-        RangemoLog.event("low: snoozed by swipe")
-        val now = System.currentTimeMillis()
-        LowAck.snooze(context, now)
-        context.repository.recordAlertSnoozed("Low", context.repository.state.value.swipeSnoozeMinutes, now)
-        StatusNotifier(context).cancelLow()
+        context.repository.onAlertSwiped(StatusNotifier.ID_LOW)
     }
 
     companion object {

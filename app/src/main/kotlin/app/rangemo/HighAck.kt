@@ -129,29 +129,9 @@ class HighAckReceiver : BroadcastReceiver() {
             RangemoLog.event("high: %s timed out with its reading; not a snooze", action)
             return
         }
-        if (context.repository.state.value.swipeSnoozeMinutes == 0) {
-            RangemoLog.event("high: swipe snooze is off; keeping alert active")
-            when (action) {
-                ACTION_VERY_HIGH_DISMISSED -> context.repository.onSwipeDismissIgnored(StatusNotifier.ID_VERY_HIGH)
-                ACTION_HIGH_DISMISSED -> context.repository.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)
-            }
-            return
-        }
-        val now = System.currentTimeMillis()
-        val snoozeMinutes = context.repository.state.value.swipeSnoozeMinutes
         when (action) {
-            ACTION_VERY_HIGH_DISMISSED -> {
-                RangemoLog.event("very high: snoozed by swipe")
-                VeryHighAck.snooze(context, now)
-                context.repository.recordAlertSnoozed("Very high", snoozeMinutes, now)
-                StatusNotifier(context).cancelVeryHigh()
-            }
-            ACTION_HIGH_DISMISSED -> {
-                RangemoLog.event("high: snoozed by swipe")
-                HighAck.snooze(context, now)
-                context.repository.recordAlertSnoozed("Stuck high", snoozeMinutes, now)
-                StatusNotifier(context).cancelHigh()
-            }
+            ACTION_VERY_HIGH_DISMISSED -> context.repository.onAlertSwiped(StatusNotifier.ID_VERY_HIGH)
+            ACTION_HIGH_DISMISSED -> context.repository.onAlertSwiped(StatusNotifier.ID_HIGH)
             else -> RangemoLog.warning("high: ignoring unexpected %s", action)
         }
     }

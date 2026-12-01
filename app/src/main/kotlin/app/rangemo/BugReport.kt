@@ -111,6 +111,8 @@ object BugReport {
             appendLine("Readings: ${s.readings.size}; latest ${latest.display} mmol/L, ${age}s old")
         }
         appendLine("Units: ${s.unit.label}")
+        val swipeSnooze = if (s.swipeSnoozeMinutes == 0) "off" else "${s.swipeSnoozeMinutes} min"
+        appendLine("Alerts: swipe snooze $swipeSnooze; low ${s.lowConfig.summary(s.unit)}; high ${s.highConfig.summary(s.unit)}")
         appendLine("Trend: ${s.trend?.arrow ?: "none"}${s.trend?.let { ", ${AlertPolicy.fmt2(it.mmolPerMinute)} mmol/L/min" } ?: ""}")
         appendLine("Auto mode: ${s.status?.autoMode ?: "unknown"}")
         s.activeMode?.statusText(facts.now)?.let { appendLine("Active mode: $it") }
