@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import app.rangemo.core.AddMealKind
 import app.rangemo.core.CamapsGoal
 import app.rangemo.core.CamapsMode
+import app.rangemo.core.SupplyKind
+import app.rangemo.core.SupplyState
+import app.rangemo.core.SupplyTracker
 import app.rangemo.core.TreatFocus
 import app.rangemo.core.TreatPolicy
 import app.rangemo.core.rate
@@ -50,7 +53,8 @@ import kotlinx.coroutines.delay
  * Full-screen treatment picker opened from the home screen's "Treat" button
  * or a glucose alert notification. Reorders Low and High sections so the most
  * relevant treatment for the current reading appears highlighted at the top,
- * and keeps Help one tap away. Never confirms or delivers insulin (SPEC.md §4.6).
+ * tracks Site / Insulin / Sensor ages, and keeps Help one tap away.
+ * Never confirms or delivers insulin (SPEC.md §4.6).
  */
 @Composable
 fun TreatScreen(
@@ -60,6 +64,7 @@ fun TreatScreen(
     onOtherMeal: () -> Unit,
     onMode: (CamapsGoal.Mode) -> Unit,
     onSiteChanged: () -> Unit,
+    onSupplyChanged: (Set<SupplyKind>) -> Unit = { if (SupplyKind.SITE in it) onSiteChanged() },
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
@@ -102,6 +107,12 @@ fun TreatScreen(
                     )
                 }
                 sections.forEach { it() }
+
+                SuppliesSection(
+                    supplies = state.supplies,
+                    now = now,
+                    onSupplyChanged = onSupplyChanged,
+                )
 
                 OutlinedButton(
                     onClick = onHelp,
@@ -376,6 +387,75 @@ private fun AddMealSection(onAddMeal: (AddMealKind) -> Unit) {
                 modifier = Modifier.weight(1f),
             ) {
                 Text("Snack", maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuppliesSection(
+    supplies: SupplyState,
+    now: Long,
+    onSupplyChanged: (Set<SupplyKind>) -> Unit,
+) {
+    TreatSectionCard(
+        title = "Supplies",
+        subtitle = "Tap what you just changed.",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SupplyKind.entries.forEach { kind ->
+                val age = SupplyTracker.ageMillis(supplies, kind, now)
+                val due = SupplyTracker.isDue(supplies, kind, now)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        kind.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        age?.let { SupplyTracker.formatAge(it) } ?: "Not set",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (due) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (due) HighColor else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { onSupplyChanged(setOf(SupplyKind.SITE)) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Site", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = { onSupplyChanged(setOf(SupplyKind.INSULIN)) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Insulin", maxLines = 1, softWrap = false)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { onSupplyChanged(setOf(SupplyKind.SITE, SupplyKind.INSULIN)) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Site + Insulin", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = { onSupplyChanged(setOf(SupplyKind.SENSOR)) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Sensor", maxLines = 1, softWrap = false)
             }
         }
     }

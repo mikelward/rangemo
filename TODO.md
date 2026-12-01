@@ -59,10 +59,13 @@
 - [ ] Check CamAPS FX's Add meal navigation (menu drawer → Add meal → Hypoglycaemia
       treatment / Slowly absorbed meal / Meal or snack) on a real phone and tune selectors
       from a bug report if needed.
-- [ ] Infusion site & insulin cartridge age tracking (default 2.5 days / 60 h, configurable):
-      quick Changed logging, due reminder, and age callout on Stuck high / Very high alerts.
-- [ ] Alert when CamAPS FX Auto mode turns Off (or stays Attempting for 15–30 min), clearing
-      automatically when Auto mode returns to On.
+- [x] Site, insulin cartridge & sensor age tracking (default 2.5 days / 60 h for Site and
+      Insulin, 10 days / 240 h for Sensor): quick `Site` / `Insulin` / `Site + Insulin` /
+      `Sensor` logging on `TreatScreen`, home-screen due reminder, and age callout on Stuck
+      high / Very high alerts (demo ready to test with Jessica; configurable limits later).
+- [x] Alert when CamAPS FX Auto mode turns Off (immediately) or stays Attempting for 15+ min
+      (repeating every 30 min), clearing automatically when Auto mode returns to On, with a
+      home-screen warning card and `Open CamAPS FX` action.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):

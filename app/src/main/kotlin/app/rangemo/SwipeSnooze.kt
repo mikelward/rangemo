@@ -23,8 +23,22 @@ object SwipeSnooze {
         StatusNotifier.ID_HIGH,
     )
 
+    private const val PREFS = "swipe_snooze_durations"
+
+    /**
+     * Effective quick-snooze duration for [id]: uses any explicit Wait duration
+     * stored for [id], falling back to the configured [swipeSnoozeMinutes].
+     */
+    fun effectiveMillis(context: Context, id: Int, swipeSnoozeMinutes: Int): Long {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("dur_$id", 0L)
+        return if (stored > 0L) stored else swipeSnoozeMinutes * 60_000L
+    }
+
     /** Schedules a re-alert check for [id] at [atMillis], using an alarm-clock alarm when allowed so Doze can't delay it. */
-    fun schedule(context: Context, id: Int, atMillis: Long) {
+    fun schedule(context: Context, id: Int, atMillis: Long, durationMillis: Long = 0L) {
+        if (durationMillis > 0L) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("dur_$id", durationMillis).apply()
+        }
         val operation = pending(context, id)
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (alarms.canScheduleExactAlarms()) {
@@ -40,6 +54,7 @@ object SwipeSnooze {
 
     /** Cancels any pending swipe-snooze wake-up for [id]. */
     fun cancel(context: Context, id: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("dur_$id").apply()
         val existing = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_BASE + id,
@@ -56,15 +71,10 @@ object SwipeSnooze {
     }
 
     /**
-     * Re-arms any in-flight swipe snoozes after a reboot, app update, exact-alarm
-     * permission change, or swipe-snooze duration change.
+     * Re-arms any in-flight swipe or Wait snoozes after a reboot, app update,
+     * exact-alarm permission change, or swipe-snooze duration change.
      */
     fun restore(context: Context, swipeSnoozeMinutes: Int, now: Long = System.currentTimeMillis()) {
-        if (swipeSnoozeMinutes <= 0) {
-            cancelAll(context)
-            return
-        }
-        val durationMillis = swipeSnoozeMinutes * 60_000L
         val entries = listOf(
             StatusNotifier.ID_URGENT to UrgentLowAck.snoozedAt(context),
             StatusNotifier.ID_LOW to LowAck.snoozedAt(context),
@@ -72,7 +82,8 @@ object SwipeSnooze {
             StatusNotifier.ID_HIGH to HighAck.snoozedAt(context),
         )
         for ((id, snoozedAt) in entries) {
-            val at = snoozedAt?.plus(durationMillis)
+            val durationMillis = effectiveMillis(context, id, swipeSnoozeMinutes)
+            val at = if (durationMillis > 0L) snoozedAt?.plus(durationMillis) else null
             if (at != null && at > now) {
                 RangemoLog.event("swipe snooze: restoring alarm %s for %s", id, at)
                 schedule(context, id, at)

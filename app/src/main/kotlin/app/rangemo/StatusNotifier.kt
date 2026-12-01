@@ -504,6 +504,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        supplyNote: String? = null,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -518,7 +519,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
         }
         val arrow = trend?.arrow
-        val checkHint = app.rangemo.core.HighAlert.checkHint(alertStep, veryHigh = true, messages = alertMessages)
+        val baseHint = app.rangemo.core.HighAlert.checkHint(alertStep, veryHigh = true, messages = alertMessages)
+        val checkHint = if (supplyNote != null) "$supplyNote $baseHint" else baseHint
         val actionHint = when {
             boostUntil != null -> "Boost is on until $boostUntil — still very high. $checkHint"
             swipeSnoozeMinutes > 0 -> app.rangemo.core.AlertMessages.joinSentences(
@@ -571,6 +573,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         alertStep: Int = 1,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
         helpOnly: Boolean = false,
+        supplyNote: String? = null,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -587,7 +590,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         val arrow = trend?.arrow
         val detail = "Above ${unit.value(thresholdMmol)} for ${duration(highMinutes)}"
         val summary = if (boostUntil != null) "$detail (Boost on until $boostUntil)." else "$detail."
-        val checkHint = app.rangemo.core.HighAlert.checkHint(alertStep, veryHigh = false, messages = alertMessages)
+        val baseHint = app.rangemo.core.HighAlert.checkHint(alertStep, veryHigh = false, messages = alertMessages)
+        val checkHint = if (supplyNote != null) "$supplyNote $baseHint" else baseHint
         val text = listOfNotNull(
             arrow?.label,
             "$summary $checkHint",
@@ -1101,6 +1105,48 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Warns when CamAPS FX Auto mode is Off or stuck Attempting (cleared once On). */
+    fun showAutoModeAlert(
+        issue: app.rangemo.core.AutoModeIssue,
+        postTime: Long = clock(),
+        quiet: Boolean = false,
+    ): Boolean {
+        val remaining = STALE_MILLIS - (clock() - postTime)
+        if (remaining <= 0L) return false
+        val (title, text) = when (issue) {
+            app.rangemo.core.AutoModeIssue.OFF ->
+                "Auto mode is off" to "CamAPS FX stopped adjusting insulin automatically. Open CamAPS FX to check."
+            app.rangemo.core.AutoModeIssue.ATTEMPTING ->
+                "Auto mode attempting" to "CamAPS FX hasn't resumed Auto mode for 15+ min. Check pump and sensor connection."
+        }
+        val openCamaps = PendingIntent.getActivity(
+            context, 73,
+            Intent(context, app.rangemo.widget.WidgetActionActivity::class.java)
+                .setData(Uri.parse("${app.rangemo.widget.WidgetActionActivity.SCHEME}://widget/camaps"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_trend_unknown)
+            .setColor(HighColor.toArgb())
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setTimeoutAfter(remaining)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(quiet)
+            .setContentIntent(openApp())
+            .addAction(Notification.Action.Builder(null, "Open CamAPS FX", openCamaps).build())
+            .build()
+        RangemoLog.warning("notify: auto mode %s", issue)
+        return post(ID_AUTO_MODE, notification)
+    }
+
+    fun autoModeShowing(): Boolean = manager.activeNotifications.any { it.id == ID_AUTO_MODE }
+
+    fun cancelAutoMode() = manager.cancel(ID_AUTO_MODE)
+
     companion object {
         const val CHANNEL_GLUCOSE = "glucose"
         private const val EXTRA_CALENDAR = "app.rangemo.calendar_meal"
@@ -1129,6 +1175,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val ID_FOLLOWER_HIGH = 21
         const val ID_RESTAURANT_PROMPT = 22
         const val ID_TIMELY_INSIGHT = 23
+        const val ID_AUTO_MODE = 24
         val FOLLOWER_ALARM_IDS = setOf(ID_FOLLOWER_URGENT, ID_FOLLOWER_LOW, ID_FOLLOWER_VERY_HIGH, ID_FOLLOWER_HIGH)
         const val CHANNEL_REMINDERS = "reminders"
         const val CHANNEL_INSIGHTS = "insights"

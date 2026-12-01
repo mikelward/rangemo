@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import app.rangemo.core.EventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -78,5 +80,29 @@ class TreatActivityTest {
                 .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_HIGH),
         )
         assertTrue(HighAck.buttonSnoozedAt(app) != null)
+        val expected = 5 * 60_000L
+        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_URGENT, 0))
+        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_LOW, 0))
+        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_VERY_HIGH, 0))
+    }
+
+    @Test fun `onNewIntent refreshes cancelId for singleTop TreatActivity`() {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        nm.notify(
+            StatusNotifier.ID_LOW,
+            android.app.Notification.Builder(app, StatusNotifier.CHANNEL_LOW)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("Low")
+                .build(),
+        )
+        assertTrue(shadowOf(nm).getNotification(StatusNotifier.ID_LOW) != null)
+
+        val controller = org.robolectric.Robolectric.buildActivity(TreatActivity::class.java).setup()
+        controller.newIntent(TreatActivity.intent(app, StatusNotifier.ID_LOW))
+        assertEquals(
+            StatusNotifier.ID_LOW,
+            controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
+        )
+        controller.pause().stop().destroy()
     }
 }
