@@ -52,6 +52,8 @@ data class SharedSnapshot(
     val lastAction: CorrectiveAction? = null,
     val helpRequestedAt: Long? = null,
     val events: List<HistoryEvent> = emptyList(),
+    val pumpInfo: PumpInfoSnapshot? = null,
+    val supplies: SupplyState? = null,
 ) {
     init {
         require(schemaVersion == CURRENT_SCHEMA_VERSION) { "Unsupported snapshot schemaVersion: $schemaVersion" }
@@ -324,6 +326,34 @@ object SharedSnapshotCodec {
             }
             sb.append(']')
         }
+        s.pumpInfo?.let { p ->
+            sb.append(",\"pumpInfo\":{\"t\":").append(p.capturedAt)
+            p.activeInsulinUnits?.let { sb.append(",\"iob\":").append(it) }
+            p.infusionRateUnitsPerHour?.let { sb.append(",\"rate\":").append(it) }
+            p.reservoirUnits?.let { sb.append(",\"res\":").append(it) }
+            p.batteryPercent?.let { sb.append(",\"bat\":").append(it) }
+            p.lastBolusUnits?.let { sb.append(",\"bolus\":").append(it) }
+            p.lastBolusAgo?.let { sb.append(",\"bolusAgo\":").append(quote(it)) }
+            p.lastBolusMinutesAgo?.let { sb.append(",\"bolusMin\":").append(it) }
+            p.pumpConnectMinutesAgo?.let { sb.append(",\"conn\":").append(it) }
+            p.targetMmol?.let { sb.append(",\"target\":").append(it) }
+            p.insulinTodayUnits?.let { sb.append(",\"today\":").append(it) }
+            p.insulinYesterdayUnits?.let { sb.append(",\"yest\":").append(it) }
+            sb.append('}')
+        }
+        s.supplies?.let { sup ->
+            val parts = buildList<String> {
+                sup.changedAt[SupplyKind.SITE]?.let { add("\"site\":$it") }
+                sup.changedAt[SupplyKind.INSULIN]?.let { add("\"insulin\":$it") }
+                sup.changedAt[SupplyKind.SENSOR]?.let { add("\"sensor\":$it") }
+                sup.limitHours[SupplyKind.SITE]?.let { add("\"siteLimit\":$it") }
+                sup.limitHours[SupplyKind.INSULIN]?.let { add("\"insulinLimit\":$it") }
+                sup.limitHours[SupplyKind.SENSOR]?.let { add("\"sensorLimit\":$it") }
+            }
+            if (parts.isNotEmpty()) {
+                sb.append(",\"supplies\":{").append(parts.joinToString(",")).append('}')
+            }
+        }
         sb.append('}')
         return sb.toString()
     }
@@ -384,6 +414,35 @@ object SharedSnapshotCodec {
                 detail = obj.optionalString("d"),
             )
         } ?: emptyList()
+        val pumpInfo = (root["pumpInfo"] as? Map<*, *>)?.let { p ->
+            PumpInfoSnapshot(
+                capturedAt = p.requireLong("t"),
+                activeInsulinUnits = p.optionalDouble("iob"),
+                infusionRateUnitsPerHour = p.optionalDouble("rate"),
+                reservoirUnits = p.optionalLong("res")?.toInt(),
+                batteryPercent = p.optionalLong("bat")?.toInt(),
+                lastBolusUnits = p.optionalDouble("bolus"),
+                lastBolusAgo = p.optionalString("bolusAgo"),
+                lastBolusMinutesAgo = p.optionalLong("bolusMin")?.toInt(),
+                pumpConnectMinutesAgo = p.optionalLong("conn")?.toInt(),
+                targetMmol = p.optionalDouble("target"),
+                insulinTodayUnits = p.optionalDouble("today"),
+                insulinYesterdayUnits = p.optionalDouble("yest"),
+            )
+        }
+        val supplies = (root["supplies"] as? Map<*, *>)?.let { sup ->
+            val changed = buildMap {
+                sup.optionalLong("site")?.let { put(SupplyKind.SITE, it) }
+                sup.optionalLong("insulin")?.let { put(SupplyKind.INSULIN, it) }
+                sup.optionalLong("sensor")?.let { put(SupplyKind.SENSOR, it) }
+            }
+            val limits = buildMap {
+                sup.optionalLong("siteLimit")?.toInt()?.let { put(SupplyKind.SITE, it) }
+                sup.optionalLong("insulinLimit")?.toInt()?.let { put(SupplyKind.INSULIN, it) }
+                sup.optionalLong("sensorLimit")?.toInt()?.let { put(SupplyKind.SENSOR, it) }
+            }
+            SupplyState(changedAt = changed, limitHours = limits)
+        }
         return SharedSnapshot(
             schemaVersion = version,
             seq = seq,
@@ -397,6 +456,8 @@ object SharedSnapshotCodec {
             lastAction = lastAction,
             helpRequestedAt = helpRequestedAt,
             events = events,
+            pumpInfo = pumpInfo,
+            supplies = supplies,
         )
     }
 

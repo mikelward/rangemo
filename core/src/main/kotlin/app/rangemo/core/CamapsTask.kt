@@ -77,6 +77,9 @@ sealed interface CamapsGoal {
     /** Open Boost, or Ease-off, from the home screen, for the user to set and confirm. */
     data class Mode(val name: String) : CamapsGoal
 
+    /** Open CamAPS FX's Information (`i`) dialog to read IOB, basal rate, reservoir, and battery (read-only). */
+    data object ReadInfo : CamapsGoal
+
     companion object {
         val BOOST = Mode("Boost")
         val EASE_OFF = Mode("Ease-off")
@@ -133,6 +136,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             is CamapsGoal.Mode -> mode(goal.name, screen, now)
             CamapsGoal.MealEntry -> mealEntry(screen)
             is CamapsGoal.AddMeal -> addMeal(goal.kind, goal.grams, screen)
+            CamapsGoal.ReadInfo -> readInfo(screen)
         }
     }
 
@@ -181,6 +185,20 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             buttons(screen).ifEmpty { listOfNotNull(tab(screen, 1)) }
                 .sortedBy { (_, label) -> NAVIGATION.indexOfFirst { it.containsMatchIn(label) } },
         )
+    }
+
+    /** Opens CamAPS FX's Information (`i`) dialog on the home tab so Rangemo can read pump status. */
+    private fun readInfo(screen: ScreenNode): CamapsStep {
+        if (PumpInfo.parse(allTexts(screen), 0L) != null) {
+            finished = true
+            return CamapsStep.Done("pump info read")
+        }
+        infoButton(screen)?.let { return tapOnce(listOf(it)) }
+        if (!hasField(screen)) {
+            val home = homeTab(screen) ?: tab(screen, 0)
+            if (home != null) return tapOnce(listOf(home))
+        }
+        return CamapsStep.Wait
     }
 
     /**
@@ -429,6 +447,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         private val ADD_MEAL = Regex("""^\s*add\s*meal\s*$""", RegexOption.IGNORE_CASE)
         private val DRAWER = Regex("""open\s*navigation\s*drawer|navigation\s*drawer|main\s*menu|\bmenu\b""", RegexOption.IGNORE_CASE)
         private val DRAWER_EXCLUDE = Regex("""back|navigate\s*up|close|cancel""", RegexOption.IGNORE_CASE)
+        private val INFO_BUTTON = Regex("""\binfo(rmation)?\b|ic_info|btn_info""", RegexOption.IGNORE_CASE)
 
         /** Clickable non-editable views whose text matches [pattern] and isn't forbidden by [NEVER]/[DOSED]. */
         fun matchingClickable(screen: ScreenNode, pattern: Regex): List<Pair<List<Int>, String>> {
@@ -441,6 +460,20 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
                 if (pattern.containsMatchIn(label)) found += path to label
             }
             return found
+        }
+
+        /** CamAPS FX home screen's `(i)` information icon button. */
+        fun infoButton(screen: ScreenNode): Pair<List<Int>, String>? {
+            val found = mutableListOf<Pair<List<Int>, String>>()
+            walk(screen, emptyList(), null) { node, path, _ ->
+                if (!node.clickable || node.editable) return@walk
+                if (CONTROLS.containsMatchIn(node.className.orEmpty())) return@walk
+                val label = (texts(node) + listOfNotNull(node.viewId?.substringAfter(":id/")))
+                    .joinToString(" ").trim()
+                if (label.isEmpty() || NEVER.containsMatchIn(label) || DOSED.containsMatchIn(label)) return@walk
+                if (INFO_BUTTON.containsMatchIn(label)) found += path to label
+            }
+            return found.singleOrNull()
         }
 
         /** Main menu / navigation drawer button when not inside a dialog. */
@@ -473,6 +506,8 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
 
         private fun hasField(node: ScreenNode): Boolean = node.editable || node.children.any { hasField(it) }
 
+        fun allTexts(node: ScreenNode): List<String> = texts(node)
+
         private fun texts(node: ScreenNode): List<String> =
             listOfNotNull(node.text, node.description) + node.children.flatMap { texts(it) }
 
@@ -501,6 +536,7 @@ object RepeatGuard {
         is CamapsGoal.Mode -> goal.name.lowercase()
         CamapsGoal.MealEntry -> "meal-entry"
         is CamapsGoal.AddMeal -> "add-meal-${goal.kind.name.lowercase()}"
+        CamapsGoal.ReadInfo -> "read-info"
     }
 
     /** Whether a shortcut last run at [last] may run again at [now]. A clock set back allows it. */

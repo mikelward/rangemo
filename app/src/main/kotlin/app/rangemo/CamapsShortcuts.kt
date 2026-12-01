@@ -52,6 +52,7 @@ class CamapsShortcutsService : AccessibilityService() {
         if (screen != null) {
             observeMode(screen, now)
             observeBolus(event, screen, now)
+            observePumpInfo(screen, now)
         }
         val task = CamapsShortcuts.pending ?: return
         if (timed !== task) {
@@ -123,7 +124,10 @@ class CamapsShortcutsService : AccessibilityService() {
             if (newScreen) RangemoLog.event("shortcuts: waiting; CamAPS FX isn't in front")
             return
         }
-        val screen = prefetchedScreen ?: CamapsShortcuts.read(root).also { observeMode(it, now) }
+        val screen = prefetchedScreen ?: CamapsShortcuts.read(root).also {
+            observeMode(it, now)
+            observePumpInfo(it, now)
+        }
         val step = task.next(screen, now)
         if (newScreen || step !is CamapsStep.Wait) {
             RangemoLog.event("shortcuts: screen\n%s", screen.describe().trimEnd())
@@ -170,11 +174,29 @@ class CamapsShortcutsService : AccessibilityService() {
                         CamapsShortcuts.forget(this, task)
                         toast("${step.reason}.")
                     }
+                    CamapsGoal.ReadInfo -> {
+                        CamapsShortcuts.forget(this, task)
+                        observePumpInfo(screen, now)
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        try {
+                            startActivity(
+                                TreatActivity.intent(this, skipAutoReadInfo = true)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                            )
+                        } catch (e: RuntimeException) {
+                            RangemoLog.failure(e, "shortcuts: couldn't return to Treat after reading pump info")
+                        }
+                    }
                     else -> toast("Enter the grams in CamAPS FX, then confirm.")
                 }
             }
             is CamapsStep.GiveUp -> finish(task, "gave up: ${step.reason}", fail = true)
         }
+    }
+
+    private fun observePumpInfo(screen: ScreenNode, now: Long) {
+        val info = app.rangemo.core.PumpInfo.parse(CamapsTask.allTexts(screen), now) ?: return
+        (applicationContext as? RangemoApp)?.repository?.onPumpInfoObserved(info)
     }
 
     private fun retryOrGiveUp(task: CamapsTask, step: CamapsStep, now: Long, giveUpOutcome: String) {
@@ -206,6 +228,7 @@ class CamapsShortcutsService : AccessibilityService() {
                         "Couldn't find ${goal.kind.label} in CamAPS FX. ${goal.grams} g is copied to paste."
                     goal is CamapsGoal.AddMeal -> "Couldn't find ${goal.kind.label} in CamAPS FX."
                     goal is CamapsGoal.Mode -> "Couldn't find ${goal.name} in CamAPS FX."
+                    goal is CamapsGoal.ReadInfo -> "Couldn't find CamAPS FX's Information screen."
                     else -> "Couldn't find CamAPS FX's meal entry."
                 },
             )

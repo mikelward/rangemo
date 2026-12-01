@@ -27,8 +27,9 @@ class TreatActivityTest {
 
     private val app: Application get() = ApplicationProvider.getApplicationContext()
 
-    @Test fun `Changed site records CHANGED event and finishes`() {
-        compose.onNodeWithText("Changed site").performScrollTo().performClick()
+    @Test fun `Change site confirmation records CHANGED event and finishes`() {
+        compose.onNodeWithText("Change site").performScrollTo().performClick()
+        compose.onNodeWithText("Changed").performClick()
         assertTrue(app.repository.state.value.events.any { it.type == EventType.CHANGED })
         assertTrue(compose.activity.isFinishing)
     }
@@ -86,7 +87,7 @@ class TreatActivityTest {
         assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_VERY_HIGH, 0))
     }
 
-    @Test fun `onNewIntent refreshes cancelId for singleTop TreatActivity`() {
+    @Test fun `opening Treat silences active alarm notification immediately`() {
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
         nm.notify(
             StatusNotifier.ID_LOW,
@@ -97,10 +98,59 @@ class TreatActivityTest {
         )
         assertTrue(shadowOf(nm).getNotification(StatusNotifier.ID_LOW) != null)
 
-        val controller = org.robolectric.Robolectric.buildActivity(TreatActivity::class.java).setup()
-        controller.newIntent(TreatActivity.intent(app, StatusNotifier.ID_LOW))
+        val controller = org.robolectric.Robolectric.buildActivity(
+            TreatActivity::class.java,
+            TreatActivity.intent(app, StatusNotifier.ID_LOW),
+        ).setup()
+        assertEquals(null, shadowOf(nm).getNotification(StatusNotifier.ID_LOW))
         assertEquals(
             StatusNotifier.ID_LOW,
+            controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun `onNewIntent refreshes cancelId and silences active alert`() {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val controller = org.robolectric.Robolectric.buildActivity(TreatActivity::class.java).setup()
+        nm.notify(
+            StatusNotifier.ID_HIGH,
+            android.app.Notification.Builder(app, StatusNotifier.CHANNEL_HIGH)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("High")
+                .build(),
+        )
+        assertTrue(shadowOf(nm).getNotification(StatusNotifier.ID_HIGH) != null)
+
+        controller.newIntent(TreatActivity.intent(app, StatusNotifier.ID_HIGH))
+        assertEquals(null, shadowOf(nm).getNotification(StatusNotifier.ID_HIGH))
+        assertEquals(
+            StatusNotifier.ID_HIGH,
+            controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun `tapping Read pump info asks for CamAPS FX shortcuts permission when off`() {
+        compose.onNodeWithText("Read").performScrollTo().performClick()
+        compose.onNodeWithText("CamAPS FX shortcuts").assertIsDisplayed()
+        compose.onNodeWithText("Agree").assertIsDisplayed()
+        compose.onNodeWithText("No thanks").performClick()
+    }
+
+    @Test fun `return from pump info preserves cancelId on intent and across recreation`() {
+        val controller = org.robolectric.Robolectric.buildActivity(
+            TreatActivity::class.java,
+            TreatActivity.intent(app, StatusNotifier.ID_HIGH),
+        ).setup()
+        controller.newIntent(TreatActivity.intent(app, skipAutoReadInfo = true))
+        assertEquals(
+            StatusNotifier.ID_HIGH,
+            controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
+        )
+        controller.configurationChange()
+        assertEquals(
+            StatusNotifier.ID_HIGH,
             controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
         )
         controller.pause().stop().destroy()

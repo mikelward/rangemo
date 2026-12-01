@@ -261,6 +261,24 @@ class CamapsTaskTest {
         assertEquals(CamapsStep.Tap(listOf(5), "Boost"), boost.next(camapsHome, 100))
     }
 
+    @Test fun `ReadInfo taps Information icon and finishes once Information dialog appears`() {
+        val homeWithInfo = screen(
+            ScreenNode(description = "Information", viewId = "com.camdiab.fx_alert.mmoll:id/btn_info", clickable = true),
+            button("Boost"),
+        )
+        val infoDialog = screen(
+            label("Information"),
+            label("Active insulin: 1.65 U"),
+            label("Insulin infusion rate: 1.95 U/h"),
+            label("Pump reservoir: 126 U"),
+        )
+        val task = CamapsTask(CamapsGoal.ReadInfo, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(0), "Information btn_info"), task.next(homeWithInfo, 0))
+        assertEquals(CamapsStep.Done("pump info read"), task.next(infoDialog, 200))
+        assertTrue(task.finished)
+        assertEquals("read-info", RepeatGuard.key(CamapsGoal.ReadInfo))
+    }
+
     @Test fun `Boost never taps a button that only mentions it, or on a form`() {
         val stop = screen(button("Stop Boost"), button("Boost settings"))
         assertEquals(CamapsStep.Wait, CamapsTask(CamapsGoal.BOOST, 0).next(stop, 0))

@@ -265,6 +265,8 @@ class MainActivity : ComponentActivity() {
                         onSetHighAlertConfig = repository::setHighAlertConfig,
                         ketoneConfig = state.ketoneConfig,
                         onSetKetoneConfig = repository::setKetoneConfig,
+                        autoReadPumpInfoOnTreat = state.autoReadPumpInfoOnTreat,
+                        onSetAutoReadPumpInfoOnTreat = repository::setAutoReadPumpInfoOnTreat,
                         alertMessages = state.alertMessages,
                         onSetAlertMessages = repository::setAlertMessages,
                         swipeSnoozeMinutes = state.swipeSnoozeMinutes,

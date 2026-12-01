@@ -49,7 +49,11 @@ class TreatScreenTest {
         compose.onNodeWithText("Other").performScrollTo().performClick()
         compose.onNodeWithText("Ease-off").performScrollTo().performClick()
         compose.onNodeWithText("Boost").performScrollTo().performClick()
-        compose.onNodeWithText("Changed site").performScrollTo().performClick()
+        compose.onNodeWithText("Change site").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, siteChanges)
+        compose.onNodeWithText("Change site").performScrollTo().performClick()
+        compose.onNodeWithText("Changed").performClick()
         compose.onNodeWithText("Help").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
 

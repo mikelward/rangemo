@@ -195,8 +195,8 @@ class HomeScreenTest {
         compose.onNodeWithText("Rangemo never delivers insulin", substring = true).assertIsDisplayed()
         compose.onNodeWithText("They're off", substring = true).assertIsDisplayed()
         // Play's Accessibility API policy: say what it reads and where that goes, then ask.
-        compose.onNodeWithText("Boost and Ease-off timers and confirmed bolus amounts", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("stays on your phone unless you share it with a follower or export it", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Boost and Ease-off timers, confirmed bolus amounts, and pump info", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("stay on your phone unless you share them with a follower or export them", substring = true).assertIsDisplayed()
         compose.onNodeWithText("App info").performClick()
         assertEquals(1, appInfo)
 

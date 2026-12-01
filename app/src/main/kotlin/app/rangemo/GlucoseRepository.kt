@@ -85,6 +85,10 @@ data class GlucoseState(
     val ketoneConfig: app.rangemo.core.KetoneConfig = app.rangemo.core.KetoneConfig(),
     /** User-configurable quick-pick meal bolus carb amounts (SPEC.md §4.5, §4.9, §4.15). */
     val mealPresets: app.rangemo.core.MealPresets = app.rangemo.core.MealPresets(),
+    /** Most recent CamAPS FX Information (`i`) snapshot (always aged/expired after 10 min). */
+    val pumpInfo: app.rangemo.core.PumpInfoSnapshot? = null,
+    /** Opt-in: automatically read CamAPS FX's Information dialog when opening Treat. */
+    val autoReadPumpInfoOnTreat: Boolean = false,
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
@@ -141,9 +145,10 @@ class GlucoseRepository(
                 activeInsight = initialInsight,
                 followerMode = initialFollowerMode,
                 followingName = initialFollowingName,
-                supplies = loadSupplies(),
+                supplies = if (initialFollowerMode) app.rangemo.core.SupplyState() else loadSupplies(),
                 ketoneConfig = loadKetoneConfig(),
                 mealPresets = loadMealPresets(),
+                autoReadPumpInfoOnTreat = settings.getBoolean(KEY_AUTO_READ_PUMP_INFO_ON_TREAT, false),
             ),
         )
     }
@@ -196,12 +201,19 @@ class GlucoseRepository(
                     events = emptyList(),
                     activeMode = null,
                     activeInsight = null,
+                    pumpInfo = null,
+                    supplies = if (follower) app.rangemo.core.SupplyState() else loadSupplies(),
                     followerMode = follower,
                     followingName = personName,
                 )
             } else {
                 current.copy(
                     activeInsight = if (follower) null else current.activeInsight,
+                    supplies = when {
+                        !follower -> loadSupplies()
+                        current.followerMode -> current.supplies
+                        else -> app.rangemo.core.SupplyState()
+                    },
                     followerMode = follower,
                     followingName = personName,
                 )
@@ -262,6 +274,8 @@ class GlucoseRepository(
                 activeMode = activeMode,
                 followerMode = true,
                 followingName = personName,
+                pumpInfo = snapshot.pumpInfo,
+                supplies = snapshot.supplies ?: app.rangemo.core.SupplyState(),
             )
         }
         ActiveModeExpiry.schedule(appContext, activeMode, now)
@@ -1129,6 +1143,7 @@ class GlucoseRepository(
         }
         RangemoLog.event("supplies: %s changed recorded", label)
         addEvent(HistoryEvent(now, EventType.CHANGED, detail = label))
+        sharing?.publishNow(_state.value, "supply_changed")
         return "$label change recorded."
     }
 
@@ -1829,6 +1844,7 @@ class GlucoseRepository(
         private const val KEY_KETONE_CAUTION_MMOL = "ketone_caution_mmol"
         private const val KEY_KETONE_URGENT_MMOL = "ketone_urgent_mmol"
         private const val KEY_MEAL_PRESETS = "meal_presets"
+        private const val KEY_AUTO_READ_PUMP_INFO_ON_TREAT = "auto_read_pump_info_on_treat"
         private const val SUPPLIES_PREFS = "supplies"
 
         private fun supplyKey(kind: app.rangemo.core.SupplyKind) = "changed_${kind.name.lowercase()}"
@@ -1879,7 +1895,28 @@ class GlucoseRepository(
         val formatted = app.rangemo.core.Ketones.format(mmol)
         RangemoLog.event("ketones: recorded %s (%s)", formatted, level.name)
         addEvent(HistoryEvent(now, EventType.KETONES, detail = formatted))
+        sharing?.publishNow(_state.value, "ketones")
         return level
+    }
+
+    /** Opt-in: automatically read CamAPS FX's Information dialog when opening Treat. */
+    @Synchronized
+    fun setAutoReadPumpInfoOnTreat(enabled: Boolean) {
+        if (_state.value.autoReadPumpInfoOnTreat == enabled) return
+        settings.edit().putBoolean(KEY_AUTO_READ_PUMP_INFO_ON_TREAT, enabled).apply()
+        _state.update { it.copy(autoReadPumpInfoOnTreat = enabled) }
+        RangemoLog.event("pump info: auto-read on Treat set to %s", enabled)
+    }
+
+    /** Stores a fresh snapshot parsed from CamAPS FX's Information dialog and publishes it to followers. */
+    @Synchronized
+    fun onPumpInfoObserved(info: app.rangemo.core.PumpInfoSnapshot) {
+        if (_state.value.followerMode) return
+        val prev = _state.value.pumpInfo
+        if (prev != null && info.capturedAt < prev.capturedAt) return
+        _state.update { it.copy(pumpInfo = info) }
+        RangemoLog.event("pump info: captured snapshot")
+        sharing?.publishNow(_state.value, "pump_info")
     }
 
     private fun load(): ReadingLog = try {

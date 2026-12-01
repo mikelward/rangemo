@@ -167,4 +167,19 @@ object Camaps {
             CamapsShortcuts.clear()
         }
     }
+
+    /**
+     * Opens CamAPS FX to read its Information (`i`) dialog (IOB, infusion rate,
+     * reservoir, battery, last bolus). Read-only: never modifies any setting or dose.
+     */
+    fun openForReadInfo(context: Context, seenPackage: String?): Boolean {
+        if (CamapsShortcuts.enabled(context)) {
+            CamapsShortcuts.start(CamapsGoal.ReadInfo)
+        }
+        val opened = open(context, seenPackage)
+        if (!opened) {
+            CamapsShortcuts.clear()
+        }
+        return opened
+    }
 }

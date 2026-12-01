@@ -71,6 +71,12 @@
       thresholds in Settings.
 - [x] Make meal bolus presets configurable in Settings (default 20 g, 30 g, 40 g; 1–250 g),
       updating Meal, the home screen widget, and launcher shortcuts.
+- [x] Pump info from CamAPS FX Information (`i`) dialog: passive capture + `Read` / `Refresh`
+      on `TreatScreen` + opt-in Settings toggle (*Pump info on Treat* to auto-read on opening
+      Treat, unlocking if needed), factual callouts, and immediate follower sharing for pump
+      info, ketones, and supply changes.
+- [ ] Verify CamAPS FX's `(i)` Information button Accessibility selector on a real phone and
+      tune `CamapsTask.infoButton` from a bug report if needed.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):
