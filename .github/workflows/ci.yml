@@ -11,12 +11,6 @@ name: ci
 # checks out its merge ref explicitly, and no job that runs its code names
 # `secrets.*` or declares an environment. Its token is read-only, and only a
 # push to main writes the caches.
-#
-# TODO: drop the `pull_request` trigger once this is on main. It exists only
-# for the switch: a pull request's own run comes from its copy of this file
-# under `pull_request` and from main's under `pull_request_target`, so the
-# pull request that adds pull_request_target would otherwise get no run at
-# all. Under `pull_request` the App's jobs are skipped.
 on:
   push:
     branches:
@@ -25,15 +19,13 @@ on:
   # the head, so the `lanes` verdict follows the new base.
   pull_request_target:
     types: [opened, synchronize, reopened, edited]
-  pull_request:
   workflow_dispatch:
 
 # A pull request's newer push cancels its older run; an `edited` run never
 # cancels, since GitHub may start it after the run for a push that followed
-# the edit. The event is in the group so a pull request's two runs, one per
-# trigger, never cancel each other.
+# the edit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' && github.event.action != 'edited' }}
 
 permissions: {}
