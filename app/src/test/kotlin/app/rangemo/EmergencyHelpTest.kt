@@ -175,14 +175,17 @@ class EmergencyHelpTest {
         notifier.showUrgentLow(Reading(now, 2.8), GlucoseUnit.MMOL)
         notifier.showLow(Reading(now, 3.5), null, GlucoseUnit.MMOL)
         notifier.showVeryHigh(Reading(now, 16.0), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL)
-        notifier.showHigh(Reading(now, 12.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 120L)
+        notifier.showHigh(Reading(now, 12.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 125L, helpOnly = true)
 
         for (id in listOf(StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH)) {
-            val help = app.posted(id)!!.actions.single { it.title == "Help" }
-            assertFalse("Help on $id should work over the lock screen", help.isAuthenticationRequired)
-            val intent = shadowOf(help.actionIntent).savedIntent
-            assertEquals(EmergencyHelpActivity::class.java.name, intent.component!!.className)
-            assertEquals(id, intent.getIntExtra(EmergencyHelpActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+            val helps = app.posted(id)!!.actions.filter { it.title == "Help" }
+            assertEquals(if (id == StatusNotifier.ID_HIGH) 3 else 1, helps.size)
+            for (help in helps) {
+                assertFalse("Help on $id should work over the lock screen", help.isAuthenticationRequired)
+                val intent = shadowOf(help.actionIntent).savedIntent
+                assertEquals(EmergencyHelpActivity::class.java.name, intent.component!!.className)
+                assertEquals(id, intent.getIntExtra(EmergencyHelpActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+            }
         }
     }
 }

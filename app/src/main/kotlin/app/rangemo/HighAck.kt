@@ -45,6 +45,7 @@ object HighAck {
     private const val PREFS = "high_alert"
     private const val KEY_ACK = "acknowledged_at"
     private const val KEY_SNOOZED = "snoozed_at"
+    private const val KEY_BUTTON_SNOOZED = "button_snoozed_at"
     private const val KEY_ALERTED = "last_alerted_at"
     private const val KEY_BOOST = "boost_at"
     private const val KEY_EPISODE_STEP = "episode_step"
@@ -54,6 +55,9 @@ object HighAck {
 
     fun snoozedAt(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SNOOZED, 0L).takeIf { it > 0 }
+
+    fun buttonSnoozedAt(context: Context): Long? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_BUTTON_SNOOZED, 0L).takeIf { it > 0 }
 
     fun lastAlerted(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ALERTED, 0L).takeIf { it > 0 }
@@ -69,7 +73,8 @@ object HighAck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_EPISODE_STEP, step).apply()
 
     fun recordAlert(context: Context, at: Long) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_ALERTED, at).remove(KEY_SNOOZED).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_ALERTED, at).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).apply()
 
     fun clearLastAlerted(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
@@ -77,18 +82,23 @@ object HighAck {
     fun recordBoost(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_BOOST, at).apply()
 
-    /** Boost: quiet Stuck high for the configured high snooze (without blocking Very high). */
+    /** Boost or Treated: quiet Stuck high for the configured high snooze (without blocking Very high). */
     fun acknowledge(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
+            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).apply()
 
-    /** Snooze 5 min or swipe: quiet Stuck high for 5 minutes (without blocking Very high). */
+    /** Swipe to snooze: quiet Stuck high for the configured swipe snooze (without blocking Very high). */
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
 
+    /** Snooze 60 min button: quiet Stuck high for 60 minutes (without blocking Very high). */
+    fun snoozeForButton(context: Context, at: Long) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_BUTTON_SNOOZED, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
+
     fun clear(context: Context, resetEpisode: Boolean = true) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED)
+            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).remove(KEY_ALERTED)
             .apply { if (resetEpisode) remove(KEY_EPISODE_STEP) }
             .apply()
 }

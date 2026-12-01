@@ -307,14 +307,14 @@ class StatusNotifierTest {
         )
         assertEquals(listOf("Boost", "Changed", "Help"), vhStep2.actions.map { it.title })
 
-        // Stuck high under 2 hours with active Boost -> mentions Boost end time and offers Bolus, Changed, Wait.
-        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 60L, boostEndsAt = endsAt)
+        // Stuck high up to helpAfterMinutes with active Boost -> mentions Boost end time and offers Bolus, Treated, Snooze 60 min.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 60L, boostEndsAt = endsAt, helpOnly = false)
         val high = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
-            "Steady · Above 10.0 for 1 h (Boost on until $until). Check your site.",
+            "Steady · Above 11.1 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Changed", "Wait"), high.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Treated", "Snooze 60 min"), high.actions.map { it.title })
         val highBolus = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
         assertEquals("rangemo://widget/camaps/meal", highBolus.dataString)
         assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
@@ -323,14 +323,14 @@ class StatusNotifierTest {
         val highWait = org.robolectric.Shadows.shadowOf(high.actions[2].actionIntent).savedIntent
         assertEquals(HighAckReceiver.ACTION_HIGH_WAIT, highWait.action)
 
-        // At 2+ hours, Stuck high switches its 3rd action from Wait to Help; expired boostEndsAt reverts to Boost.
-        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 10.0, 120L, boostEndsAt = 7 * MINUTE, alertStep = 2)
+        // Past the Help-only threshold (> 2 hours), all three Stuck high buttons switch to Help.
+        notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 125L, boostEndsAt = 7 * MINUTE, alertStep = 2, helpOnly = true)
         val highStep2 = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
-            "Steady · Above 10.0 for 2 h. Check your tubing, insulin and ketones.",
+            "Steady · Above 11.1 for 2 h 5 min. Check your tubing, insulin and ketones.",
             highStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Boost", "Changed", "Help"), highStep2.actions.map { it.title })
+        assertEquals(listOf("Help", "Help", "Help"), highStep2.actions.map { it.title })
     }
 
     @Test fun `custom AlertMessages replace default prompts while keeping glucose context intact`() {
