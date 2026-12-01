@@ -57,10 +57,10 @@ class UrgentLowTest {
         assertEquals(StatusNotifier.CHANNEL_URGENT, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Treated low", "Ease-off", "Help"), n.actions.map { it.title })
-        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
-        assertEquals(StatusNotifier.ID_URGENT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat", "Wait", "Help"), n.actions.map { it.title })
+        val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(StatusNotifier.ID_URGENT, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
         UrgentLowAckReceiver().onReceive(app, Intent())
         assertNull(app.posted(4))

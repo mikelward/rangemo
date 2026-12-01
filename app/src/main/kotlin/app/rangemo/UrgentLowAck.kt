@@ -57,6 +57,12 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
             StatusNotifier(context).cancel(id)
             return
         }
+        if (intent.action == ACTION_WAIT) {
+            val id = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
+            val said = context.repository.onAlertWait(id)
+            if (said.isNotEmpty()) android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val expires = intent.getLongExtra(EXTRA_EXPIRES, Long.MAX_VALUE)
         if (intent.action == ACTION_DISMISSED && System.currentTimeMillis() >= expires - EXPIRY_SLACK_MILLIS) {
             // Removed because its reading went stale, not by the user: the next reading may sound again.
@@ -69,8 +75,10 @@ class UrgentLowAckReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_DISMISSED = "app.rangemo.URGENT_LOW_DISMISSED"
         const val ACTION_TEST_OK = "app.rangemo.URGENT_LOW_TEST_OK"
+        const val ACTION_WAIT = "app.rangemo.ALERT_WAIT"
         const val EXTRA_EXPIRES = "expires"
         const val EXTRA_TEST_ID = "test_id"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
 
         /** The timeout's broadcast can arrive a moment before the expiry Rangemo worked out. */
         private const val EXPIRY_SLACK_MILLIS = 5_000L

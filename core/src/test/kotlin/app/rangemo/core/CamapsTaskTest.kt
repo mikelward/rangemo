@@ -444,5 +444,10 @@ class CamapsTaskTest {
         val task = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 15), startedAt = 0)
         assertTrue(task.next(insulinForm, now = 100) is CamapsStep.GiveUp)
         assertTrue(task.finished)
+
+        // Never fills an unrelated bolus carbs dialog when the Add meal kind wasn't selected.
+        val unrelatedBolusDialog = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 10), startedAt = 0)
+        assertTrue(unrelatedBolusDialog.next(camapsDialog, now = 100) is CamapsStep.GiveUp)
+        assertFalse(unrelatedBolusDialog.entered)
     }
 }

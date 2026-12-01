@@ -95,10 +95,10 @@ class StatusNotifierTest {
             "Falling slowly · −0.07/min · Auto mode on. Below 3.9 for 5 min",
             n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treated low", "Ease-off"), n.actions.map { it.title })
-        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
-        assertEquals(0, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), n.actions.map { it.title })
+        val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(0, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
@@ -141,10 +141,10 @@ class StatusNotifierTest {
         val n = app.posted(1)!!
         assertEquals("High: 12.0 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Auto mode on. Above 10.0", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(listOf("Boost"), n.actions.map { it.title })
-        val boost = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/boost", boost.dataString)
-        assertEquals(0, boost.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), n.actions.map { it.title })
+        val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(0, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
@@ -239,10 +239,10 @@ class StatusNotifierTest {
         assertEquals(R.drawable.ic_trend_down, n.smallIcon.resId)
         assertEquals("Low in about 8 min", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_ALERTS, n.channelId)
-        assertEquals(listOf("Treated low", "Ease-off"), n.actions.map { it.title })
-        val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
-        assertEquals(StatusNotifier.ID_ALERT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), n.actions.map { it.title })
+        val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(StatusNotifier.ID_ALERT, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
@@ -251,39 +251,39 @@ class StatusNotifierTest {
         notifier.showAlert(TrendAlert(AlertKind.RISING_FAST, TrendArrow.DOUBLE_UP, "Rising fast", ""), 7 * MINUTE)
         val n = app.posted(2)!!
         assertEquals(R.drawable.ic_trend_double_up, n.smallIcon.resId)
-        assertEquals(listOf("Boost"), n.actions.map { it.title })
-        val boost = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/boost", boost.dataString)
-        assertEquals(StatusNotifier.ID_ALERT, boost.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), n.actions.map { it.title })
+        val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(StatusNotifier.ID_ALERT, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
     @Test
-    fun `high notifications offer Bolus instead of Boost when Boost is already active`() {
+    fun `high notifications show Boost status and Treat and Wait actions`() {
         app.allowNotifications()
         val endsAt = 7 * MINUTE + 90 * MINUTE
         val until = android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date(endsAt))
 
-        // High status notification with active Boost -> Bolus; with Ease-off or expired Boost -> Boost.
+        // High status notification offers Treat.
         val highState = state.copy(readings = listOf(Reading(7 * MINUTE, 12.0)), trend = null)
         notifier.showStatus(highState.copy(activeMode = ActiveCamapsMode(CamapsMode.BOOST, endsAt)), promote = true)
         val statusBoost = app.posted(1)!!
-        assertEquals(listOf("Bolus"), statusBoost.actions.map { it.title })
-        val statusBolus = org.robolectric.Shadows.shadowOf(statusBoost.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/meal", statusBolus.dataString)
-        assertEquals(0, statusBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), statusBoost.actions.map { it.title })
+        val statusTreat = org.robolectric.Shadows.shadowOf(statusBoost.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, statusTreat.component?.className)
+        assertEquals(0, statusTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
         notifier.showStatus(highState.copy(activeMode = ActiveCamapsMode(CamapsMode.EASE_OFF, endsAt)), promote = true)
-        assertEquals(listOf("Boost"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
 
-        // High trend alert with active Boost -> Bolus cancelling ID_ALERT.
+        // High trend alert offers Treat cancelling ID_ALERT.
         notifier.showAlert(TrendAlert(AlertKind.RISING_FAST, TrendArrow.DOUBLE_UP, "Rising fast", ""), 7 * MINUTE, boostActive = true)
         val alert = app.posted(StatusNotifier.ID_ALERT)!!
-        assertEquals(listOf("Bolus"), alert.actions.map { it.title })
-        val alertBolus = org.robolectric.Shadows.shadowOf(alert.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/meal", alertBolus.dataString)
-        assertEquals(StatusNotifier.ID_ALERT, alertBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat"), alert.actions.map { it.title })
+        val alertTreat = org.robolectric.Shadows.shadowOf(alert.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, alertTreat.component?.className)
+        assertEquals(StatusNotifier.ID_ALERT, alertTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
 
-        // Very high with active Boost -> mentions Boost end time and offers Bolus cancelling ID_VERY_HIGH.
+        // Very high with active Boost -> mentions Boost end time and offers Treat and Wait.
         val reading = Reading(7 * MINUTE, 16.5)
         notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = endsAt)
         val vh = app.posted(StatusNotifier.ID_VERY_HIGH)!!
@@ -291,37 +291,37 @@ class StatusNotifierTest {
             "Steady · Boost is on until $until — still very high. Check your site and ketones.",
             vh.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Changed", "Help"), vh.actions.map { it.title })
-        val vhBolus = org.robolectric.Shadows.shadowOf(vh.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/meal", vhBolus.dataString)
-        assertEquals(StatusNotifier.ID_VERY_HIGH, vhBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
-        val vhChanged = org.robolectric.Shadows.shadowOf(vh.actions[1].actionIntent).savedIntent
-        assertEquals(HighAckReceiver.ACTION_VERY_HIGH_CHANGED, vhChanged.action)
+        assertEquals(listOf("Treat", "Wait"), vh.actions.map { it.title })
+        val vhTreat = org.robolectric.Shadows.shadowOf(vh.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, vhTreat.component?.className)
+        assertEquals(StatusNotifier.ID_VERY_HIGH, vhTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        val vhWait = org.robolectric.Shadows.shadowOf(vh.actions[1].actionIntent).savedIntent
+        assertEquals(UrgentLowAckReceiver.ACTION_WAIT, vhWait.action)
+        assertEquals(StatusNotifier.ID_VERY_HIGH, vhWait.getIntExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, 0))
 
-        // Expired boostEndsAt reverts Very high back to Boost; step 2 escalates the check hint.
+        // Expired boostEndsAt drops Boost copy; step 2 escalates the check hint.
         notifier.showVeryHigh(reading, Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, boostEndsAt = 7 * MINUTE, alertStep = 2)
         val vhStep2 = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertEquals(
             "Steady · Check your tubing, insulin and ketones. Swipe to snooze 5 min.",
             vhStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Boost", "Changed", "Help"), vhStep2.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), vhStep2.actions.map { it.title })
 
-        // Stuck high up to helpAfterMinutes with active Boost -> mentions Boost end time and offers Bolus, Treated, Snooze 60 min.
+        // Stuck high up to helpAfterMinutes with active Boost -> mentions Boost end time and offers Treat and Wait.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 60L, boostEndsAt = endsAt, helpOnly = false)
         val high = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals(
             "Steady · Above 11.1 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Bolus", "Treated", "Snooze 60 min"), high.actions.map { it.title })
-        val highBolus = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/meal", highBolus.dataString)
-        assertEquals(StatusNotifier.ID_HIGH, highBolus.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
-        val highChanged = org.robolectric.Shadows.shadowOf(high.actions[1].actionIntent).savedIntent
-        assertEquals(HighAckReceiver.ACTION_HIGH_CHANGED, highChanged.action)
-        val highWait = org.robolectric.Shadows.shadowOf(high.actions[2].actionIntent).savedIntent
-        assertEquals(HighAckReceiver.ACTION_HIGH_WAIT, highWait.action)
+        assertEquals(listOf("Treat", "Wait"), high.actions.map { it.title })
+        val highTreat = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, highTreat.component?.className)
+        assertEquals(StatusNotifier.ID_HIGH, highTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        val highWait = org.robolectric.Shadows.shadowOf(high.actions[1].actionIntent).savedIntent
+        assertEquals(UrgentLowAckReceiver.ACTION_WAIT, highWait.action)
+        assertEquals(StatusNotifier.ID_HIGH, highWait.getIntExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, 0))
 
         // Past the Help-only threshold (> 2 hours), all three Stuck high buttons switch to Help.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 125L, boostEndsAt = 7 * MINUTE, alertStep = 2, helpOnly = true)

@@ -49,13 +49,13 @@
       a meal's carbs, never delivering (SPEC.md §4.6). Mapped from v1.4 screenshots.
 - [x] Full-screen Treat and Meal screens from the home screen (`Treat` + `Meal` buttons;
       `TreatActivity` shows Low hypo presets + Ease-off, High Boost/Bolus + Changed site,
-      and Help over the lock screen while requiring unlock for everything except Help;
-      `MealScreen` shows Meal bolus presets + CamAPS FX Add meal options Slow / fatty and
-      Snack; low alerts labeled "Treated low").
-- [ ] Consider which Treat actions can safely work while the phone is locked without
-      unlocking, and which should be configurable in Settings.
-- [ ] Simplify glucose alert notification buttons to `Treat` (opening `TreatActivity` over
-      the lock screen) and `Wait` (decide snooze duration per tier).
+      and Help over the lock screen; Rangemo-local actions work immediately while locked and
+      CamAPS FX actions prompt to unlock; `MealScreen` shows Meal bolus presets + CamAPS FX
+      Add meal options Slow / fatty and Snack; low alerts labeled "Treated low").
+- [x] Simplify glucose alert notification buttons to `Treat` (opening `TreatActivity` over
+      the lock screen) and `Wait` (snoozing without opening CamAPS FX), keeping `Help` on
+      Urgent low and Stuck high past the Help-only threshold.
+- [ ] Consider which Treat actions should be configurable for lock-screen access in Settings.
 - [ ] Check CamAPS FX's Add meal navigation (menu drawer → Add meal → Hypoglycaemia
       treatment / Slowly absorbed meal / Meal or snack) on a real phone and tune selectors
       from a bug report if needed.

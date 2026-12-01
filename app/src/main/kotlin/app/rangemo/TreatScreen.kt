@@ -25,6 +25,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -39,12 +44,13 @@ import app.rangemo.core.TreatPolicy
 import app.rangemo.core.rate
 import app.rangemo.core.rateLabel
 import app.rangemo.core.reading
+import kotlinx.coroutines.delay
 
 /**
- * Full-screen treatment picker opened from the home screen's "Treat" button.
- * Reorders Low and High sections so the most relevant treatment for the current
- * reading appears highlighted at the top, and keeps Help one tap away. Never
- * confirms or delivers insulin (SPEC.md §4.6).
+ * Full-screen treatment picker opened from the home screen's "Treat" button
+ * or a glucose alert notification. Reorders Low and High sections so the most
+ * relevant treatment for the current reading appears highlighted at the top,
+ * and keeps Help one tap away. Never confirms or delivers insulin (SPEC.md §4.6).
  */
 @Composable
 fun TreatScreen(
@@ -56,8 +62,16 @@ fun TreatScreen(
     onSiteChanged: () -> Unit,
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
+    ticking: Boolean = true,
 ) {
-    val now = clock()
+    var now by remember { mutableLongStateOf(clock()) }
+    LaunchedEffect(ticking) {
+        if (!ticking) return@LaunchedEffect
+        while (true) {
+            delay(15_000L)
+            now = clock()
+        }
+    }
     val latest = state.latest
     val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
     val focus = TreatPolicy.focus(latest, state.trend, state.lowConfig, state.highConfig, now)
@@ -121,8 +135,16 @@ fun MealScreen(
     onOtherMeal: () -> Unit,
     onAddMeal: (AddMealKind) -> Unit,
     clock: () -> Long = System::currentTimeMillis,
+    ticking: Boolean = true,
 ) {
-    val now = clock()
+    var now by remember { mutableLongStateOf(clock()) }
+    LaunchedEffect(ticking) {
+        if (!ticking) return@LaunchedEffect
+        while (true) {
+            delay(15_000L)
+            now = clock()
+        }
+    }
     val latest = state.latest
     val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
 

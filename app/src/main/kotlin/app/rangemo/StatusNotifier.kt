@@ -205,20 +205,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
             .apply {
-                if (!state.followerMode) {
-                    when {
-                        low -> {
-                            if (treatedAt == null) addAction(treatedAction())
-                            addAction(easeOffAction(requestCode = 27))
-                        }
-                        side == RangeSide.HIGH -> addAction(
-                            if (activeMode?.mode == CamapsMode.BOOST) {
-                                bolusAction(requestCode = 34)
-                            } else {
-                                boostAction(requestCode = 26)
-                            },
-                        )
-                    }
+                if (!state.followerMode && (low || side == RangeSide.HIGH)) {
+                    addAction(treatAction(requestCode = 27))
                 }
             }
         val promoted = promote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
@@ -274,20 +262,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOnlyAlertOnce(quiet)
             .setTimeoutAfter(remaining)
             .setContentIntent(openApp())
-            .apply {
-                if (alert.kind.isLow) {
-                    addAction(treatedAction())
-                    addAction(easeOffAction(requestCode = 29, cancelId = ID_ALERT))
-                } else {
-                    addAction(
-                        if (boostActive) {
-                            bolusAction(requestCode = 35, cancelId = ID_ALERT)
-                        } else {
-                            boostAction(requestCode = 28, cancelId = ID_ALERT)
-                        },
-                    )
-                }
-            }
+            .addAction(treatAction(requestCode = 28, cancelId = ID_ALERT))
             .addExtras(android.os.Bundle().apply { putString(EXTRA_KIND, alert.kind.name) })
             .build()
         post(ID_ALERT, notification)
@@ -342,8 +317,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(treatedAction())
-            .addAction(easeOffAction(requestCode = 31, cancelId = ID_URGENT))
+            .addAction(treatAction(requestCode = 31, cancelId = ID_URGENT))
+            .addAction(waitAction(requestCode = 70, notificationId = ID_URGENT))
             .addAction(helpAction(requestCode = 36, cancelId = ID_URGENT))
             .setOnlyAlertOnce(quiet)
             .apply {
@@ -477,9 +452,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(treatedAction())
-            .addAction(easeOffAction(requestCode = 30, cancelId = ID_LOW))
-            .addAction(helpAction(requestCode = 37, cancelId = ID_LOW))
+            .addAction(treatAction(requestCode = 30, cancelId = ID_LOW))
+            .addAction(waitAction(requestCode = 71, notificationId = ID_LOW))
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -519,7 +493,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     /**
      * The very high alarm (SPEC.md §4.18): loops on its own alarm-stream
-     * channel until Boost/Bolus or swipe, and lasts only while [latest] is fresh.
+     * channel until acted on or swiped, and lasts only while [latest] is fresh.
      */
     fun showVeryHigh(
         latest: Reading,
@@ -569,15 +543,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(
-                if (boostUntil != null) {
-                    bolusAction(requestCode = 32, cancelId = ID_VERY_HIGH)
-                } else {
-                    boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
-                },
-            )
-            .addAction(highAckAction("Changed", requestCode = 60, action = HighAckReceiver.ACTION_VERY_HIGH_CHANGED))
-            .addAction(helpAction(requestCode = 38, cancelId = ID_VERY_HIGH))
+            .addAction(treatAction(requestCode = 22, cancelId = ID_VERY_HIGH))
+            .addAction(waitAction(requestCode = 72, notificationId = ID_VERY_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -643,15 +610,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     addAction(helpAction(requestCode = 63, cancelId = ID_HIGH))
                     addAction(helpAction(requestCode = 64, cancelId = ID_HIGH))
                 } else {
-                    addAction(
-                        if (boostUntil != null) {
-                            bolusAction(requestCode = 33, cancelId = ID_HIGH)
-                        } else {
-                            boostAction(requestCode = 25, cancelId = ID_HIGH)
-                        },
-                    )
-                    addAction(highAckAction("Treated", requestCode = 61, action = HighAckReceiver.ACTION_HIGH_CHANGED))
-                    addAction(highAckAction("Snooze ${app.rangemo.core.HighAlert.BUTTON_SNOOZE_MINUTES} min", requestCode = 62, action = HighAckReceiver.ACTION_HIGH_WAIT))
+                    addAction(treatAction(requestCode = 25, cancelId = ID_HIGH))
+                    addAction(waitAction(requestCode = 62, notificationId = ID_HIGH))
                 }
             }
             .setOnlyAlertOnce(quiet)
@@ -664,24 +624,27 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
 
     fun cancelHigh() = cancel(ID_HIGH)
 
-    private fun highAckAction(label: String, requestCode: Int, action: String): Notification.Action =
+    private fun treatAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
         Notification.Action.Builder(
-            null, label,
+            null, "Treat",
+            PendingIntent.getActivity(
+                context, requestCode,
+                TreatActivity.intent(context, cancelId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).setAuthenticationRequired(false).build()
+
+    private fun waitAction(requestCode: Int, notificationId: Int): Notification.Action =
+        Notification.Action.Builder(
+            null, "Wait",
             PendingIntent.getBroadcast(
                 context, requestCode,
-                Intent(context, HighAckReceiver::class.java).setAction(action),
+                Intent(context, UrgentLowAckReceiver::class.java)
+                    .setAction(UrgentLowAckReceiver.ACTION_WAIT)
+                    .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, notificationId),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         ).build()
-
-    private fun boostAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
-        camapsModeAction("Boost", "boost", requestCode, cancelId)
-
-    private fun easeOffAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
-        camapsModeAction("Ease-off", "ease-off", requestCode, cancelId)
-
-    private fun bolusAction(requestCode: Int, cancelId: Int = 0): Notification.Action =
-        camapsModeAction("Bolus", "meal", requestCode, cancelId)
 
     private fun helpAction(requestCode: Int, cancelId: Int): Notification.Action =
         Notification.Action.Builder(
@@ -694,19 +657,6 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         ).setAuthenticationRequired(false).build()
-
-    private fun camapsModeAction(label: String, modePath: String, requestCode: Int, cancelId: Int): Notification.Action =
-        Notification.Action.Builder(
-            null, label,
-            PendingIntent.getActivity(
-                context, requestCode,
-                Intent(context, app.rangemo.widget.WidgetActionActivity::class.java)
-                    .setData(Uri.parse("${app.rangemo.widget.WidgetActionActivity.SCHEME}://widget/camaps/$modePath"))
-                    .apply { if (cancelId != 0) putExtra(app.rangemo.widget.WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, cancelId) }
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        ).build()
 
     /** The daily meal reminder: Bolus, or remind again in 30 or 60 minutes (SPEC.md §4.13). */
     fun showMealReminder(event: String? = null) {
@@ -900,11 +850,6 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             AlarmSound.stopIfIdle(context)
         }
     }
-
-    private fun treatedAction(): Notification.Action = Notification.Action.Builder(
-        null, "Treated low",
-        PendingIntent.getBroadcast(context, 2, Intent(context, TreatedReceiver::class.java), PendingIntent.FLAG_IMMUTABLE),
-    ).build()
 
     /**
      * The kind of trend alert on screen, from the notification itself, so it

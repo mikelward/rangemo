@@ -42,8 +42,41 @@ class TreatActivityTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    @Test fun `intent factory targets TreatActivity`() {
-        val intent = TreatActivity.intent(app)
+    @Test fun `intent factory targets TreatActivity and carries cancelId`() {
+        val intent = TreatActivity.intent(app, StatusNotifier.ID_LOW)
         assertEquals(ComponentName(app, TreatActivity::class.java), intent.component)
+        assertEquals(StatusNotifier.ID_LOW, intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+    }
+
+    @Test fun `Wait broadcast snoozes Urgent low, Low, Very high and Stuck high even when swipe snooze is off`() {
+        app.repository.setSwipeSnoozeMinutes(0)
+        UrgentLowAckReceiver().onReceive(
+            app,
+            android.content.Intent(app, UrgentLowAckReceiver::class.java)
+                .setAction(UrgentLowAckReceiver.ACTION_WAIT)
+                .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_URGENT),
+        )
+        assertTrue(UrgentLowAck.snoozedAt(app) != null)
+        UrgentLowAckReceiver().onReceive(
+            app,
+            android.content.Intent(app, UrgentLowAckReceiver::class.java)
+                .setAction(UrgentLowAckReceiver.ACTION_WAIT)
+                .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_LOW),
+        )
+        assertTrue(LowAck.snoozedAt(app) != null)
+        UrgentLowAckReceiver().onReceive(
+            app,
+            android.content.Intent(app, UrgentLowAckReceiver::class.java)
+                .setAction(UrgentLowAckReceiver.ACTION_WAIT)
+                .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_VERY_HIGH),
+        )
+        assertTrue(VeryHighAck.snoozedAt(app) != null)
+        UrgentLowAckReceiver().onReceive(
+            app,
+            android.content.Intent(app, UrgentLowAckReceiver::class.java)
+                .setAction(UrgentLowAckReceiver.ACTION_WAIT)
+                .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_HIGH),
+        )
+        assertTrue(HighAck.buttonSnoozedAt(app) != null)
     }
 }

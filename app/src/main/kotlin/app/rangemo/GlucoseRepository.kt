@@ -542,35 +542,56 @@ class GlucoseRepository(
             onSwipeDismissIgnored(notificationId)
             return
         }
+        snoozeAlert(notificationId, snoozeMinutes, "swipe", now)
+    }
+
+    /**
+     * "Wait" on a glucose alarm notification: snoozes Stuck high for 60 min
+     * (without blocking Very high), or snoozes Urgent low, Low, or Very high
+     * for the configured swipe snooze (at least 5 min when swipe-to-snooze is Off).
+     */
+    @Synchronized
+    fun onAlertWait(notificationId: Int, now: Long = clock()): String {
+        val current = _state.value
+        if (current.followerMode) return ""
+        if (notificationId == StatusNotifier.ID_HIGH) return onHighWait(now)
+        val snoozeMinutes = current.swipeSnoozeMinutes.takeIf { it > 0 }
+            ?: app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES
+        val label = snoozeAlert(notificationId, snoozeMinutes, "wait", now) ?: return ""
+        return "$label snoozed for $snoozeMinutes min"
+    }
+
+    private fun snoozeAlert(notificationId: Int, snoozeMinutes: Int, reason: String, now: Long): String? {
         val label = when (notificationId) {
             StatusNotifier.ID_URGENT -> {
-                RangemoLog.event("urgent low: snoozed by swipe (%s min)", snoozeMinutes)
+                RangemoLog.event("urgent low: snoozed by %s (%s min)", reason, snoozeMinutes)
                 UrgentLowAck.snooze(appContext, now)
                 notifier.cancelUrgentLow()
                 "Urgent low"
             }
             StatusNotifier.ID_LOW -> {
-                RangemoLog.event("low: snoozed by swipe (%s min)", snoozeMinutes)
+                RangemoLog.event("low: snoozed by %s (%s min)", reason, snoozeMinutes)
                 LowAck.snooze(appContext, now)
                 notifier.cancelLow()
                 "Low"
             }
             StatusNotifier.ID_VERY_HIGH -> {
-                RangemoLog.event("very high: snoozed by swipe (%s min)", snoozeMinutes)
+                RangemoLog.event("very high: snoozed by %s (%s min)", reason, snoozeMinutes)
                 VeryHighAck.snooze(appContext, now)
                 notifier.cancelVeryHigh()
                 "Very high"
             }
             StatusNotifier.ID_HIGH -> {
-                RangemoLog.event("high: snoozed by swipe (%s min)", snoozeMinutes)
+                RangemoLog.event("high: snoozed by %s (%s min)", reason, snoozeMinutes)
                 HighAck.snooze(appContext, now)
                 notifier.cancelHigh()
                 "Stuck high"
             }
-            else -> return
+            else -> return null
         }
         recordAlertSnoozed(label, snoozeMinutes, now)
         SwipeSnooze.schedule(appContext, notificationId, now + snoozeMinutes * 60_000L)
+        return label
     }
 
     /**
