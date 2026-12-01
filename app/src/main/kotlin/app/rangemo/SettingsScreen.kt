@@ -1330,7 +1330,7 @@ private fun MealPresetField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { input -> onValueChange(input.filter(Char::isDigit).take(3)) },
+        onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

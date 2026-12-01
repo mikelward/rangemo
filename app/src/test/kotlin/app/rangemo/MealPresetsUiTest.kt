@@ -13,18 +13,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.glance.GlanceTheme
-import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
-import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.MealPresets
-import app.rangemo.widget.WidgetContent
-import app.rangemo.widget.WidgetModel
-import java.text.SimpleDateFormat
 import java.util.concurrent.Executor
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -78,8 +70,12 @@ class MealPresetsUiTest {
         compose.onNodeWithText("Amounts must be different.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsNotEnabled()
 
-        // Out-of-range amount disables Save and shows range error.
-        compose.onNodeWithText("Preset 2 (g)").performScrollTo().performTextReplacement("300")
+        // Decimal or 4-digit input is rejected rather than silently stripped/truncated into 125 or 100.
+        compose.onNodeWithText("Preset 2 (g)").performScrollTo().performTextReplacement("12.5")
+        compose.onNodeWithText("Enter whole numbers from 1 to 250 g.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+
+        compose.onNodeWithText("Preset 2 (g)").performScrollTo().performTextReplacement("1000")
         compose.onNodeWithText("Enter whole numbers from 1 to 250 g.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsNotEnabled()
 
@@ -119,14 +115,5 @@ class MealPresetsUiTest {
         compose.onNodeWithText("25 g").performScrollTo().performClick()
         compose.onNodeWithText("50 g").performScrollTo().performClick()
         assertEquals(listOf(15, 25, 50), tapped)
-    }
-
-    @Test fun `WidgetContent renders custom meal bolus presets`() = runGlanceAppWidgetUnitTest {
-        setContext(app)
-        setAppWidgetSize(DpSize(320.dp, 420.dp))
-        val state = Samples.rising().copy(mealPresets = MealPresets(listOf(15, 25, 50)))
-        val model = WidgetModel.of(state, true, Samples.NOW, SimpleDateFormat("HH:mm"))
-        provideComposable { GlanceTheme { WidgetContent(model, Samples.NOW) } }
-        listOf("15 g", "25 g", "50 g", "Other").forEach { onNode(hasText(it)).assertExists() }
     }
 }

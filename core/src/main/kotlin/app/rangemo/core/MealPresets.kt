@@ -52,7 +52,10 @@ data class MealPresets(
             if (inputs.size != COUNT) {
                 return ParseResult.Invalid("Enter $COUNT amounts from $MIN_GRAMS to $MAX_GRAMS g.")
             }
-            val parsed = inputs.map { it.trim().toIntOrNull() }
+            val parsed = inputs.map { raw ->
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty() || !trimmed.all { it in '0'..'9' }) null else trimmed.toIntOrNull()
+            }
             if (parsed.any { it == null || it !in MIN_GRAMS..MAX_GRAMS }) {
                 return ParseResult.Invalid("Enter whole numbers from $MIN_GRAMS to $MAX_GRAMS g.")
             }
