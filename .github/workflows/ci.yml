@@ -1,21 +1,87 @@
 name: ci
 
+# Trusted publishing, per mikelward/lanes's README ("Trusted publishing"), as
+# travelmo does: the required `lanes` status is posted by the lanes App, not
+# by this workflow's own check run, so a pull request cannot forge it.
+#
+# pull_request_target, not pull_request: the job definitions load from main,
+# so a pull request editing this file cannot rewrite them into a pass, and the
+# `lanes` environment (restricted to main) admits the jobs that read the App
+# credential. Two rules keep that safe: every job that reads the pull request
+# checks out its merge ref explicitly, and no job that runs its code names
+# `secrets.*` or declares an environment. Its token is read-only, and only a
+# push to main writes the caches.
+#
+# TODO: drop the `pull_request` trigger once this is on main. It exists only
+# for the switch: a pull request's own run comes from its copy of this file
+# under `pull_request` and from main's under `pull_request_target`, so the
+# pull request that adds pull_request_target would otherwise get no run at
+# all. Under `pull_request` the App's jobs are skipped.
 on:
-  pull_request:
-  workflow_dispatch:
   push:
     branches:
       - main
+  # `edited` re-runs on a retarget, which changes the diff without changing
+  # the head, so the `lanes` verdict follows the new base.
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  pull_request:
+  workflow_dispatch:
 
+# A pull request's newer push cancels its older run; an `edited` run never
+# cancels, since GitHub may start it after the run for a push that followed
+# the edit. The event is in the group so a pull request's two runs, one per
+# trigger, never cancel each other.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event.action != 'edited' }}
 
 permissions: {}
 
 jobs:
+  # Posts a pending `lanes` status before anything else runs. No checkout: it
+  # reads nothing from the pull request.
+  init:
+    if: github.event_name == 'push' || github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: lanes
+    permissions: {}
+    steps:
+      - uses: mikelward/lanes@main
+        with:
+          mode: init
+          app-id: ${{ secrets.LANES_APP_ID }}
+          app-private-key: ${{ secrets.LANES_APP_PRIVATE_KEY }}
+
+  # Sorts the change into the code or docs lane (.github/lanes.conf). A
+  # docs-only pull request skips the build; the `lanes` job at the end
+  # publishes the one status the ruleset requires.
+  classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.lane.outputs.docs_only }}
+      base_sha: ${{ steps.lane.outputs.base_sha }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          persist-credentials: false
+      - uses: mikelward/lanes@main
+        id: lane
+        with:
+          mode: classify
+          pr: ${{ github.event.pull_request.number }}
+
   build:
     name: Build, test and lint
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -24,6 +90,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -40,8 +107,9 @@ jobs:
 
       # Robolectric downloads its Android jars from Maven Central at test time,
       # which rate-limits CI (HTTP 429); keep them between runs.
-      - name: Cache Robolectric's Android jars
-        uses: actions/cache@v4
+      # Only a push to main saves it, so a pull request's run cannot poison it.
+      - name: Restore Robolectric's Android jars
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -106,3 +174,41 @@ jobs:
             play/
             build/reports/kover/
           if-no-files-found: ignore
+
+      - name: Save Robolectric's Android jars
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
+  # Publishes the verdict as the App's `lanes` status: green only when every
+  # job the lane called for passed, and a docs-lane skip is re-derived here
+  # before it counts. The ruleset requires that status, never this job's own
+  # check run, which under pull_request_target reports on main, not the pull
+  # request.
+  lanes:
+    name: Publish the lanes status
+    needs: [init, classify, build]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request_target') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: lanes
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          persist-credentials: false
+      - uses: mikelward/lanes@main
+        with:
+          mode: gate
+          pr: ${{ github.event.pull_request.number }}
+          classify-result: ${{ needs.classify.result }}
+          base-sha: ${{ needs.classify.outputs.base_sha }}
+          results: build=${{ needs.build.result }}
+          app-id: ${{ secrets.LANES_APP_ID }}
+          app-private-key: ${{ secrets.LANES_APP_PRIVATE_KEY }}
