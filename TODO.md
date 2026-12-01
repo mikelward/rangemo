@@ -66,6 +66,9 @@
 - [x] Alert when CamAPS FX Auto mode turns Off (immediately) or stays Attempting for 15+ min
       (repeating every 30 min), clearing automatically when Auto mode returns to On, with a
       home-screen warning card and `Open CamAPS FX` action.
+- [x] Treat → Test ketones: record blood ketone values (mmol/L) to event history with
+      configurable Caution (default ≥ 0.6) and Urgent (default ≥ 1.5, with one-tap Help)
+      thresholds in Settings.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):

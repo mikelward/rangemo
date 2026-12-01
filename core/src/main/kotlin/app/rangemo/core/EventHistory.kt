@@ -42,6 +42,7 @@ enum class EventType(val category: EventCategory, val label: String) {
     // Actions
     TREATED(EventCategory.ACTION, "Treated"),
     CHANGED(EventCategory.ACTION, "Changed"),
+    KETONES(EventCategory.ACTION, "Ketones"),
     HELP(EventCategory.ACTION, "Help requested"),
     ALERT_SNOOZED(EventCategory.ACTION, "Alert snoozed"),
     FOLLOWER_DISMISSED(EventCategory.ACTION, "Alert dismissed"),

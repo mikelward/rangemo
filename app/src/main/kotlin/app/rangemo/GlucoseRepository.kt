@@ -81,6 +81,8 @@ data class GlucoseState(
     val autoModeIssue: app.rangemo.core.AutoModeIssue? = null,
     /** Timestamp of the last CamAPS FX notification that actually included an Auto mode state. */
     val autoModeTime: Long? = null,
+    /** Configurable blood ketone caution and urgent thresholds (mmol/L). */
+    val ketoneConfig: app.rangemo.core.KetoneConfig = app.rangemo.core.KetoneConfig(),
 ) {
     val latest: Reading? get() = readings.lastOrNull()
 }
@@ -138,6 +140,7 @@ class GlucoseRepository(
                 followerMode = initialFollowerMode,
                 followingName = initialFollowingName,
                 supplies = loadSupplies(),
+                ketoneConfig = loadKetoneConfig(),
             ),
         )
     }
@@ -1820,6 +1823,8 @@ class GlucoseRepository(
         private const val KEY_ACTIVE_MODE_ENDS_AT = "active_mode_ends_at"
         private const val KEY_AUTO_MODE_ATTEMPTING_SINCE = "auto_mode_attempting_since"
         private const val KEY_AUTO_MODE_LAST_ALERT_AT = "auto_mode_last_alert_at"
+        private const val KEY_KETONE_CAUTION_MMOL = "ketone_caution_mmol"
+        private const val KEY_KETONE_URGENT_MMOL = "ketone_urgent_mmol"
         private const val SUPPLIES_PREFS = "supplies"
 
         private fun supplyKey(kind: app.rangemo.core.SupplyKind) = "changed_${kind.name.lowercase()}"
@@ -1828,6 +1833,34 @@ class GlucoseRepository(
             key: String,
             value: String?,
         ): android.content.SharedPreferences.Editor = if (value == null) remove(key) else putString(key, value)
+    }
+
+    private fun loadKetoneConfig(): app.rangemo.core.KetoneConfig {
+        val caution = settings.getFloat(KEY_KETONE_CAUTION_MMOL, app.rangemo.core.KetoneConfig.DEFAULT_CAUTION_MMOL.toFloat()).toDouble()
+        val urgent = settings.getFloat(KEY_KETONE_URGENT_MMOL, app.rangemo.core.KetoneConfig.DEFAULT_URGENT_MMOL.toFloat()).toDouble()
+        return app.rangemo.core.KetoneConfig(cautionMmol = caution, urgentMmol = urgent).normalized()
+    }
+
+    @Synchronized
+    fun setKetoneConfig(config: app.rangemo.core.KetoneConfig) {
+        val norm = config.normalized()
+        if (_state.value.ketoneConfig == norm) return
+        settings.edit()
+            .putFloat(KEY_KETONE_CAUTION_MMOL, norm.cautionMmol.toFloat())
+            .putFloat(KEY_KETONE_URGENT_MMOL, norm.urgentMmol.toFloat())
+            .apply()
+        _state.update { it.copy(ketoneConfig = norm) }
+        RangemoLog.event("ketones: thresholds set to %s", norm.summary())
+    }
+
+    /** Records a blood ketone reading (mmol/L) in on-device event history and returns its severity level. */
+    @Synchronized
+    fun recordKetones(mmol: Double, now: Long = clock()): app.rangemo.core.KetoneLevel {
+        val level = app.rangemo.core.Ketones.level(mmol, _state.value.ketoneConfig)
+        val formatted = app.rangemo.core.Ketones.format(mmol)
+        RangemoLog.event("ketones: recorded %s (%s)", formatted, level.name)
+        addEvent(HistoryEvent(now, EventType.KETONES, detail = formatted))
+        return level
     }
 
     private fun load(): ReadingLog = try {

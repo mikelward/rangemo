@@ -97,6 +97,14 @@ class TreatActivity : ComponentActivity() {
                         Toast.makeText(this, said, Toast.LENGTH_SHORT).show()
                         finish()
                     },
+                    onKetones = { mmol ->
+                        repository.recordKetones(mmol)
+                        Toast.makeText(
+                            this,
+                            "Recorded ketones: ${app.rangemo.core.Ketones.format(mmol)}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
                     onHelp = {
                         RangemoLog.event("treat: Help tapped")
                         repository.recordHelpRequested()
