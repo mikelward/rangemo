@@ -85,7 +85,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Boost", "Changed", "Help"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
 
         // Swiping away snoozes only Very high for 5 min (not Stuck high, and not 60 min).
         HighAckReceiver().onReceive(
@@ -172,7 +172,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
@@ -415,7 +415,7 @@ class HighAlertTest {
         post("16.2", 50 * MINUTE)
         val refired = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertTrue(refired.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
-        assertEquals(listOf("Bolus", "Changed", "Help"), refired.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), refired.actions.map { it.title })
 
         // Extending Boost by 60 min auto-snoozes again and clears the alarm.
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt + 60 * MINUTE)), now)
@@ -439,46 +439,44 @@ class HighAlertTest {
         assertNull(VeryHighAck.get(app))
     }
 
-    @Test fun `high notifications swap between Bolus and Boost as Boost starts, expires, or is cancelled`() {
-        // Start Boost while in range, then climb to Very high -> shows Bolus on alarm and status.
+    @Test fun `high notifications update Boost status copy as Boost starts, expires, or is cancelled`() {
+        // Start Boost while in range, then climb to Very high -> shows Treat and Wait on alarm and Treat on status.
         post("7.5", 0)
         val endsAt = now + 120 * MINUTE
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt)), now)
         post("16.0", 5 * MINUTE)
-        assertEquals(listOf("Bolus", "Changed", "Help"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
-        assertEquals(listOf("Bolus"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
 
-        // Cancelling Boost quietly redraws Very high and status back to Boost.
+        // Cancelling Boost quietly redraws Very high without Boost copy.
         repo.onCamapsModeObserved(ModeObservation.Inactive, now)
         val vhAfterCancel = app.posted(StatusNotifier.ID_VERY_HIGH)!!
-        assertEquals(listOf("Boost", "Changed", "Help"), vhAfterCancel.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), vhAfterCancel.actions.map { it.title })
         assertFalse(vhAfterCancel.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
         assertTrue(vhAfterCancel.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        assertEquals(listOf("Boost"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
 
-        // Stuck high while Boost is active -> swaps back to Boost quietly when Boost expires.
+        // Stuck high while Boost is active -> quietly redraws when Boost expires.
         post("9.0", 5 * MINUTE)
         val stuckBoostEnd = now + 70 * MINUTE
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, stuckBoostEnd)), now)
         post("12.2", 5 * MINUTE)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         val stuckBoost = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Bolus", "Treated", "Snooze 60 min"), stuckBoost.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), stuckBoost.actions.map { it.title })
         assertTrue(stuckBoost.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("(Boost on until"))
 
         now = stuckBoostEnd + MINUTE
         repo.onActiveModeExpired(now)
         val stuckAfterExpiry = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), stuckAfterExpiry.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), stuckAfterExpiry.actions.map { it.title })
         assertTrue(stuckAfterExpiry.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
-        // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it; when one fires
-        // later during an already-running Boost (past the snooze), it offers Bolus and reverts to
-        // Boost if a new CamAPS notification prunes the expired Boost before its alarm fires.
+        // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it.
         post("6.0", 65 * MINUTE)
         post("7.0", 5 * MINUTE)
         post("8.4", 5 * MINUTE) // +0.24/min -> DOUBLE_UP -> RISING_FAST
-        assertEquals(listOf("Boost"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, now + 78 * MINUTE)), now)
         assertNull(app.posted(StatusNotifier.ID_ALERT))
 
@@ -486,9 +484,9 @@ class HighAlertTest {
         post("6.0", 65 * MINUTE)
         post("7.0", 5 * MINUTE)
         post("8.4", 5 * MINUTE) // +0.24/min -> DOUBLE_UP -> RISING_FAST while Boost still active
-        assertEquals(listOf("Bolus"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
         post("9.8", 5 * MINUTE) // still DOUBLE_UP (inside cooldown), Boost expired 2 min ago
-        assertEquals(listOf("Boost"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(StatusNotifier.ID_ALERT)!!.actions.map { it.title })
     }
 
     @Test fun `old replayed readings do not sound Very high or Stuck high`() {
@@ -710,7 +708,7 @@ class HighAlertTest {
         post("12.0", 0)
         for (i in 1..6) post("12.0", 10 * MINUTE)
         val first = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), first.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait"), first.actions.map { it.title })
 
         // Tapping Snooze 60 min cancels Stuck high, snoozes it for 60 min without recording a site change,
         // and still lets Very high break through immediately if glucose climbs.

@@ -60,10 +60,13 @@ class LowAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertNull(n.fullScreenIntent)
-        assertEquals(listOf("Treated low", "Ease-off", "Help"), n.actions.map { it.title })
-        val easeOff = shadowOf(n.actions[1].actionIntent).savedIntent
-        assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
-        assertEquals(StatusNotifier.ID_LOW, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
+        val treat = shadowOf(n.actions[0].actionIntent).savedIntent
+        assertEquals(TreatActivity::class.java.name, treat.component?.className)
+        assertEquals(StatusNotifier.ID_LOW, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
+        val wait = shadowOf(n.actions[1].actionIntent).savedIntent
+        assertEquals(UrgentLowAckReceiver.ACTION_WAIT, wait.action)
+        assertEquals(StatusNotifier.ID_LOW, wait.getIntExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, 0))
 
         // Subsequent flat low reading updates text quietly without re-chiming.
         post("3.5", 5 * MINUTE)
@@ -242,7 +245,7 @@ class LowAlertTest {
         post("4.2", 0)
         val low = app.posted(StatusNotifier.ID_LOW)!!
         assertTrue(low.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Below 4.5"))
-        assertEquals(listOf("Treated low", "Ease-off"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
 
         // Lowering threshold to 4.3 quietly redraws Low with new threshold text; lowering to 4.0 cancels it.
         repo.setLowAlertConfig(LowAlertConfig(lowMmol = 4.3, urgentLowMmol = 3.4))

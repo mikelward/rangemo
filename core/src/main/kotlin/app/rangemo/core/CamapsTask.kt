@@ -107,6 +107,9 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     /** Set once a meal's grams are typed: the task's last step. */
     private var typed = false
 
+    /** Set once [CamapsGoal.AddMeal] taps its target meal kind option (e.g. Hypoglycaemia treatment). */
+    private var selectedAddMealKind = false
+
     /** Failed attempts for the current action (Android can refuse while CamAPS FX is laying out). */
     private var lastFailedAction: String? = null
     private var failedActions = 0
@@ -156,7 +159,12 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             finished = true
             return false
         }
-        if (step is CamapsStep.Tap) tapped -= step.label
+        if (step is CamapsStep.Tap) {
+            tapped -= step.label
+            if (goal is CamapsGoal.AddMeal && goal.kind.pattern.containsMatchIn(step.label)) {
+                selectedAddMealKind = false
+            }
+        }
         finished = false
         retryAfter = now + RETRY_DELAY_MILLIS
         return true
@@ -177,12 +185,15 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
 
     /**
      * Navigates CamAPS FX's main menu → "Add meal" → [kind], then stops at the
-     * carbs field (prefilling [grams] when provided, never confirming).
+     * carbs field (prefilling [grams] when provided, never confirming). Never
+     * fills a carbs field unless [kind] was selected or is named on screen.
      */
     private fun addMeal(kind: AddMealKind, grams: Int?, screen: ScreenNode): CamapsStep {
+        val onKindScreen = selectedAddMealKind || texts(screen).any { kind.pattern.containsMatchIn(it) }
         val fields = carbFields(screen)
         if (fields.size > 1) return giveUp("${fields.size} fields look like carbs")
         fields.singleOrNull()?.let { field ->
+            if (!onKindScreen) return giveUp("carbs form is not ${kind.label}")
             if (grams == null) {
                 finished = true
                 return CamapsStep.Done("the carbs field is open")
@@ -197,7 +208,11 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
 
         val options = matchingClickable(screen, kind.pattern)
         if (options.size > 1) return giveUp("${options.size} buttons read ${kind.label}")
-        options.singleOrNull()?.let { return tapOnce(listOf(it), MAX_TAPS_ADD_MEAL) }
+        options.singleOrNull()?.let {
+            val step = tapOnce(listOf(it), MAX_TAPS_ADD_MEAL)
+            if (step is CamapsStep.Tap) selectedAddMealKind = true
+            return step
+        }
 
         val addMealButtons = matchingClickable(screen, ADD_MEAL)
         if (addMealButtons.size > 1) return giveUp("${addMealButtons.size} buttons read Add meal")

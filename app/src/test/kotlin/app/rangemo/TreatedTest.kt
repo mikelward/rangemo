@@ -39,18 +39,18 @@ class TreatedTest {
         repo.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
     }
 
-    @Test fun `low alerts and the urgent low alarm offer Treated`() {
+    @Test fun `low alerts and the urgent low alarm offer Treat`() {
         post("5.6", 0)
         post("4.9", 5 * MINUTE)
-        assertEquals(listOf("Treated low", "Ease-off"), app.posted(2)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(2)!!.actions.map { it.title })
         post("2.8", 5 * MINUTE)
-        assertEquals(listOf("Treated low", "Ease-off", "Help"), app.posted(4)!!.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait", "Help"), app.posted(4)!!.actions.map { it.title })
     }
 
-    @Test fun `rise alerts offer Boost instead of Treated`() {
+    @Test fun `rise alerts offer Treat`() {
         post("8.0", 0)
         post("9.0", 5 * MINUTE)
-        assertEquals(listOf("Boost"), app.posted(2)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(2)!!.actions.map { it.title })
     }
 
     @Test fun `Treated records it, clears the low alerts, holds off the rise and reminds to recheck`() {
@@ -126,18 +126,18 @@ class TreatedTest {
         assertNull(app.posted(2))
     }
 
-    @Test fun `once treated, the status notification shows the time instead of the Treated button`() {
+    @Test fun `once treated, the status notification shows the time alongside Treat`() {
         post("4.2", 0)
         post("3.6", 5 * MINUTE)
-        assertEquals(listOf("Treated low", "Ease-off"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
         repo.recordTreatment(now)
         val treated = app.posted(1)!!
-        assertEquals(listOf("Ease-off"), treated.actions.map { it.title })
+        assertEquals(listOf("Treat"), treated.actions.map { it.title })
         assertTrue(treated.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Treated at "))
-        // Still low at the recheck: the button comes back.
+        // Still low at the recheck: the treated note clears.
         post("3.5", Treatment.RECHECK_MILLIS)
         val after = app.posted(1)!!
-        assertEquals(listOf("Treated low", "Ease-off"), after.actions.map { it.title })
+        assertEquals(listOf("Treat"), after.actions.map { it.title })
         assertTrue(!after.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Treated at "))
     }
 

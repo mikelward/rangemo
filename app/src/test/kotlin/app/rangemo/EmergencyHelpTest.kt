@@ -169,7 +169,7 @@ class EmergencyHelpTest {
         assertTrue(activity.isFinishing)
     }
 
-    @Test fun `all four alarm notifications include an unauthenticated Help action targeting EmergencyHelpActivity`() {
+    @Test fun `alarm notifications include unauthenticated Help or Treat actions over the lock screen`() {
         val now = System.currentTimeMillis()
         val notifier = StatusNotifier(app)
         notifier.showUrgentLow(Reading(now, 2.8), GlucoseUnit.MMOL)
@@ -177,7 +177,7 @@ class EmergencyHelpTest {
         notifier.showVeryHigh(Reading(now, 16.0), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL)
         notifier.showHigh(Reading(now, 12.5), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 125L, helpOnly = true)
 
-        for (id in listOf(StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH)) {
+        for (id in listOf(StatusNotifier.ID_URGENT, StatusNotifier.ID_HIGH)) {
             val helps = app.posted(id)!!.actions.filter { it.title == "Help" }
             assertEquals(if (id == StatusNotifier.ID_HIGH) 3 else 1, helps.size)
             for (help in helps) {
@@ -186,6 +186,13 @@ class EmergencyHelpTest {
                 assertEquals(EmergencyHelpActivity::class.java.name, intent.component!!.className)
                 assertEquals(id, intent.getIntExtra(EmergencyHelpActivity.EXTRA_CANCEL_NOTIFICATION, 0))
             }
+        }
+        for (id in listOf(StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH)) {
+            val treat = app.posted(id)!!.actions.single { it.title == "Treat" }
+            assertFalse("Treat on $id should open over the lock screen", treat.isAuthenticationRequired)
+            val intent = shadowOf(treat.actionIntent).savedIntent
+            assertEquals(TreatActivity::class.java.name, intent.component!!.className)
+            assertEquals(id, intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
         }
     }
 }
