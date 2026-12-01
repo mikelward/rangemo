@@ -698,12 +698,36 @@ Rangemo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 - The report includes glucose values; that is the point of it, and it goes only where the
   user sends it.
 
+### 4.26 Supply age tracking
+
+Rangemo tracks on-device last-changed timestamps for **Site** (default 2.5 days / 60 h),
+**Insulin** (default 2.5 days / 60 h), and **Sensor** (default 10 days / 240 h) in
+`SupplyTracker`:
+- `TreatScreen` shows a **Supplies** card with live ages (highlighted amber when due) and
+  one-tap `Site`, `Insulin`, `Site + Insulin`, and `Sensor` buttons that work immediately
+  over the lock screen. Logging a change records a `CHANGED` event and, when glucose is
+  high, snoozes high alarms just like `Changed site`.
+- When Site or Insulin is past its limit, **Stuck high** and **Very high** notifications
+  append the overdue age (e.g. `"Site is 2.6 d old."`).
+- When any tracked supply is due, `HomeScreen` shows a compact amber `"Time to change?"`
+  card with a `"Log change"` button (zero clutter when fresh or unset).
+
+### 4.27 Auto mode off / attempting alerts
+
+When CamAPS FX reports `Auto mode: Off`, Rangemo alerts immediately on the Alerts channel
+(`ID_AUTO_MODE = 24`) with an `"Open CamAPS FX"` action and shows an amber `"Auto mode is
+off"` card on `HomeScreen`. When CamAPS FX reports `Auto mode: Attempting` continuously for
+15 minutes (`AutoModeAlert.ATTEMPTING_DELAY_MILLIS`), Rangemo alerts and shows `"Auto mode
+attempting"`. Alerts repeat at most every 30 minutes while the issue persists and clear
+automatically as soon as Auto mode returns to `On`.
+
 ## 6. Modules
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
-`AlertPolicy`, `TreatPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
-`FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
+`AlertPolicy`, `TreatPolicy`, `SupplyTracker`, `AutoModeAlert`, `WeeklyReport`,
+`UpdateCheck`, `SharingCrypto`, `SharedSnapshot`, `FollowerEscalationPolicy`,
+`FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.
 `relay/`: optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay
 (`docs/SHARING.md`).

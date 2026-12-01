@@ -402,6 +402,7 @@ class FollowerSyncManager(
         notifier.cancelMealReminder()
         notifier.cancelPreBolus()
         notifier.cancelWeeklyReport()
+        notifier.cancelAutoMode()
         notifier.cancelFollowerEscalations()
         LauncherShortcuts.clear(appContext)
         repository.setFollowerMode(follower = true, personName = personName?.ifBlank { null }, clearReadings = clearReadings)

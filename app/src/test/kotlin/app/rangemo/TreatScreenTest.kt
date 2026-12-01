@@ -118,4 +118,47 @@ class TreatScreenTest {
         assertEquals(listOf(AddMealKind.SLOW, AddMealKind.SNACK), addMeals)
         assertEquals(1, backs)
     }
+
+    @Test fun `TreatScreen shows supply ages and wires Site, Insulin, Site + Insulin and Sensor buttons`() {
+        val changed = mutableListOf<Set<app.rangemo.core.SupplyKind>>()
+        val state = Samples.low().copy(
+            supplies = app.rangemo.core.SupplyState(
+                changedAt = mapOf(
+                    app.rangemo.core.SupplyKind.SITE to Samples.NOW - 62 * 3_600_000L,
+                    app.rangemo.core.SupplyKind.INSULIN to Samples.NOW - 14 * 3_600_000L,
+                ),
+            ),
+        )
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                TreatScreen(
+                    state = state,
+                    onBack = {},
+                    onHypo = {},
+                    onOtherMeal = {},
+                    onMode = {},
+                    onSiteChanged = {},
+                    onSupplyChanged = { changed += it },
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+
+        compose.onNodeWithText("2.6 d").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("14 h").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Not set").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Site + Insulin").performScrollTo().performClick()
+        compose.onNode(
+            androidx.compose.ui.test.hasText("Sensor") and androidx.compose.ui.test.hasClickAction(),
+        ).performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                setOf(app.rangemo.core.SupplyKind.SITE, app.rangemo.core.SupplyKind.INSULIN),
+                setOf(app.rangemo.core.SupplyKind.SENSOR),
+            ),
+            changed,
+        )
+    }
 }

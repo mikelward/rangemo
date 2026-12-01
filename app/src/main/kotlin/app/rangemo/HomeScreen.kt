@@ -62,11 +62,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import app.rangemo.core.AlertPolicy
+import app.rangemo.core.AutoModeIssue
 import app.rangemo.core.CamapsGoal
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.MealReminder
 import app.rangemo.core.MealReminderRule
 import app.rangemo.core.RangeSide
+import app.rangemo.core.SupplyTracker
 import app.rangemo.core.Treatment
 import app.rangemo.core.belowThreshold
 import app.rangemo.core.rate
@@ -472,6 +474,16 @@ fun HomeScreen(
                 )
             }
 
+            val autoModeStatusTime = state.autoModeTime
+            if (!isFollower && state.autoModeIssue != null && autoModeStatusTime != null && now - autoModeStatusTime in 0..STALE_MILLIS) {
+                AutoModeWarningCard(
+                    issue = state.autoModeIssue,
+                    statusTime = autoModeStatusTime,
+                    now = now,
+                    onOpenCamaps = onOpenCamaps,
+                )
+            }
+
             val latest = state.latest
             if (latest == null) {
                 if (isFollower) {
@@ -572,6 +584,16 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                val dueSupplies = SupplyTracker.dueKinds(state.supplies, now)
+                if (dueSupplies.isNotEmpty()) {
+                    SuppliesDueCard(
+                        supplies = state.supplies,
+                        due = dueSupplies,
+                        now = now,
+                        onLogChange = onTreat,
+                    )
+                }
+
                 val insight = state.activeInsight?.takeIf { app.rangemo.core.TimelyInsights.isActiveCard(it, now) }
                 val currentlyLow = latest != null && now - latest.timeMillis <= STALE_MILLIS &&
                     latest.belowThreshold(state.lowConfig.lowMmol)
@@ -590,6 +612,78 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoModeWarningCard(
+    issue: AutoModeIssue,
+    statusTime: Long,
+    now: Long,
+    onOpenCamaps: () -> Unit,
+) {
+    val age = DateUtils.getRelativeTimeSpanString(
+        statusTime,
+        now,
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()
+    val title = when (issue) {
+        AutoModeIssue.OFF -> "Auto mode is off"
+        AutoModeIssue.ATTEMPTING -> "Auto mode attempting"
+    }
+    val body = when (issue) {
+        AutoModeIssue.OFF -> "CamAPS FX isn't adjusting insulin automatically ($age)."
+        AutoModeIssue.ATTEMPTING -> "CamAPS FX has been attempting Auto mode for over 15 minutes ($age)."
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HighColor,
+            )
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenCamaps) {
+                Text("Open CamAPS FX", maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuppliesDueCard(
+    supplies: app.rangemo.core.SupplyState,
+    due: List<app.rangemo.core.SupplyKind>,
+    now: Long,
+    onLogChange: () -> Unit,
+) {
+    val summary = due.joinToString(" · ") { kind ->
+        val age = SupplyTracker.ageMillis(supplies, kind, now)?.let { SupplyTracker.formatAge(it) } ?: ""
+        "${kind.label} is $age old"
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Time to change?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HighColor,
+            )
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onLogChange) {
+                Text("Log change", maxLines = 1, softWrap = false)
             }
         }
     }
