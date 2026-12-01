@@ -644,17 +644,19 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Above 10.0 for 60 min · Very high 15.0+").assertIsDisplayed()
+        compose.onNodeWithText("Above 11.1 for 60 min · Very high 15.0+").assertIsDisplayed()
         compose.onNodeWithText("High alerts").performClick()
         compose.onNodeWithText("Reset").assertDoesNotExist()
 
         compose.onNodeWithContentDescription("Raise stuck high threshold").performScrollTo().performClick()
-        assertEquals(10.5, config.value.stuckHighMmol, 1e-6)
+        assertEquals(11.6, config.value.stuckHighMmol, 1e-6)
         compose.onNodeWithContentDescription("Lower stuck high threshold").performScrollTo().performClick()
-        assertEquals(10.0, config.value.stuckHighMmol, 1e-6)
+        assertEquals(11.1, config.value.stuckHighMmol, 1e-6)
 
         compose.onAllNodesWithText("90 min")[0].performScrollTo().performClick()
         assertEquals(90, config.value.stuckHighMinutes)
+        compose.onNodeWithText("180 min").performScrollTo().performClick()
+        assertEquals(180, config.value.helpAfterMinutes)
         compose.onAllNodesWithText("30 min")[1].performScrollTo().performClick()
         assertEquals(30, config.value.snoozeMinutes)
 

@@ -13,21 +13,25 @@ class HighAlertTest {
 
     @Test fun `HighAlertConfig normalizes bounds, snaps steps, and keeps very high above stuck high`() {
         val default = HighAlertConfig()
-        assertEquals(10.0, default.stuckHighMmol, 1e-6)
+        assertEquals(11.1, default.stuckHighMmol, 1e-6)
         assertEquals(60, default.stuckHighMinutes)
         assertEquals(15.0, default.veryHighMmol, 1e-6)
-        assertEquals("Above 10.0 for 60 min · Very high 15.0+", default.summary(GlucoseUnit.MMOL))
-        assertEquals("Above 180 for 60 min · Very high 270+", default.summary(GlucoseUnit.MGDL))
+        assertEquals(120, default.helpAfterMinutes)
+        assertEquals("Above 11.1 for 60 min · Very high 15.0+", default.summary(GlucoseUnit.MMOL))
+        assertEquals("Above 200 for 60 min · Very high 270+", default.summary(GlucoseUnit.MGDL))
 
-        val clamped = HighAlertConfig(stuckHighMmol = 4.0, stuckHighMinutes = 75, veryHighMmol = 9.0).normalized()
+        val clamped = HighAlertConfig(stuckHighMmol = 4.0, stuckHighMinutes = 75, veryHighMmol = 9.0, helpAfterMinutes = 999).normalized()
         assertEquals(8.0, clamped.stuckHighMmol, 1e-6)
         assertEquals(60, clamped.stuckHighMinutes)
         assertEquals(12.0, clamped.veryHighMmol, 1e-6)
+        assertEquals(120, clamped.helpAfterMinutes)
 
-        val pushedUp = HighAlertConfig(stuckHighMmol = 15.0, stuckHighMinutes = 90, veryHighMmol = 15.0).normalized()
+        val pushedUp = HighAlertConfig(stuckHighMmol = 15.0, stuckHighMinutes = 90, veryHighMmol = 15.0, helpAfterMinutes = 60).normalized()
         assertEquals(15.0, pushedUp.stuckHighMmol, 1e-6)
         assertEquals(90, pushedUp.stuckHighMinutes)
         assertEquals(15.5, pushedUp.veryHighMmol, 1e-6)
+        assertEquals(90, pushedUp.helpAfterMinutes)
+        assertTrue(pushedUp.summary(GlucoseUnit.MMOL).contains("Help after 90 min"))
 
         val upper = HighAlertConfig(stuckHighMmol = 30.0, stuckHighMinutes = 120, veryHighMmol = 30.0).normalized()
         assertEquals(15.0, upper.stuckHighMmol, 1e-6)
@@ -290,8 +294,8 @@ class HighAlertTest {
     @Test fun `snoozeMinutes normalizes, summarizes, and controls Boost snooze while quick snooze stays 5 min`() {
         assertEquals(60, HighAlertConfig(snoozeMinutes = 7).normalized().snoozeMinutes)
         val custom = HighAlertConfig(snoozeMinutes = 30).normalized()
-        assertEquals("Above 10.0 for 60 min · Very high 15.0+ · 30 min snooze", custom.summary(GlucoseUnit.MMOL))
-        assertEquals("Above 10.0 for 60 min · Very high 15.0+", HighAlertConfig().summary(GlucoseUnit.MMOL))
+        assertEquals("Above 11.1 for 60 min · Very high 15.0+ · 30 min snooze", custom.summary(GlucoseUnit.MMOL))
+        assertEquals("Above 11.1 for 60 min · Very high 15.0+", HighAlertConfig().summary(GlucoseUnit.MMOL))
 
         val flat = Trend(0.0, TrendArrow.FLAT)
         // Quick snooze lasts 5 min on VeryHigh and HighAlert.
@@ -327,11 +331,46 @@ class HighAlertTest {
         assertEquals("Check your tubing, insulin and ketones.", HighAlert.checkHint(2, veryHigh = true))
     }
 
-    @Test fun `offerWaitInsteadOfHelp is true under 2 hours and false from 2 hours onward`() {
-        assertTrue(HighAlert.offerWaitInsteadOfHelp(0L))
-        assertTrue(HighAlert.offerWaitInsteadOfHelp(60L))
-        assertTrue(HighAlert.offerWaitInsteadOfHelp(119L))
-        assertFalse(HighAlert.offerWaitInsteadOfHelp(120L))
-        assertFalse(HighAlert.offerWaitInsteadOfHelp(180L))
+    @Test fun `isHelpOnly is false up to helpAfterMinutes and true past it`() {
+        assertFalse(HighAlert.isHelpOnly(0L))
+        assertFalse(HighAlert.isHelpOnly(60L))
+        assertFalse(HighAlert.isHelpOnly(120L))
+        assertTrue(HighAlert.isHelpOnly(121L))
+        assertTrue(HighAlert.isHelpOnly(180L))
+
+        val custom = HighAlertConfig(helpAfterMinutes = 180)
+        assertFalse(HighAlert.isHelpOnly(180L, custom))
+        assertTrue(HighAlert.isHelpOnly(181L, custom))
+    }
+
+    @Test fun `buttonSnoozedAt quiets Stuck high for 60 minutes regardless of swipe snooze`() {
+        val highSince = t0
+        val config = HighAlertConfig(snoozeMinutes = 30)
+        assertEquals(
+            HighAlert.Decision.SNOOZED,
+            HighAlert.decide(
+                Reading(t0 + 90 * min, 12.0),
+                Trend(0.0, TrendArrow.FLAT),
+                highSince = highSince,
+                acknowledgedAt = null,
+                lastAlertedAt = null,
+                config = config,
+                buttonSnoozedAt = t0 + 60 * min,
+                quickSnoozeMillis = 0L,
+            ),
+        )
+        assertEquals(
+            HighAlert.Decision.ALERT,
+            HighAlert.decide(
+                Reading(t0 + 120 * min, 12.0),
+                Trend(0.0, TrendArrow.FLAT),
+                highSince = highSince,
+                acknowledgedAt = null,
+                lastAlertedAt = null,
+                config = config,
+                buttonSnoozedAt = t0 + 60 * min,
+                quickSnoozeMillis = 0L,
+            ),
+        )
     }
 }

@@ -254,9 +254,9 @@ class LargeFontTest {
                 onDismiss = {},
             )
         }
-        compose.onNodeWithText("10.0 mmol/L").performScrollTo().assertSingleLine("10.0 mmol/L")
+        compose.onNodeWithText("11.1 mmol/L").performScrollTo().assertSingleLine("11.1 mmol/L")
         compose.onNodeWithText("15.0 mmol/L").performScrollTo().assertSingleLine("15.0 mmol/L")
-        listOf("15 min", "30 min", "45 min", "60 min", "90 min", "120 min").forEach { label ->
+        listOf("15 min", "30 min", "45 min", "60 min", "90 min", "120 min", "150 min", "180 min", "240 min").forEach { label ->
             val nodes = compose.onAllNodesWithText(label, useUnmergedTree = true)
             for (i in 0 until nodes.fetchSemanticsNodes().size) {
                 nodes[i].performScrollTo().assertSingleLine(label)

@@ -424,7 +424,18 @@ internal fun HighAlertsDialog(
                     MinuteChips(
                         options = HighAlertConfig.DURATION_OPTIONS,
                         selected = config.stuckHighMinutes,
-                        onSelect = { onChange(config.copy(stuckHighMinutes = it)) },
+                        onSelect = { onChange(config.copy(stuckHighMinutes = it).normalized()) },
+                    )
+                    Text("Help only after", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Past this, all buttons open Help.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MinuteChips(
+                        options = HighAlertConfig.HELP_AFTER_OPTIONS.filter { it >= config.stuckHighMinutes },
+                        selected = config.helpAfterMinutes,
+                        onSelect = { onChange(config.copy(helpAfterMinutes = it).normalized()) },
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

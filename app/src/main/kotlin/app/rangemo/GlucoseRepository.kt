@@ -398,14 +398,16 @@ class GlucoseRepository(
         val previous = _state.value.highConfig
         val normalized = config.normalized()
         RangemoLog.event(
-            "settings: high alerts stuck >%s for %s min, very high >=%s, snooze %s min",
-            normalized.stuckHighMmol, normalized.stuckHighMinutes, normalized.veryHighMmol, normalized.snoozeMinutes,
+            "settings: high alerts stuck >%s for %s min, help after %s min, very high >=%s, snooze %s min",
+            normalized.stuckHighMmol, normalized.stuckHighMinutes, normalized.helpAfterMinutes,
+            normalized.veryHighMmol, normalized.snoozeMinutes,
         )
         settings.edit()
             .putString(KEY_STUCK_HIGH_MMOL, normalized.stuckHighMmol.toString())
             .putInt(KEY_STUCK_HIGH_MINUTES, normalized.stuckHighMinutes)
             .putString(KEY_VERY_HIGH_MMOL, normalized.veryHighMmol.toString())
             .putInt(KEY_HIGH_SNOOZE_MINUTES, normalized.snoozeMinutes)
+            .putInt(KEY_HIGH_HELP_AFTER_MINUTES, normalized.helpAfterMinutes)
             .apply()
         _state.update { it.copy(highConfig = normalized) }
         val current = _state.value
@@ -439,6 +441,7 @@ class GlucoseRepository(
                     swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = activeBoostEndsAt(),
                     alertStep = HighAck.episodeStep(appContext).coerceAtLeast(1),
                     alertMessages = current.alertMessages,
+                    helpOnly = HighAlert.isHelpOnly(highMinutes, normalized),
                 )
             }
         } else {
@@ -516,6 +519,7 @@ class GlucoseRepository(
                 latest, trend, current.unit, current.highConfig.stuckHighMmol, highMinutes,
                 swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true,
                 boostEndsAt = boostEndsAt, alertStep = highStep, alertMessages = current.alertMessages,
+                helpOnly = HighAlert.isHelpOnly(highMinutes, current.highConfig),
             )
         }
     }
@@ -891,31 +895,32 @@ class GlucoseRepository(
             notifier.cancelHigh()
         }
         sharing?.onHighChanged(includeVeryHigh, _state.value)
-        return "Changed. High alerts snoozed for $snoozeMinutes min"
+        val label = if (includeVeryHigh) "Changed" else "Treated"
+        return "$label. High alerts snoozed for $snoozeMinutes min"
     }
 
     /**
-     * "Wait" on a Stuck high notification during the first 2 hours (SPEC.md §4.18):
+     * "Snooze 60 min" on a Stuck high notification up to the Help-only threshold (SPEC.md §4.18):
      * dismisses the alarm without opening CamAPS FX, snoozes Stuck high (and high
-     * trend alerts) for the configured high snooze without blocking Very high,
+     * trend alerts) for 60 minutes without blocking Very high,
      * records an alert snooze (not a site change), and clears unanswered Stuck high
      * escalation for followers.
      */
     @Synchronized
     fun onHighWait(now: Long = clock()): String {
-        val snoozeMinutes = _state.value.highConfig.snoozeMinutes
-        RangemoLog.event("high: wait tapped; snoozing for %s min", snoozeMinutes)
-        addEvent(HistoryEvent(now, EventType.ALERT_SNOOZED, detail = "Stuck high (Wait, $snoozeMinutes min)"))
+        val snoozeMinutes = HighAlert.BUTTON_SNOOZE_MINUTES
+        RangemoLog.event("high: snooze %s min tapped", snoozeMinutes)
+        addEvent(HistoryEvent(now, EventType.ALERT_SNOOZED, detail = "Stuck high ($snoozeMinutes min)"))
         HighAck.recordBoost(appContext, now)
         if (shownAlert?.isLow == false || notifier.shownAlertKind()?.isLow == false) {
             notifier.cancelAlert()
             shownAlert = null
             shownAlertTime = null
         }
-        HighAck.acknowledge(appContext, now)
+        HighAck.snoozeForButton(appContext, now)
         notifier.cancelHigh()
         sharing?.onHighWait(_state.value)
-        return "Waiting. High alerts snoozed for $snoozeMinutes min"
+        return "Stuck high snoozed for $snoozeMinutes min"
     }
 
     /** The stuck-high alert for a fresh reading when not very high (SPEC.md §4.18). */
@@ -934,6 +939,7 @@ class GlucoseRepository(
                 config,
                 snoozedAt = snoozedAt,
                 quickSnoozeMillis = current.swipeSnoozeMinutes * 60_000L,
+                buttonSnoozedAt = HighAck.buttonSnoozedAt(appContext),
             )
         ) {
             HighAlert.Decision.ALERT ->
@@ -947,6 +953,7 @@ class GlucoseRepository(
                         notifier.showHigh(
                             latest, trend, current.unit, config.stuckHighMmol, minutes, current.swipeSnoozeMinutes,
                             boostEndsAt = boostEndsAt, alertStep = step, alertMessages = current.alertMessages,
+                            helpOnly = HighAlert.isHelpOnly(minutes, config),
                         )
                     ) {
                         HighAck.recordAlert(appContext, latest.timeMillis)
@@ -965,6 +972,7 @@ class GlucoseRepository(
                         quiet = true, boostEndsAt = boostEndsAt,
                         alertStep = HighAck.episodeStep(appContext).coerceAtLeast(1),
                         alertMessages = current.alertMessages,
+                        helpOnly = HighAlert.isHelpOnly(minutes, config),
                     )
                 }
             HighAlert.Decision.SNOOZED -> RangemoLog.event("high: acknowledged recently; not sounding")
@@ -1190,7 +1198,8 @@ class GlucoseRepository(
         val minutes = settings.getInt(KEY_STUCK_HIGH_MINUTES, HighAlertConfig.DEFAULT_STUCK_MINUTES)
         val veryHigh = settings.getString(KEY_VERY_HIGH_MMOL, null)?.toDoubleOrNull() ?: HighAlertConfig().veryHighMmol
         val snooze = settings.getInt(KEY_HIGH_SNOOZE_MINUTES, HighAlertConfig.DEFAULT_SNOOZE_MINUTES)
-        return HighAlertConfig(stuck, minutes, veryHigh, snooze).normalized()
+        val helpAfter = settings.getInt(KEY_HIGH_HELP_AFTER_MINUTES, HighAlertConfig.DEFAULT_HELP_AFTER_MINUTES)
+        return HighAlertConfig(stuck, minutes, veryHigh, snooze, helpAfter).normalized()
     }
 
     private fun loadAlertMessages(): AlertMessages = AlertMessages(
@@ -1254,6 +1263,7 @@ class GlucoseRepository(
                 latest, trend, current.unit, current.highConfig.stuckHighMmol, highMinutes,
                 swipeSnoozeMinutes = current.swipeSnoozeMinutes, quiet = true, boostEndsAt = boostEndsAt,
                 alertStep = highStep, alertMessages = current.alertMessages,
+                helpOnly = HighAlert.isHelpOnly(highMinutes, current.highConfig),
             )
         }
         val activeAlert = shownAlert ?: notifier.shownAlertKind()
@@ -1541,6 +1551,7 @@ class GlucoseRepository(
         private const val KEY_STUCK_HIGH_MINUTES = "stuck_high_minutes"
         private const val KEY_VERY_HIGH_MMOL = "very_high_mmol"
         private const val KEY_HIGH_SNOOZE_MINUTES = "high_snooze_minutes"
+        private const val KEY_HIGH_HELP_AFTER_MINUTES = "high_help_after_minutes"
         private const val KEY_MSG_FIRST_HIGH = "msg_first_high"
         private const val KEY_MSG_SECOND_HIGH = "msg_second_high"
         private const val KEY_MSG_VERY_HIGH = "msg_very_high"

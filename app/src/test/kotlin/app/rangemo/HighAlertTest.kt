@@ -168,17 +168,17 @@ class HighAlertTest {
         post("12.3", 10 * MINUTE)
         val n = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals("High: 12.3 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
-        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h."))
+        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 11.1 for 1 h."))
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Boost", "Changed", "Wait"), n.actions.map { it.title })
+        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
         val kept = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals("High: 12.5 mmol/L", kept.extras.getString(Notification.EXTRA_TITLE))
-        assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 10.0 for 1 h 10 min."))
+        assertTrue(kept.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 11.1 for 1 h 10 min."))
         assertTrue(kept.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // Swiping quiets Stuck high without blocking Very high.
@@ -283,7 +283,7 @@ class HighAlertTest {
         repo.setUnit(GlucoseUnit.MGDL)
         val high = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals("High: 216 mg/dL", high.extras.getString(Notification.EXTRA_TITLE))
-        assertTrue(high.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 180 for 1 h."))
+        assertTrue(high.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 200 for 1 h."))
         assertTrue(high.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
 
@@ -463,13 +463,13 @@ class HighAlertTest {
         post("12.2", 5 * MINUTE)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         val stuckBoost = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Bolus", "Changed", "Wait"), stuckBoost.actions.map { it.title })
+        assertEquals(listOf("Bolus", "Treated", "Snooze 60 min"), stuckBoost.actions.map { it.title })
         assertTrue(stuckBoost.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("(Boost on until"))
 
         now = stuckBoostEnd + MINUTE
         repo.onActiveModeExpired(now)
         val stuckAfterExpiry = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Changed", "Wait"), stuckAfterExpiry.actions.map { it.title })
+        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), stuckAfterExpiry.actions.map { it.title })
         assertTrue(stuckAfterExpiry.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it; when one fires
@@ -622,7 +622,7 @@ class HighAlertTest {
         assertNotNull(HighAck.get(app))
         assertNull(VeryHighAck.get(app))
         assertEquals(
-            "Changed. High alerts snoozed for 60 min",
+            "Treated. High alerts snoozed for 60 min",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
 
@@ -702,7 +702,7 @@ class HighAlertTest {
         assertTrue(vhDefault.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site and ketones."))
     }
 
-    @Test fun `Wait snoozes Stuck high for 60 min without blocking Very high and switches to Help at 2 hours`() {
+    @Test fun `Snooze 60 min quiets Stuck high without blocking Very high and switches to Help Help Help past 2 hours`() {
         now = System.currentTimeMillis() - 60 * MINUTE
         app.repository.setSwipeSnoozeMinutes(0)
         repo.setSwipeSnoozeMinutes(0)
@@ -710,24 +710,24 @@ class HighAlertTest {
         post("12.0", 0)
         for (i in 1..6) post("12.0", 10 * MINUTE)
         val first = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Changed", "Wait"), first.actions.map { it.title })
+        assertEquals(listOf("Boost", "Treated", "Snooze 60 min"), first.actions.map { it.title })
 
-        // Tapping Wait cancels Stuck high, snoozes it for 60 min without recording a site change,
+        // Tapping Snooze 60 min cancels Stuck high, snoozes it for 60 min without recording a site change,
         // and still lets Very high break through immediately if glucose climbs.
         HighAckReceiver().onReceive(
             app,
             Intent(app, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_WAIT),
         )
         assertNull(app.posted(StatusNotifier.ID_HIGH))
-        assertNotNull(HighAck.get(app))
+        assertNotNull(HighAck.buttonSnoozedAt(app))
         assertNull(VeryHighAck.get(app))
         assertEquals(
-            "Waiting. High alerts snoozed for 60 min",
+            "Stuck high snoozed for 60 min",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
         assertTrue(
             app.repository.state.value.events.any {
-                it.type == EventType.ALERT_SNOOZED && it.detail == "Stuck high (Wait, 60 min)"
+                it.type == EventType.ALERT_SNOOZED && it.detail == "Stuck high (60 min)"
             },
         )
         assertTrue(app.repository.state.value.events.none { it.type == EventType.CHANGED })
@@ -735,12 +735,12 @@ class HighAlertTest {
         // Quiet inside the 60-min snooze...
         for (i in 1..5) {
             post("12.3", 10 * MINUTE)
-            assertNull("should stay snoozed at ${i * 10} min after Wait", app.posted(StatusNotifier.ID_HIGH))
+            assertNull("should stay snoozed at ${i * 10} min after Snooze 60 min", app.posted(StatusNotifier.ID_HIGH))
         }
 
-        // ...and once 60 min pass (now 2 hours continuously high), Stuck high re-fires with Help instead of Wait.
+        // ...and once 60 min pass (now > 2 hours continuously high), Stuck high re-fires with Help, Help, Help.
         post("12.4", 11 * MINUTE)
-        val atTwoHours = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Boost", "Changed", "Help"), atTwoHours.actions.map { it.title })
+        val pastTwoHours = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(listOf("Help", "Help", "Help"), pastTwoHours.actions.map { it.title })
     }
 }

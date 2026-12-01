@@ -575,7 +575,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     boostAction(requestCode = 22, cancelId = ID_VERY_HIGH)
                 },
             )
-            .addAction(changedAction(requestCode = 60, action = HighAckReceiver.ACTION_VERY_HIGH_CHANGED))
+            .addAction(highAckAction("Changed", requestCode = 60, action = HighAckReceiver.ACTION_VERY_HIGH_CHANGED))
             .addAction(helpAction(requestCode = 38, cancelId = ID_VERY_HIGH))
             .setOnlyAlertOnce(quiet)
             .build()
@@ -587,7 +587,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelVeryHigh() = manager.cancel(ID_VERY_HIGH)
 
     /**
-     * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until Boost, Bolus, Changed, Help or a swipe,
+     * The stuck-high alarm (SPEC.md §4.18): loops on the alarm stream until acted on or swiped,
      * when glucose has stayed above [thresholdMmol] for [highMinutes] without
      * falling, and lasts only while [latest] is fresh.
      */
@@ -602,6 +602,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        helpOnly: Boolean = false,
     ): Boolean {
         val now = clock()
         val remaining = STALE_MILLIS - (now - latest.timeMillis)
@@ -635,47 +636,39 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOngoing(swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
-            .addAction(
-                if (boostUntil != null) {
-                    bolusAction(requestCode = 33, cancelId = ID_HIGH)
+            .apply {
+                if (helpOnly) {
+                    addAction(helpAction(requestCode = 39, cancelId = ID_HIGH))
+                    addAction(helpAction(requestCode = 63, cancelId = ID_HIGH))
+                    addAction(helpAction(requestCode = 64, cancelId = ID_HIGH))
                 } else {
-                    boostAction(requestCode = 25, cancelId = ID_HIGH)
-                },
-            )
-            .addAction(changedAction(requestCode = 61, action = HighAckReceiver.ACTION_HIGH_CHANGED))
-            .addAction(
-                if (app.rangemo.core.HighAlert.offerWaitInsteadOfHelp(highMinutes)) {
-                    waitAction(requestCode = 62)
-                } else {
-                    helpAction(requestCode = 39, cancelId = ID_HIGH)
-                },
-            )
+                    addAction(
+                        if (boostUntil != null) {
+                            bolusAction(requestCode = 33, cancelId = ID_HIGH)
+                        } else {
+                            boostAction(requestCode = 25, cancelId = ID_HIGH)
+                        },
+                    )
+                    addAction(highAckAction("Treated", requestCode = 61, action = HighAckReceiver.ACTION_HIGH_CHANGED))
+                    addAction(highAckAction("Snooze ${app.rangemo.core.HighAlert.BUTTON_SNOOZE_MINUTES} min", requestCode = 62, action = HighAckReceiver.ACTION_HIGH_WAIT))
+                }
+            }
             .setOnlyAlertOnce(quiet)
             .build()
-        // Loops until Boost, Bolus, Changed, Wait/Help or a swipe, as the other alarms do.
+        // Loops until acted on or swiped, as the other alarms do.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        RangemoLog.event("notify: stuck high %s (%s min)", unit.reading(latest), highMinutes)
+        RangemoLog.event("notify: stuck high %s (%s min, helpOnly=%s)", unit.reading(latest), highMinutes, helpOnly)
         return post(ID_HIGH, notification)
     }
 
     fun cancelHigh() = manager.cancel(ID_HIGH)
 
-    private fun changedAction(requestCode: Int, action: String): Notification.Action =
+    private fun highAckAction(label: String, requestCode: Int, action: String): Notification.Action =
         Notification.Action.Builder(
-            null, "Changed",
+            null, label,
             PendingIntent.getBroadcast(
                 context, requestCode,
                 Intent(context, HighAckReceiver::class.java).setAction(action),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        ).build()
-
-    private fun waitAction(requestCode: Int): Notification.Action =
-        Notification.Action.Builder(
-            null, "Wait",
-            PendingIntent.getBroadcast(
-                context, requestCode,
-                Intent(context, HighAckReceiver::class.java).setAction(HighAckReceiver.ACTION_HIGH_WAIT),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         ).build()
