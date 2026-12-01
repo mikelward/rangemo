@@ -721,11 +721,23 @@ off"` card on `HomeScreen`. When CamAPS FX reports `Auto mode: Attempting` conti
 attempting"`. Alerts repeat at most every 30 minutes while the issue persists and clear
 automatically as soon as Auto mode returns to `On`.
 
+### 4.28 Blood ketones
+
+`TreatScreen` includes a **Test ketones** button in the High section (working immediately
+over the lock screen) that opens a dialog to enter a blood ketone meter reading in mmol/L.
+Readings are logged on-device as `EventType.KETONES` in `files/events.csv`:
+- **Normal** (< caution threshold): logged and dialog closes.
+- **Caution** (default ≥ 0.6 mmol/L): shows sick-day caution guidance.
+- **Urgent** (default ≥ 1.5 mmol/L): prompts to seek urgent medical help with a one-tap
+  **Help** button.
+Both thresholds are configurable in ⋮ → Settings → **Ketones** (0.1 mmol/L steps, minimum
+0.3 mmol/L gap).
+
 ## 6. Modules
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
-`AlertPolicy`, `TreatPolicy`, `SupplyTracker`, `AutoModeAlert`, `WeeklyReport`,
+`AlertPolicy`, `TreatPolicy`, `SupplyTracker`, `AutoModeAlert`, `Ketones`, `WeeklyReport`,
 `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`, `FollowerEscalationPolicy`,
 `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.

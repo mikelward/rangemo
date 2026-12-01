@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -22,23 +24,31 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.rangemo.core.AddMealKind
 import app.rangemo.core.CamapsGoal
 import app.rangemo.core.CamapsMode
+import app.rangemo.core.KetoneConfig
+import app.rangemo.core.KetoneLevel
+import app.rangemo.core.Ketones
 import app.rangemo.core.SupplyKind
 import app.rangemo.core.SupplyState
 import app.rangemo.core.SupplyTracker
@@ -53,8 +63,8 @@ import kotlinx.coroutines.delay
  * Full-screen treatment picker opened from the home screen's "Treat" button
  * or a glucose alert notification. Reorders Low and High sections so the most
  * relevant treatment for the current reading appears highlighted at the top,
- * tracks Site / Insulin / Sensor ages, and keeps Help one tap away.
- * Never confirms or delivers insulin (SPEC.md §4.6).
+ * tracks Site / Insulin / Sensor ages, lets you record blood ketones, and keeps
+ * Help one tap away. Never confirms or delivers insulin (SPEC.md §4.6).
  */
 @Composable
 fun TreatScreen(
@@ -65,6 +75,7 @@ fun TreatScreen(
     onMode: (CamapsGoal.Mode) -> Unit,
     onSiteChanged: () -> Unit,
     onSupplyChanged: (Set<SupplyKind>) -> Unit = { if (SupplyKind.SITE in it) onSiteChanged() },
+    onKetones: (Double) -> Unit = {},
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
@@ -77,10 +88,24 @@ fun TreatScreen(
             now = clock()
         }
     }
+    var showingKetones by rememberSaveable { mutableStateOf(false) }
     val latest = state.latest
     val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
     val focus = TreatPolicy.focus(latest, state.trend, state.lowConfig, state.highConfig, now)
     val activeBoost = state.activeMode?.takeIf { it.mode == CamapsMode.BOOST && it.isActive(now) } != null
+
+    if (showingKetones) {
+        KetonesDialog(
+            config = state.ketoneConfig,
+            now = now,
+            onRecord = onKetones,
+            onHelp = {
+                showingKetones = false
+                onHelp()
+            },
+            onDismiss = { showingKetones = false },
+        )
+    }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -98,12 +123,30 @@ fun TreatScreen(
 
                 val sections: List<@Composable () -> Unit> = when (focus) {
                     TreatFocus.HIGH -> listOf(
-                        { HighSection(highlighted = true, activeBoost = activeBoost, onMode = onMode, onOtherMeal = onOtherMeal, onSiteChanged = onSiteChanged) },
+                        {
+                            HighSection(
+                                highlighted = true,
+                                activeBoost = activeBoost,
+                                onMode = onMode,
+                                onOtherMeal = onOtherMeal,
+                                onSiteChanged = onSiteChanged,
+                                onTestKetones = { showingKetones = true },
+                            )
+                        },
                         { LowSection(highlighted = false, onHypo = onHypo, onMode = onMode) },
                     )
                     TreatFocus.LOW, TreatFocus.NEUTRAL -> listOf(
                         { LowSection(highlighted = focus == TreatFocus.LOW, onHypo = onHypo, onMode = onMode) },
-                        { HighSection(highlighted = false, activeBoost = activeBoost, onMode = onMode, onOtherMeal = onOtherMeal, onSiteChanged = onSiteChanged) },
+                        {
+                            HighSection(
+                                highlighted = false,
+                                activeBoost = activeBoost,
+                                onMode = onMode,
+                                onOtherMeal = onOtherMeal,
+                                onSiteChanged = onSiteChanged,
+                                onTestKetones = { showingKetones = true },
+                            )
+                        },
                     )
                 }
                 sections.forEach { it() }
@@ -309,6 +352,7 @@ private fun HighSection(
     onMode: (CamapsGoal.Mode) -> Unit,
     onOtherMeal: () -> Unit,
     onSiteChanged: () -> Unit,
+    onTestKetones: () -> Unit,
 ) {
     TreatSectionCard(
         title = if (highlighted) "Suggested · High" else "High",
@@ -335,6 +379,12 @@ private fun HighSection(
             OutlinedButton(onClick = onSiteChanged, modifier = Modifier.weight(1f)) {
                 Text("Changed site", maxLines = 1, softWrap = false)
             }
+        }
+        OutlinedButton(
+            onClick = onTestKetones,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Test ketones", maxLines = 1, softWrap = false)
         }
     }
 }
@@ -459,4 +509,133 @@ private fun SuppliesSection(
             }
         }
     }
+}
+
+@Composable
+private fun KetonesDialog(
+    config: KetoneConfig,
+    now: Long,
+    onRecord: (Double) -> Unit,
+    onHelp: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf("") }
+    var recordedMmol by rememberSaveable { mutableStateOf<Double?>(null) }
+    var recordedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    val recorded = recordedMmol
+    val recordedTime = recordedAt
+    val stale = recordedTime != null && now - recordedTime > TreatPolicy.DEFAULT_STALE_MILLIS
+    LaunchedEffect(stale) {
+        if (stale) onDismiss()
+    }
+    if (stale) return
+    if (recorded != null && recordedTime != null && !stale) {
+        val level = Ketones.level(recorded, config)
+        val color = when (level) {
+            KetoneLevel.URGENT -> LowColor
+            KetoneLevel.CAUTION -> HighColor
+            KetoneLevel.NORMAL -> MaterialTheme.colorScheme.onSurface
+        }
+        val age = DateUtils.getRelativeTimeSpanString(
+            recordedTime,
+            now,
+            DateUtils.MINUTE_IN_MILLIS,
+            DateUtils.FORMAT_ABBREV_RELATIVE,
+        ).toString()
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    "Ketones: ${Ketones.format(recorded)}",
+                    color = color,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Recorded $age",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(Ketones.guidance(level, config))
+                }
+            },
+            dismissButton = if (level == KetoneLevel.URGENT) {
+                {
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+            } else {
+                null
+            },
+            confirmButton = {
+                if (level == KetoneLevel.URGENT) {
+                    Button(
+                        onClick = onHelp,
+                        colors = ButtonDefaults.buttonColors(containerColor = LowColor),
+                    ) {
+                        Text("Help")
+                    }
+                } else {
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+            },
+        )
+        return
+    }
+
+    val parsed = Ketones.parse(draft)
+    val previewLevel = parsed?.let { Ketones.level(it, config) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Test ketones") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Enter your blood ketone meter reading.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Ketones (mmol/L)") },
+                    placeholder = { Text("e.g. 0.4") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (previewLevel != null) {
+                    val previewColor = when (previewLevel) {
+                        KetoneLevel.URGENT -> LowColor
+                        KetoneLevel.CAUTION -> HighColor
+                        KetoneLevel.NORMAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Text(
+                        Ketones.guidance(previewLevel, config),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = previewColor,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = parsed != null,
+                onClick = {
+                    val value = parsed ?: return@TextButton
+                    onRecord(value)
+                    if (Ketones.level(value, config) == KetoneLevel.NORMAL) {
+                        onDismiss()
+                    } else {
+                        recordedMmol = value
+                        recordedAt = now
+                    }
+                },
+            ) {
+                Text("Record")
+            }
+        },
+    )
 }

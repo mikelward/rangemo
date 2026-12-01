@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import app.rangemo.core.AlertMessages
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.HighAlertConfig
+import app.rangemo.core.KetoneConfig
+import app.rangemo.core.Ketones
 import app.rangemo.core.LowAlertConfig
 import app.rangemo.core.MealReminder
 import app.rangemo.core.MealReminderRule
@@ -60,6 +62,8 @@ fun SettingsScreen(
     onSetLowAlertConfig: (LowAlertConfig) -> Unit = {},
     highAlertConfig: HighAlertConfig = HighAlertConfig(),
     onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
+    ketoneConfig: KetoneConfig = KetoneConfig(),
+    onSetKetoneConfig: (KetoneConfig) -> Unit = {},
     alertMessages: AlertMessages = AlertMessages(),
     onSetAlertMessages: (AlertMessages) -> Unit = {},
     swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
@@ -149,6 +153,7 @@ fun SettingsScreen(
             } else {
                 SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
                 SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
+                SettingRow("Ketones", ketoneConfig.summary()) { showing = KETONES }
                 SettingRow("Alert messages", alertMessages.summary()) { showing = ALERT_MESSAGES }
                 SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
                 val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
@@ -216,6 +221,11 @@ fun SettingsScreen(
             config = highAlertConfig,
             unit = unit,
             onChange = onSetHighAlertConfig,
+            onDismiss = close,
+        )
+        KETONES -> KetonesSettingsDialog(
+            config = ketoneConfig,
+            onChange = onSetKetoneConfig,
             onDismiss = close,
         )
         ALERT_MESSAGES -> AlertMessagesDialog(
@@ -1217,6 +1227,7 @@ private const val FOLLOWER_CONNECTION = SETTINGS_DIALOG_FOLLOWER_CONNECTION
 private const val FOLLOWER_ALERTS = "follower_alerts"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
+private const val KETONES = "ketones"
 private const val ALERT_MESSAGES = "alert_messages"
 private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_REMINDER = "meal_reminder"
@@ -1225,6 +1236,64 @@ private const val SHARING = SETTINGS_DIALOG_SHARING
 private const val SHORTCUTS = "shortcuts"
 private const val CAMAPS_ALERTS = "camaps_alerts"
 private const val TEST_ALERTS = "test_alerts"
+
+/** Configures blood ketone caution and urgent thresholds (mmol/L). */
+@Composable
+internal fun KetonesSettingsDialog(
+    config: KetoneConfig,
+    onChange: (KetoneConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaults = KetoneConfig()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ketones") },
+        text = {
+            DialogBody(spacing = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Caution", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Shows sick-day caution guidance when a recorded reading is at or above this value.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = Ketones.format(config.cautionMmol),
+                        decreaseLabel = "Lower ketone caution threshold",
+                        increaseLabel = "Raise ketone caution threshold",
+                        canDecrease = config.canDecreaseCaution(),
+                        canIncrease = config.canIncreaseCaution(),
+                        onDecrease = { onChange(config.stepCaution(-1)) },
+                        onIncrease = { onChange(config.stepCaution(1)) },
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Urgent", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Prompts to seek urgent medical help and offers a one-tap Help button.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThresholdStepper(
+                        valueText = Ketones.format(config.urgentMmol),
+                        decreaseLabel = "Lower ketone urgent threshold",
+                        increaseLabel = "Raise ketone urgent threshold",
+                        canDecrease = config.canDecreaseUrgent(),
+                        canIncrease = config.canIncreaseUrgent(),
+                        onDecrease = { onChange(config.stepUrgent(-1)) },
+                        onIncrease = { onChange(config.stepUrgent(1)) },
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            if (config != defaults) {
+                TextButton(onClick = { onChange(defaults) }) { Text("Reset") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
 
 /** A setting's name and its current value; tapping opens its dialog. */
 @Composable

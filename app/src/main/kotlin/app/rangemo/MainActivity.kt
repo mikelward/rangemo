@@ -263,6 +263,8 @@ class MainActivity : ComponentActivity() {
                         onSetLowAlertConfig = repository::setLowAlertConfig,
                         highAlertConfig = state.highConfig,
                         onSetHighAlertConfig = repository::setHighAlertConfig,
+                        ketoneConfig = state.ketoneConfig,
+                        onSetKetoneConfig = repository::setKetoneConfig,
                         alertMessages = state.alertMessages,
                         onSetAlertMessages = repository::setAlertMessages,
                         swipeSnoozeMinutes = state.swipeSnoozeMinutes,
