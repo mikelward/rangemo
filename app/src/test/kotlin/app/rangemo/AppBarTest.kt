@@ -110,4 +110,14 @@ class AppBarTest {
         }
         assertLogoTopLeftOf("Rangemo")
     }
+
+    @Test fun `treat and meal screens show logo in app bar beside back arrow`() {
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                TreatScreen(Samples.low(), onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, clock = { Samples.NOW })
+            }
+        }
+        assertLogoTopLeftOf("Treat")
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
 }

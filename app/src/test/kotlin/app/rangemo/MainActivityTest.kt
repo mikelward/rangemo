@@ -125,6 +125,7 @@ class MainActivityTest {
     }
 
     @Test fun `Other with no CamAPS FX installed starts nothing`() {
+        compose.onNodeWithText("Meal").performScrollTo().performClick()
         compose.onNodeWithText("Other").performScrollTo().performClick()
         assertEquals(null, shadowOf(app).nextStartedActivity)
     }

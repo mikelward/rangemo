@@ -367,4 +367,82 @@ class CamapsTaskTest {
         assertTrue(meal.entered)
         assertFalse(meal.onActionFailed(CamapsStep.Wait, now = t + 100))
     }
+
+    @Test fun `AddMeal navigates menu, Add meal, Hypoglycaemia treatment and prefills grams without confirming`() {
+        val homeWithMenu = ScreenNode(
+            children = listOf(
+                ScreenNode(description = "Open navigation drawer", className = "android.widget.ImageButton", clickable = true),
+                ScreenNode(text = "Boost", clickable = true),
+            ),
+        )
+        val drawerOpen = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Add meal", clickable = true),
+                ScreenNode(text = "Settings", clickable = true),
+            ),
+        )
+        val addMealMenu = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Meal or snack", clickable = true),
+                ScreenNode(text = "Hypoglycaemia treatment", clickable = true),
+                ScreenNode(text = "Slowly absorbed meal", clickable = true),
+            ),
+        )
+        val carbsScreen = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Carbohydrates"),
+                ScreenNode(hint = "Value", editable = true),
+                ScreenNode(text = "Save", clickable = true),
+            ),
+        )
+
+        val task = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 10), startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(0), "Open navigation drawer"), task.next(homeWithMenu, now = 100))
+        assertEquals(CamapsStep.Tap(listOf(0), "Add meal"), task.next(drawerOpen, now = 200))
+        assertEquals(CamapsStep.Tap(listOf(1), "Hypoglycaemia treatment"), task.next(addMealMenu, now = 300))
+        assertEquals(CamapsStep.Fill(listOf(1), "10"), task.next(carbsScreen, now = 400))
+        assertTrue(task.finished)
+        assertTrue(task.entered)
+        // Never taps Save afterwards.
+        assertEquals(CamapsStep.Wait, task.next(carbsScreen, now = 500))
+    }
+
+    @Test fun `AddMeal without grams opens Slowly absorbed meal or Snack and stops at carbs field`() {
+        val addMealMenu = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Meal or snack", clickable = true),
+                ScreenNode(text = "Slowly absorbed meal", clickable = true),
+            ),
+        )
+        val carbsScreen = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Carbs"),
+                ScreenNode(hint = "g", editable = true),
+            ),
+        )
+
+        val slow = CamapsTask(CamapsGoal.AddMeal(AddMealKind.SLOW), startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(1), "Slowly absorbed meal"), slow.next(addMealMenu, now = 100))
+        assertEquals(CamapsStep.Done("the carbs field is open"), slow.next(carbsScreen, now = 200))
+        assertTrue(slow.finished)
+        assertFalse(slow.entered)
+
+        val snack = CamapsTask(CamapsGoal.AddMeal(AddMealKind.SNACK), startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(0), "Meal or snack"), snack.next(addMealMenu, now = 100))
+        assertEquals("add-meal-hypo", RepeatGuard.key(CamapsGoal.AddMeal(AddMealKind.HYPO, 10)))
+        assertEquals("add-meal-slow", RepeatGuard.key(CamapsGoal.AddMeal(AddMealKind.SLOW)))
+        assertEquals("add-meal-snack", RepeatGuard.key(CamapsGoal.AddMeal(AddMealKind.SNACK)))
+    }
+
+    @Test fun `AddMeal gives up on a form without a carbs field or ambiguous options`() {
+        val insulinForm = ScreenNode(
+            children = listOf(
+                ScreenNode(text = "Insulin units"),
+                ScreenNode(hint = "Units", editable = true),
+            ),
+        )
+        val task = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 15), startedAt = 0)
+        assertTrue(task.next(insulinForm, now = 100) is CamapsStep.GiveUp)
+        assertTrue(task.finished)
+    }
 }

@@ -186,6 +186,9 @@ Ease-off countdowns from CamAPS FX's home screen:
     chose prefill only.)
   - Other: the same way to the Carbohydrates dialog, then it stops with the field open
     for the user to type the grams. It types nothing, so no repeat guard applies.
+  - Add meal (Hypoglycaemia treatment, Slowly absorbed meal, Meal or snack): the main menu
+    drawer, "Add meal", then the matching option, stopping at the carbs field (prefilling
+    grams when provided, never confirming).
   - Boost or Ease-off: the home tab if needed, then the button reading exactly "Boost" or
     "Ease-off", which opens CamAPS FX's own dialog for the user to set and confirm. If
     Boost or Ease-off is already running on CamAPS FX's home screen (showing its countdown
@@ -308,7 +311,7 @@ on start, so they follow the debug build's package.
 
 Low alerts (Low, low soon, falling fast), the urgent low alarm, the low status notification
 and the home screen (whenever glucose is fresh and below the configured Low threshold) offer
-"Treated". It records a hypo treatment in Rangemo only (CamAPS FX doesn't hear of it), kept
+"Treated low". It records a hypo treatment in Rangemo only (CamAPS FX doesn't hear of it), kept
 for 90 days:
 - a vertical dashed red marker line behind the glucose dots with a tick above the plot (and
   compact "Treated" label on the app graph; §4.21); treatments within 15 minutes share one
@@ -455,6 +458,10 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
   `"Ignored places (N)"` with Clear).
 
 ### 4.15 Navigation
+
+The home screen offers **Treat** and **Meal** buttons below the graph:
+- **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`): shows the current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, plus **Changed site**) so the relevant section is highlighted first, and keeps **Help** one tap away. Everything except **Help** requires unlocking the phone first.
+- **Meal** opens `MealScreen`: upfront **Meal bolus** presets (`20 g`, `40 g`, `45 g`, `Other`) and CamAPS FX's **Add meal (no upfront bolus)** options (**Slow / fatty** → *Slowly absorbed meal*, **Snack** → *Meal or snack*).
 
 ⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
 In debug builds, Rangemo checks GitHub Releases (`HEAD .../releases/latest` → `v<versionCode>`) on every app open after the disclaimer is accepted, and shows a red dot on ⋮ (and beside Get latest version) when a newer build is available.
@@ -695,7 +702,7 @@ Rangemo uses the shared `mikelward/androidlog` log, as the sibling apps do:
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
-`AlertPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
+`AlertPolicy`, `TreatPolicy`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
 `FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.
 `relay/`: optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay

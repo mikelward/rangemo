@@ -1,0 +1,360 @@
+package app.rangemo
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.rangemo.core.AddMealKind
+import app.rangemo.core.CamapsGoal
+import app.rangemo.core.CamapsMode
+import app.rangemo.core.TreatFocus
+import app.rangemo.core.TreatPolicy
+import app.rangemo.core.rate
+import app.rangemo.core.rateLabel
+import app.rangemo.core.reading
+
+/**
+ * Full-screen treatment picker opened from the home screen's "Treat" button.
+ * Reorders Low and High sections so the most relevant treatment for the current
+ * reading appears highlighted at the top, and keeps Help one tap away. Never
+ * confirms or delivers insulin (SPEC.md §4.6).
+ */
+@Composable
+fun TreatScreen(
+    state: GlucoseState,
+    onBack: () -> Unit,
+    onHypo: (Int?) -> Unit,
+    onOtherMeal: () -> Unit,
+    onMode: (CamapsGoal.Mode) -> Unit,
+    onSiteChanged: () -> Unit,
+    onHelp: () -> Unit = {},
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    val now = clock()
+    val latest = state.latest
+    val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
+    val focus = TreatPolicy.focus(latest, state.trend, state.lowConfig, state.highConfig, now)
+    val activeBoost = state.activeMode?.takeIf { it.mode == CamapsMode.BOOST && it.isActive(now) } != null
+
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            RangemoAppBar(title = "Treat", onBack = onBack)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (latest != null) {
+                    CurrentReadingStrip(state = state, stale = stale, now = now)
+                }
+
+                val sections: List<@Composable () -> Unit> = when (focus) {
+                    TreatFocus.HIGH -> listOf(
+                        { HighSection(highlighted = true, activeBoost = activeBoost, onMode = onMode, onOtherMeal = onOtherMeal, onSiteChanged = onSiteChanged) },
+                        { LowSection(highlighted = false, onHypo = onHypo, onMode = onMode) },
+                    )
+                    TreatFocus.LOW, TreatFocus.NEUTRAL -> listOf(
+                        { LowSection(highlighted = focus == TreatFocus.LOW, onHypo = onHypo, onMode = onMode) },
+                        { HighSection(highlighted = false, activeBoost = activeBoost, onMode = onMode, onOtherMeal = onOtherMeal, onSiteChanged = onSiteChanged) },
+                    )
+                }
+                sections.forEach { it() }
+
+                OutlinedButton(
+                    onClick = onHelp,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
+                ) {
+                    Text("Help", maxLines = 1, softWrap = false)
+                }
+
+                Text(
+                    "Hypo, Boost and Ease-off open CamAPS FX, where you check and confirm.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen meal picker opened from the home screen's "Meal" button:
+ * upfront Meal bolus presets (20 g, 40 g, 45 g, Other) and CamAPS FX's
+ * Add meal options (Slow / fatty, Snack). Never confirms or delivers insulin.
+ */
+@Composable
+fun MealScreen(
+    state: GlucoseState,
+    onBack: () -> Unit,
+    onMeal: (Int) -> Unit,
+    onOtherMeal: () -> Unit,
+    onAddMeal: (AddMealKind) -> Unit,
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    val now = clock()
+    val latest = state.latest
+    val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
+
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            RangemoAppBar(title = "Meal", onBack = onBack)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (latest != null) {
+                    CurrentReadingStrip(state = state, stale = stale, now = now)
+                }
+                MealBolusSection(onMeal = onMeal, onOtherMeal = onOtherMeal)
+                AddMealSection(onAddMeal = onAddMeal)
+                Text(
+                    "These open CamAPS FX, where you check and confirm the dose.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrentReadingStrip(state: GlucoseState, stale: Boolean, now: Long) {
+    val latest = state.latest ?: return
+    val color = if (stale) MaterialTheme.colorScheme.onSurfaceVariant else rangeColor(latest.mmol)
+    val age = DateUtils.getRelativeTimeSpanString(
+        latest.timeMillis,
+        now,
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            state.unit.reading(latest),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
+        Text(
+            state.unit.label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        state.trend?.let { trend ->
+            Icon(
+                painterResource(trend.arrow.drawable()),
+                contentDescription = trend.arrow.label,
+                tint = color,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                "${state.unit.rate(trend.mmolPerMinute)} ${state.unit.rateLabel}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            age,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TreatSectionCard(
+    title: String,
+    subtitle: String? = null,
+    highlighted: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val colors = if (highlighted) {
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    } else {
+        CardDefaults.cardColors()
+    }
+    Card(modifier = Modifier.fillMaxWidth(), colors = colors) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun LowSection(
+    highlighted: Boolean,
+    onHypo: (Int?) -> Unit,
+    onMode: (CamapsGoal.Mode) -> Unit,
+) {
+    TreatSectionCard(
+        title = if (highlighted) "Suggested · Low" else "Low",
+        subtitle = "Marks Treated low in Rangemo and opens CamAPS FX → Hypoglycaemia treatment.",
+        highlighted = highlighted,
+    ) {
+        val hypoButtons: List<Pair<String, () -> Unit>> = TreatPolicy.HYPO_PRESETS_GRAMS.map { grams ->
+            "$grams g" to { onHypo(grams) }
+        } + ("Other" to { onHypo(null) })
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            hypoButtons.forEach { (label, action) ->
+                if (highlighted) {
+                    Button(onClick = action, modifier = Modifier.weight(1f)) {
+                        Text(label, maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    FilledTonalButton(onClick = action, modifier = Modifier.weight(1f)) {
+                        Text(label, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { onMode(CamapsGoal.EASE_OFF) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Ease-off", maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun HighSection(
+    highlighted: Boolean,
+    activeBoost: Boolean,
+    onMode: (CamapsGoal.Mode) -> Unit,
+    onOtherMeal: () -> Unit,
+    onSiteChanged: () -> Unit,
+) {
+    TreatSectionCard(
+        title = if (highlighted) "Suggested · High" else "High",
+        subtitle = if (activeBoost) "Boost is already on — bolus or check your site." else null,
+        highlighted = highlighted,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val primaryLabel = if (activeBoost) "Bolus" else "Boost"
+            val primaryAction = if (activeBoost) onOtherMeal else {
+                { onMode(CamapsGoal.BOOST) }
+            }
+            if (highlighted) {
+                Button(onClick = primaryAction, modifier = Modifier.weight(1f)) {
+                    Text(primaryLabel, maxLines = 1, softWrap = false)
+                }
+            } else {
+                OutlinedButton(onClick = primaryAction, modifier = Modifier.weight(1f)) {
+                    Text(primaryLabel, maxLines = 1, softWrap = false)
+                }
+            }
+            OutlinedButton(onClick = onSiteChanged, modifier = Modifier.weight(1f)) {
+                Text("Changed site", maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealBolusSection(
+    onMeal: (Int) -> Unit,
+    onOtherMeal: () -> Unit,
+) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    TreatSectionCard(title = "Meal bolus") {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val perRow = if (maxWidth >= 216.dp + 160.dp * fontScale) 4 else 2
+            val meals: List<Pair<String, () -> Unit>> = TreatPolicy.MEAL_PRESETS_GRAMS.map { grams ->
+                "$grams g" to { onMeal(grams) }
+            } + ("Other" to onOtherMeal)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                meals.chunked(perRow).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (label, action) ->
+                            FilledTonalButton(onClick = action, modifier = Modifier.weight(1f)) {
+                                Text(label, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddMealSection(onAddMeal: (AddMealKind) -> Unit) {
+    TreatSectionCard(
+        title = "Add meal (no upfront bolus)",
+        subtitle = "Opens CamAPS FX's Add meal menu for slow or unbolused carbs.",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { onAddMeal(AddMealKind.SLOW) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Slow / fatty", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = { onAddMeal(AddMealKind.SNACK) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Snack", maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}

@@ -213,7 +213,7 @@ class TimelyInsightsAppTest {
             }
         }
         compose.onNodeWithText("Morning lows").assertDoesNotExist()
-        compose.onNodeWithText("Treated").assertIsDisplayed()
+        compose.onNodeWithText("Treated low").assertIsDisplayed()
     }
 
     @Test fun `weekly report dialog toggles timely insights opt-out switch`() {

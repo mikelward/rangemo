@@ -95,7 +95,7 @@ class StatusNotifierTest {
             "Falling slowly · −0.07/min · Auto mode on. Below 3.9 for 5 min",
             n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off"), n.actions.map { it.title })
         val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(0, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))
@@ -239,7 +239,7 @@ class StatusNotifierTest {
         assertEquals(R.drawable.ic_trend_down, n.smallIcon.resId)
         assertEquals("Low in about 8 min", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(StatusNotifier.CHANNEL_ALERTS, n.channelId)
-        assertEquals(listOf("Treated", "Ease-off"), n.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off"), n.actions.map { it.title })
         val easeOff = org.robolectric.Shadows.shadowOf(n.actions[1].actionIntent).savedIntent
         assertEquals("rangemo://widget/camaps/ease-off", easeOff.dataString)
         assertEquals(StatusNotifier.ID_ALERT, easeOff.getIntExtra(WidgetActionActivity.EXTRA_CANCEL_NOTIFICATION, 0))

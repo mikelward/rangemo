@@ -107,11 +107,8 @@ class LargeFontTest {
         }
         compose.onNodeWithText("Open App info").performScrollTo().assertSingleLine("Open App info")
         compose.onNodeWithText("9.4").performScrollTo().assertSingleLine("9.4")
-        compose.onNodeWithText("Boost").performScrollTo().assertSingleLine("Boost")
-        compose.onNodeWithText("Ease-off").performScrollTo().assertSingleLine("Ease-off")
-        listOf("20 g", "40 g", "45 g", "Other").forEach { label ->
-            compose.onNodeWithText(label).performScrollTo().assertSingleLine(label)
-        }
+        compose.onNodeWithText("Treat").performScrollTo().assertSingleLine("Treat")
+        compose.onNodeWithText("Meal").performScrollTo().assertSingleLine("Meal")
     }
 
     @Test fun homeScreenCompactWidthDefaultFont() {
@@ -128,10 +125,8 @@ class LargeFontTest {
                 ticking = false,
             )
         }
-        compose.onNodeWithText("Boost", useUnmergedTree = true).performScrollTo().assertSingleLine("Boost")
-        compose.onNodeWithText("Ease-off", useUnmergedTree = true).performScrollTo().assertSingleLine("Ease-off")
         val horizontalPaddingPx = with(compose.density) { 48.dp.toPx() }
-        listOf("20 g", "40 g", "45 g", "Other").forEach { label ->
+        listOf("Treat", "Meal").forEach { label ->
             val textNode = compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo()
             textNode.assertSingleLine(label)
             val buttonWidth = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.width

@@ -163,7 +163,7 @@ internal fun UrgentLowScreen(
                   onClick = onTreated,
                   modifier = Modifier.fillMaxWidth(),
                   colors = ButtonDefaults.buttonColors(containerColor = LowColor, contentColor = androidx.compose.ui.graphics.Color.White),
-              ) { Text("Treated", style = MaterialTheme.typography.titleMedium) }
+              ) { Text("Treated low", style = MaterialTheme.typography.titleMedium) }
               OutlinedButton(
                   onClick = onHelp,
                   modifier = Modifier.fillMaxWidth(),

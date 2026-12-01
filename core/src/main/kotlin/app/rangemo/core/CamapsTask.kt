@@ -56,6 +56,13 @@ sealed interface CamapsStep {
     data class GiveUp(val reason: String) : CamapsStep
 }
 
+/** CamAPS FX's "Add meal" types (none deliver an upfront bolus). */
+enum class AddMealKind(val label: String, val pattern: Regex) {
+    HYPO("Hypoglycaemia treatment", Regex("""hypo(glyc[ae]mia)?\s*(treatment|carbs?)?""", RegexOption.IGNORE_CASE)),
+    SLOW("Slowly absorbed meal", Regex("""slow(ly)?\s*absorbed(\s*meal)?""", RegexOption.IGNORE_CASE)),
+    SNACK("Meal or snack", Regex("""meal\s*or\s*snack""", RegexOption.IGNORE_CASE)),
+}
+
 /** What a Rangemo button wants done in CamAPS FX. */
 sealed interface CamapsGoal {
     /** Enter [grams] of carbs in the meal entry. */
@@ -63,6 +70,9 @@ sealed interface CamapsGoal {
 
     /** Open the meal entry, for the user to type the grams (the Other button). */
     data object MealEntry : CamapsGoal
+
+    /** Open CamAPS FX's Add meal → [kind] entry, optionally prefilling [grams] (prefill only). */
+    data class AddMeal(val kind: AddMealKind, val grams: Int? = null) : CamapsGoal
 
     /** Open Boost, or Ease-off, from the home screen, for the user to set and confirm. */
     data class Mode(val name: String) : CamapsGoal
@@ -119,6 +129,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             is CamapsGoal.Meal -> meal(goal.grams, screen)
             is CamapsGoal.Mode -> mode(goal.name, screen, now)
             CamapsGoal.MealEntry -> mealEntry(screen)
+            is CamapsGoal.AddMeal -> addMeal(goal.kind, goal.grams, screen)
         }
     }
 
@@ -162,6 +173,38 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             buttons(screen).ifEmpty { listOfNotNull(tab(screen, 1)) }
                 .sortedBy { (_, label) -> NAVIGATION.indexOfFirst { it.containsMatchIn(label) } },
         )
+    }
+
+    /**
+     * Navigates CamAPS FX's main menu → "Add meal" → [kind], then stops at the
+     * carbs field (prefilling [grams] when provided, never confirming).
+     */
+    private fun addMeal(kind: AddMealKind, grams: Int?, screen: ScreenNode): CamapsStep {
+        val fields = carbFields(screen)
+        if (fields.size > 1) return giveUp("${fields.size} fields look like carbs")
+        fields.singleOrNull()?.let { field ->
+            if (grams == null) {
+                finished = true
+                return CamapsStep.Done("the carbs field is open")
+            }
+            if (typed) return CamapsStep.Wait
+            typed = true
+            finished = true
+            return CamapsStep.Fill(field, grams.toString())
+        }
+        if (typed) return CamapsStep.Wait
+        if (hasField(screen)) return giveUp("a form with no field for carbs")
+
+        val options = matchingClickable(screen, kind.pattern)
+        if (options.size > 1) return giveUp("${options.size} buttons read ${kind.label}")
+        options.singleOrNull()?.let { return tapOnce(listOf(it), MAX_TAPS_ADD_MEAL) }
+
+        val addMealButtons = matchingClickable(screen, ADD_MEAL)
+        if (addMealButtons.size > 1) return giveUp("${addMealButtons.size} buttons read Add meal")
+        addMealButtons.singleOrNull()?.let { return tapOnce(listOf(it), MAX_TAPS_ADD_MEAL) }
+
+        val drawer = drawerButton(screen) ?: return CamapsStep.Wait
+        return tapOnce(listOf(drawer), MAX_TAPS_ADD_MEAL)
     }
 
     private fun mode(name: String, screen: ScreenNode, now: Long): CamapsStep {
@@ -225,9 +268,9 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     }
 
     /** Taps the first of [buttons] not tapped already, or waits. */
-    private fun tapOnce(buttons: List<Pair<List<Int>, String>>): CamapsStep {
+    private fun tapOnce(buttons: List<Pair<List<Int>, String>>, maxTaps: Int = MAX_TAPS): CamapsStep {
         val button = buttons.firstOrNull { (_, label) -> label !in tapped } ?: return CamapsStep.Wait
-        if (tapped.size >= MAX_TAPS) return giveUp("not there after $MAX_TAPS taps")
+        if (tapped.size >= maxTaps) return giveUp("not there after $maxTaps taps")
         tapped += button.second
         return CamapsStep.Tap(button.first, button.second)
     }
@@ -240,6 +283,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     companion object {
         const val TIMEOUT_MILLIS = 20_000L
         const val MAX_TAPS = 3
+        const val MAX_TAPS_ADD_MEAL = 4
         const val MAX_ACTION_RETRIES = 3
         const val RETRY_DELAY_MILLIS = 250L
 
@@ -367,6 +411,37 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
 
         private val HOME_TAB = Regex("""^\s*home\s*$""", RegexOption.IGNORE_CASE)
         private val SIBLING_TAB = Regex("""bolus|calibration""", RegexOption.IGNORE_CASE)
+        private val ADD_MEAL = Regex("""^\s*add\s*meal\s*$""", RegexOption.IGNORE_CASE)
+        private val DRAWER = Regex("""open\s*navigation\s*drawer|navigation\s*drawer|main\s*menu|\bmenu\b""", RegexOption.IGNORE_CASE)
+        private val DRAWER_EXCLUDE = Regex("""back|navigate\s*up|close|cancel""", RegexOption.IGNORE_CASE)
+
+        /** Clickable non-editable views whose text matches [pattern] and isn't forbidden by [NEVER]/[DOSED]. */
+        fun matchingClickable(screen: ScreenNode, pattern: Regex): List<Pair<List<Int>, String>> {
+            val found = mutableListOf<Pair<List<Int>, String>>()
+            walk(screen, emptyList(), null) { node, path, _ ->
+                if (!node.clickable || node.editable) return@walk
+                if (CONTROLS.containsMatchIn(node.className.orEmpty())) return@walk
+                val label = texts(node).joinToString(" ").trim()
+                if (label.isEmpty() || NEVER.containsMatchIn(label) || DOSED.containsMatchIn(label)) return@walk
+                if (pattern.containsMatchIn(label)) found += path to label
+            }
+            return found
+        }
+
+        /** Main menu / navigation drawer button when not inside a dialog. */
+        fun drawerButton(screen: ScreenNode): Pair<List<Int>, String>? {
+            if (clickableLabels(screen).any { DISMISS.containsMatchIn(it) }) return null
+            val found = mutableListOf<Pair<List<Int>, String>>()
+            walk(screen, emptyList(), null) { node, path, _ ->
+                if (!node.clickable || node.editable) return@walk
+                if (CONTROLS.containsMatchIn(node.className.orEmpty())) return@walk
+                val label = (texts(node) + listOfNotNull(node.viewId?.substringAfter(":id/")))
+                    .joinToString(" ").trim()
+                if (label.isEmpty() || NEVER.containsMatchIn(label) || DRAWER_EXCLUDE.containsMatchIn(label)) return@walk
+                if (DRAWER.containsMatchIn(label)) found += path to label
+            }
+            return found.singleOrNull()
+        }
 
         /** Only a value: digits, dashes, and at most a carbs unit ("---", "40", "40 g", "12.5g"). */
         private fun isValue(text: String): Boolean = text.replace(VALUE_UNIT, "").none { it.isLetter() }
@@ -410,6 +485,7 @@ object RepeatGuard {
         is CamapsGoal.Meal -> "meal"
         is CamapsGoal.Mode -> goal.name.lowercase()
         CamapsGoal.MealEntry -> "meal-entry"
+        is CamapsGoal.AddMeal -> "add-meal-${goal.kind.name.lowercase()}"
     }
 
     /** Whether a shortcut last run at [last] may run again at [now]. A clock set back allows it. */

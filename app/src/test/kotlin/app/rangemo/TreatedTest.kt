@@ -42,9 +42,9 @@ class TreatedTest {
     @Test fun `low alerts and the urgent low alarm offer Treated`() {
         post("5.6", 0)
         post("4.9", 5 * MINUTE)
-        assertEquals(listOf("Treated", "Ease-off"), app.posted(2)!!.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off"), app.posted(2)!!.actions.map { it.title })
         post("2.8", 5 * MINUTE)
-        assertEquals(listOf("Treated", "Ease-off", "Help"), app.posted(4)!!.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off", "Help"), app.posted(4)!!.actions.map { it.title })
     }
 
     @Test fun `rise alerts offer Boost instead of Treated`() {
@@ -129,7 +129,7 @@ class TreatedTest {
     @Test fun `once treated, the status notification shows the time instead of the Treated button`() {
         post("4.2", 0)
         post("3.6", 5 * MINUTE)
-        assertEquals(listOf("Treated", "Ease-off"), app.posted(1)!!.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off"), app.posted(1)!!.actions.map { it.title })
         repo.recordTreatment(now)
         val treated = app.posted(1)!!
         assertEquals(listOf("Ease-off"), treated.actions.map { it.title })
@@ -137,7 +137,7 @@ class TreatedTest {
         // Still low at the recheck: the button comes back.
         post("3.5", Treatment.RECHECK_MILLIS)
         val after = app.posted(1)!!
-        assertEquals(listOf("Treated", "Ease-off"), after.actions.map { it.title })
+        assertEquals(listOf("Treated low", "Ease-off"), after.actions.map { it.title })
         assertTrue(!after.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Treated at "))
     }
 

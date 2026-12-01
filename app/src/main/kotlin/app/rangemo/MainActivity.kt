@@ -18,7 +18,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** MainActivity's pages, besides first-run's disclaimer. */
-enum class Screen { HOME, SETTINGS, DISCLAIMER, WEEKLY_REPORT, EVENT_HISTORY }
+enum class Screen { HOME, MEAL, SETTINGS, DISCLAIMER, WEEKLY_REPORT, EVENT_HISTORY }
 
 class MainActivity : ComponentActivity() {
     private var listenerAllowed by mutableStateOf(false)
@@ -169,6 +169,27 @@ class MainActivity : ComponentActivity() {
                 val sharingState by sharing.uiState.collectAsStateWithLifecycle()
                 val followerState by follower.uiState.collectAsStateWithLifecycle()
                 val updateAvailable by updateChecker.updateAvailable.collectAsStateWithLifecycle()
+                if (screen == Screen.MEAL) {
+                    MealScreen(
+                        state = state,
+                        onBack = { screen = Screen.HOME },
+                        onMeal = { grams ->
+                            repository.onBolusTapped(grams)
+                            Camaps.openForMeal(this, state.camapsPackage, grams)
+                            screen = Screen.HOME
+                        },
+                        onOtherMeal = {
+                            repository.onBolusTapped()
+                            Camaps.openForMealEntry(this, state.camapsPackage)
+                            screen = Screen.HOME
+                        },
+                        onAddMeal = { kind ->
+                            Camaps.openForAddMeal(this, state.camapsPackage, kind)
+                            screen = Screen.HOME
+                        },
+                    )
+                    return@RangemoTheme
+                }
                 if (screen == Screen.EVENT_HISTORY) {
                     val zone = java.time.ZoneId.systemDefault()
                     val personName = state.followingName?.takeIf { state.followerMode }
@@ -360,6 +381,8 @@ class MainActivity : ComponentActivity() {
                         repository.onBolusTapped()
                         Camaps.openForMealEntry(this, state.camapsPackage)
                     },
+                    onTreat = { startActivity(TreatActivity.intent(this)) },
+                    onMealScreen = { screen = Screen.MEAL },
                     suggestShortcuts = suggestShortcuts,
                     onDismissShortcuts = ::dismissShortcutsSuggestion,
                     version = BuildConfig.VERSION_NAME,

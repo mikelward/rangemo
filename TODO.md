@@ -47,6 +47,22 @@
 - [x] CamAPS FX shortcuts: an accessibility service, limited to CamAPS FX, that takes the
       meal, Boost and Ease-off buttons (app and widget) to their CamAPS FX screens and types
       a meal's carbs, never delivering (SPEC.md §4.6). Mapped from v1.4 screenshots.
+- [x] Full-screen Treat and Meal screens from the home screen (`Treat` + `Meal` buttons;
+      `TreatActivity` shows Low hypo presets + Ease-off, High Boost/Bolus + Changed site,
+      and Help over the lock screen while requiring unlock for everything except Help;
+      `MealScreen` shows Meal bolus presets + CamAPS FX Add meal options Slow / fatty and
+      Snack; low alerts labeled "Treated low").
+- [ ] Consider which Treat actions can safely work while the phone is locked without
+      unlocking, and which should be configurable in Settings.
+- [ ] Simplify glucose alert notification buttons to `Treat` (opening `TreatActivity` over
+      the lock screen) and `Wait` (decide snooze duration per tier).
+- [ ] Check CamAPS FX's Add meal navigation (menu drawer → Add meal → Hypoglycaemia
+      treatment / Slowly absorbed meal / Meal or snack) on a real phone and tune selectors
+      from a bug report if needed.
+- [ ] Infusion site & insulin cartridge age tracking (default 2.5 days / 60 h, configurable):
+      quick Changed logging, due reminder, and age callout on Stuck high / Very high alerts.
+- [ ] Alert when CamAPS FX Auto mode turns Off (or stays Attempting for 15–30 min), clearing
+      automatically when Auto mode returns to On.
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):

@@ -127,4 +127,44 @@ object Camaps {
             Toast.makeText(context, "${mode.name} was opened under a minute ago. Opening CamAPS FX only.", Toast.LENGTH_LONG).show()
         }
     }
+
+    /**
+     * Opens CamAPS FX's Add meal → [kind] screen (Hypoglycaemia treatment,
+     * Slowly absorbed meal, or Meal or snack), optionally copying and prefilling
+     * [grams] without ever confirming (SPEC.md §4.6).
+     */
+    fun openForAddMeal(
+        context: Context,
+        seenPackage: String?,
+        kind: app.rangemo.core.AddMealKind,
+        grams: Int? = null,
+    ) {
+        if (grams != null) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard.setPrimaryClip(ClipData.newPlainText("Carbs", grams.toString()))
+            RangemoLog.event("camaps: %s %s g copied", kind.label, grams)
+        }
+        val shortcuts = CamapsShortcuts.enabled(context)
+        val goal = CamapsGoal.AddMeal(kind, grams)
+        val started = when {
+            !shortcuts -> false
+            grams != null -> CamapsShortcuts.begin(context, goal)
+            else -> {
+                CamapsShortcuts.start(goal)
+                true
+            }
+        }
+        if (open(context, seenPackage)) {
+            val text = when {
+                grams != null && started -> "Opening ${kind.label} ($grams g) in CamAPS FX…"
+                grams != null && shortcuts -> "${kind.label} was entered under a minute ago. $grams g is copied."
+                grams != null -> "$grams g copied. Enter it under Add meal → ${kind.label} in CamAPS FX."
+                else -> "Open Add meal → ${kind.label} in CamAPS FX."
+            }
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        } else {
+            if (started) CamapsShortcuts.pending?.let { CamapsShortcuts.forget(context, it) }
+            CamapsShortcuts.clear()
+        }
+    }
 }

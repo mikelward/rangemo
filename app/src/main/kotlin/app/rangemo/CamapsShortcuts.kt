@@ -202,6 +202,9 @@ class CamapsShortcutsService : AccessibilityService() {
             toast(
                 when {
                     goal is CamapsGoal.Meal -> "Couldn't find CamAPS FX's meal entry. ${goal.grams} g is copied to paste."
+                    goal is CamapsGoal.AddMeal && goal.grams != null ->
+                        "Couldn't find ${goal.kind.label} in CamAPS FX. ${goal.grams} g is copied to paste."
+                    goal is CamapsGoal.AddMeal -> "Couldn't find ${goal.kind.label} in CamAPS FX."
                     goal is CamapsGoal.Mode -> "Couldn't find ${goal.name} in CamAPS FX."
                     else -> "Couldn't find CamAPS FX's meal entry."
                 },
