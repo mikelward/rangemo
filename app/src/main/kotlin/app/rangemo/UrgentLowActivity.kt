@@ -84,10 +84,7 @@ class UrgentLowActivity : ComponentActivity() {
                     },
                     onOk = {
                         RangemoLog.event("urgent low: Snooze %s min from full screen", state.swipeSnoozeMinutes)
-                        val snoozeAt = System.currentTimeMillis()
-                        UrgentLowAck.snooze(this, snoozeAt)
-                        repository.recordAlertSnoozed("Urgent low", state.swipeSnoozeMinutes, snoozeAt)
-                        StatusNotifier(this).cancelUrgentLow()
+                        repository.onAlertSwiped(StatusNotifier.ID_URGENT)
                         finish()
                     },
                     onHelp = {

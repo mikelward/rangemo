@@ -53,6 +53,17 @@ object AlarmRepeat {
         PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Cancels any pending repeat alarm for [id]. */
+    fun cancel(context: Context, id: Int) {
+        val existing = PendingIntent.getBroadcast(
+            context, 100 + id,
+            Intent(context, AlarmRepeatReceiver::class.java).setAction(ACTION).putExtra(EXTRA_ID, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        ) ?: return
+        context.getSystemService(AlarmManager::class.java).cancel(existing)
+        existing.cancel()
+    }
+
     private fun pending(context: Context, id: Int, expiresAt: Long) = PendingIntent.getBroadcast(
         context, 100 + id,
         Intent(context, AlarmRepeatReceiver::class.java).setAction(ACTION)
@@ -76,6 +87,7 @@ object AlarmRepeat {
         if (remaining <= 0) {
             RangemoLog.event("alarm repeat: %s expired with its reading; stopping", id)
             manager.cancel(id)
+            AlarmSound.stopIfIdle(context)
             return false
         }
         val refreshed = if (id in StatusNotifier.FOLLOWER_ALARM_IDS) {

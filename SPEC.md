@@ -250,7 +250,9 @@ notifications are off.
   silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
   notification then sounds once itself, and a quiet "Alarm sounding" notification shows
-  while the loop runs. A partial wake lock keeps it going with the screen off. The loop stops once no alarm is showing. As a backup (no exact-alarm
+  while the loop runs (swiping "Alarm sounding" away forwards the swipe to the sounding
+  alarm so it doesn't keep ringing). A partial wake lock keeps it going with the screen off.
+  Cancelling or swiping the last showing alarm stops the loop immediately. As a backup (no exact-alarm
   permission, or the service can't start), Rangemo posts each unanswered alarm again every
   30 seconds, which starts its sound again; it keeps the
   alarm's original expiry, and stops once it's answered, swiped away or expired. With
@@ -261,7 +263,10 @@ notifications are off.
   tapped on the Urgent low alarm, opening CamAPS FX's Ease-off dialog to set and confirm
   manually) or Help quiets it for the configured low snooze (default 15 minutes; 10, 15, 20 or 30
   min); swiping it away snoozes only Urgent low for the configured Swipe to snooze duration
-  (default 5 min; 0–5 min, where Off keeps alerts ongoing and ignores swipes until you act);
+  (default 5 min; 0–5 min, where Off keeps alerts ongoing and ignores swipes until you act)
+  and schedules a wake-up alarm so the alert sounds again when that snooze ends even before
+  the next 5-minute reading arrives (cancelled if answered, superseded or resolved, and
+  re-armed after reboot or permission changes);
   recovery clears it and the snooze. The channel asks to bypass Do Not Disturb, which Android
   honours only with notification policy access. If it sounds for 5 minutes without Treated,
   Ease-off, Help or a swipe snooze, the next reading makes it full screen, over the lock screen and

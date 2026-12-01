@@ -148,7 +148,13 @@
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
         <receiver
+            android:name=".AlarmSoundDismissReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".AlarmRepeatReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".SwipeSnoozeReceiver"
             android:exported="false" />
         <receiver
             android:name=".UrgentLowAckReceiver"

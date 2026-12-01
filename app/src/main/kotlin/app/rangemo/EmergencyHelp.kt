@@ -58,19 +58,24 @@ internal fun acknowledgeAlarm(context: Context, id: Int, now: Long = System.curr
             VeryHighAck.acknowledge(context, now)
             HighAck.acknowledge(context, now)
             HighAck.recordBoost(context, now)
+            SwipeSnooze.cancel(context, StatusNotifier.ID_VERY_HIGH)
+            SwipeSnooze.cancel(context, StatusNotifier.ID_HIGH)
             notifier.cancelHigh()
         }
         StatusNotifier.ID_HIGH -> {
             HighAck.acknowledge(context, now)
             HighAck.recordBoost(context, now)
+            SwipeSnooze.cancel(context, StatusNotifier.ID_HIGH)
         }
         StatusNotifier.ID_LOW -> {
             LowAck.acknowledge(context, now)
             LowAck.recordEaseOff(context, now)
+            SwipeSnooze.cancel(context, StatusNotifier.ID_LOW)
         }
         StatusNotifier.ID_URGENT -> {
             UrgentLowAck.acknowledge(context, now)
             LowAck.recordEaseOff(context, now)
+            SwipeSnooze.cancel(context, StatusNotifier.ID_URGENT)
         }
     }
 }

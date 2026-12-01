@@ -40,6 +40,7 @@ class BugReportTest {
         assertTrue(text, text.contains("Disclaimer: version ${Disclaimer.VERSION}, not accepted"))
         assertTrue(text, text.contains("CamAPS FX: $CAMAPS; channel info, importance silent"))
         assertTrue(text, text.contains("latest 9.4 mmol/L, 30s old"))
+        assertTrue(text, text.contains("Alerts: swipe snooze 5 min;"))
         assertTrue(text, text.contains("Trend: UP, 0.12 mmol/L/min"))
         assertTrue(text, text.contains("Auto mode: On"))
         assertTrue(text, text.contains("--- last CamAPS FX notification ---\npackage: $CAMAPS"))
