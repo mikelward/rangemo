@@ -1031,6 +1031,26 @@ class GlucoseRepository(
     }
 
     /**
+     * "Changed site" from the Treat screen: records [EventType.CHANGED], and
+     * when a high alarm is active or glucose is currently high, snoozes high
+     * alerts for the configured high snooze and clears follower high escalation.
+     */
+    @Synchronized
+    fun onSiteChanged(now: Long = clock()): String {
+        val current = _state.value
+        val latest = current.latest
+        val freshHigh = latest != null && now - latest.timeMillis in 0 until StatusNotifier.STALE_MILLIS &&
+            (latest.aboveThreshold(current.highConfig.stuckHighMmol) || VeryHigh.isVeryHigh(latest, current.highConfig))
+        val highShowing = notifier.veryHighShowing() || notifier.highShowing()
+        if (freshHigh || highShowing) {
+            return onHighChanged(StatusNotifier.ID_VERY_HIGH, now)
+        }
+        RangemoLog.event("site: changed recorded")
+        addEvent(HistoryEvent(now, EventType.CHANGED, detail = "Site"))
+        return "Site change recorded."
+    }
+
+    /**
      * "Snooze 60 min" on a Stuck high notification up to the Help-only threshold (SPEC.md §4.18):
      * dismisses the alarm without opening CamAPS FX, snoozes Stuck high (and high
      * trend alerts) for 60 minutes without blocking Very high,

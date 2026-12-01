@@ -51,7 +51,7 @@ class UrgentLowActivityTest {
     fun `on a short landscape screen, Treated, Help and Snooze 5 min are still reachable`() {
         compose.onNodeWithText("Snooze 5 min").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Help").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Treated").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Treated low").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `ages are minutes`() {
@@ -82,7 +82,7 @@ class UrgentLowActivityTest {
 
     @Test fun `Treated records the treatment and closes`() {
         val before = app.repository.state.value.treatments.size
-        compose.onNodeWithText("Treated").performClick()
+        compose.onNodeWithText("Treated low").performClick()
         assertEquals(before + 1, app.repository.state.value.treatments.size)
         assertTrue(compose.activity.isFinishing)
     }
@@ -107,7 +107,7 @@ class UrgentLowActivityTest {
             app.repository.setSwipeSnoozeMinutes(0)
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Treated").assertExists()
+        compose.onNodeWithText("Treated low").assertExists()
         compose.onNodeWithText("Help").assertExists()
         compose.onNodeWithText("Dismiss").assertDoesNotExist()
         compose.onNodeWithText("Snooze", substring = true).assertDoesNotExist()

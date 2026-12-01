@@ -902,7 +902,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     }
 
     private fun treatedAction(): Notification.Action = Notification.Action.Builder(
-        null, "Treated",
+        null, "Treated low",
         PendingIntent.getBroadcast(context, 2, Intent(context, TreatedReceiver::class.java), PendingIntent.FLAG_IMMUTABLE),
     ).build()
 

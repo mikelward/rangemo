@@ -1,0 +1,121 @@
+package app.rangemo
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.rangemo.core.ActiveCamapsMode
+import app.rangemo.core.AddMealKind
+import app.rangemo.core.CamapsGoal
+import app.rangemo.core.CamapsMode
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class TreatScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun `TreatScreen highlights Low and wires hypo, Ease-off, Boost, Changed site, Help and Back`() {
+        val hypos = mutableListOf<Int?>()
+        val modes = mutableListOf<CamapsGoal.Mode>()
+        var siteChanges = 0
+        var helps = 0
+        var backs = 0
+
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                TreatScreen(
+                    state = Samples.low(),
+                    onBack = { backs++ },
+                    onHypo = { hypos += it },
+                    onOtherMeal = {},
+                    onMode = { modes += it },
+                    onSiteChanged = { siteChanges++ },
+                    onHelp = { helps++ },
+                    clock = { Samples.NOW },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Suggested · Low").assertIsDisplayed()
+        compose.onNodeWithText("10 g").performScrollTo().performClick()
+        compose.onNodeWithText("15 g").performScrollTo().performClick()
+        compose.onNodeWithText("Other").performScrollTo().performClick()
+        compose.onNodeWithText("Ease-off").performScrollTo().performClick()
+        compose.onNodeWithText("Boost").performScrollTo().performClick()
+        compose.onNodeWithText("Changed site").performScrollTo().performClick()
+        compose.onNodeWithText("Help").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(listOf(10, 15, null), hypos)
+        assertEquals(listOf(CamapsGoal.EASE_OFF, CamapsGoal.BOOST), modes)
+        assertEquals(1, siteChanges)
+        assertEquals(1, helps)
+        assertEquals(1, backs)
+    }
+
+    @Test fun `TreatScreen highlights High and swaps Boost for Bolus when Boost is active`() {
+        var otherMeals = 0
+        val highState = Samples.rising().copy(
+            readings = listOf(app.rangemo.core.Reading(Samples.NOW - 60_000L, 12.6)),
+            activeMode = ActiveCamapsMode(CamapsMode.BOOST, Samples.NOW + 60 * MINUTE),
+        )
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                TreatScreen(
+                    state = highState,
+                    onBack = {},
+                    onHypo = {},
+                    onOtherMeal = { otherMeals++ },
+                    onMode = {},
+                    onSiteChanged = {},
+                    clock = { Samples.NOW },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Suggested · High").assertIsDisplayed()
+        compose.onNodeWithText("Bolus").performScrollTo().performClick()
+        assertEquals(1, otherMeals)
+    }
+
+    @Test fun `MealScreen wires Meal bolus presets, Other, Slow or fatty, Snack and Back`() {
+        val meals = mutableListOf<Int>()
+        val addMeals = mutableListOf<AddMealKind>()
+        var otherMeals = 0
+        var backs = 0
+
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                MealScreen(
+                    state = Samples.rising(),
+                    onBack = { backs++ },
+                    onMeal = { meals += it },
+                    onOtherMeal = { otherMeals++ },
+                    onAddMeal = { addMeals += it },
+                    clock = { Samples.NOW },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Meal bolus").assertIsDisplayed()
+        compose.onNodeWithText("20 g").performScrollTo().performClick()
+        compose.onNodeWithText("40 g").performScrollTo().performClick()
+        compose.onNodeWithText("45 g").performScrollTo().performClick()
+        compose.onNodeWithText("Other").performScrollTo().performClick()
+        compose.onNodeWithText("Slow / fatty").performScrollTo().performClick()
+        compose.onNodeWithText("Snack").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(listOf(20, 40, 45), meals)
+        assertEquals(1, otherMeals)
+        assertEquals(listOf(AddMealKind.SLOW, AddMealKind.SNACK), addMeals)
+        assertEquals(1, backs)
+    }
+}

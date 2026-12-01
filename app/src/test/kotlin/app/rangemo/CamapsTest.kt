@@ -1,5 +1,6 @@
 package app.rangemo
 
+import app.rangemo.core.AddMealKind
 import app.rangemo.core.CamapsGoal
 import android.app.Application
 import android.content.ClipboardManager
@@ -203,5 +204,24 @@ class CamapsTest {
         installCamaps()
         Camaps.openForMeal(app, null, 40)
         assertEquals(40, (CamapsShortcuts.pending!!.goal as CamapsGoal.Meal).grams)
+    }
+
+    @Test fun `openForAddMeal copies grams, starts AddMeal shortcut and guards repeats`() {
+        installCamaps()
+        turnOnShortcuts()
+        Camaps.openForAddMeal(app, null, AddMealKind.HYPO, 10)
+        val goal = CamapsShortcuts.pending!!.goal as CamapsGoal.AddMeal
+        assertEquals(AddMealKind.HYPO, goal.kind)
+        assertEquals(10, goal.grams)
+        assertEquals("10", app.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+        // Second tap within 1 minute hits the repeat guard.
+        CamapsShortcuts.clear()
+        Camaps.openForAddMeal(app, null, AddMealKind.HYPO, 15)
+        assertNull(CamapsShortcuts.pending)
+        // Without grams (e.g. Slow / fatty), no repeat guard applies.
+        Camaps.openForAddMeal(app, null, AddMealKind.SLOW)
+        val slow = CamapsShortcuts.pending!!.goal as CamapsGoal.AddMeal
+        assertEquals(AddMealKind.SLOW, slow.kind)
+        assertNull(slow.grams)
     }
 }

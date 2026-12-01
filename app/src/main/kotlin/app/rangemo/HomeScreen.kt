@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -54,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -97,6 +95,8 @@ fun HomeScreen(
     onMeal: (Int) -> Unit,
     onMode: (CamapsGoal.Mode) -> Unit = { onOpenCamaps() },
     onOtherMeal: () -> Unit = onOpenCamaps,
+    onTreat: () -> Unit = onOpenCamaps,
+    onMealScreen: () -> Unit = onOtherMeal,
     suggestShortcuts: Boolean = false,
     onDismissShortcuts: () -> Unit = {},
     version: String = "",
@@ -512,7 +512,7 @@ fun HomeScreen(
                                 contentColor = androidx.compose.ui.graphics.Color.White,
                             ),
                         ) {
-                            Text("Treated", maxLines = 1, softWrap = false)
+                            Text("Treated low", maxLines = 1, softWrap = false)
                         }
                     } else {
                         val minsAgo = ((now - recentTreatment) / 60_000).toInt()
@@ -549,50 +549,25 @@ fun HomeScreen(
             }
 
             if (!isFollower) {
-                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    // 2 buttons: 1 gap (8dp) + 2 * 48dp button padding + 2 * 60dp scaled label room.
-                    if (maxWidth >= 104.dp + 120.dp * fontScale) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.weight(1f)) {
-                                Text("Boost", maxLines = 1, softWrap = false)
-                            }
-                            OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.weight(1f)) {
-                                Text("Ease-off", maxLines = 1, softWrap = false)
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onMode(CamapsGoal.BOOST) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Boost", maxLines = 1, softWrap = false)
-                            }
-                            OutlinedButton(onClick = { onMode(CamapsGoal.EASE_OFF) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Ease-off", maxLines = 1, softWrap = false)
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onTreat,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Treat", maxLines = 1, softWrap = false)
                     }
-                }
-                Text("Meal", style = MaterialTheme.typography.titleSmall)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    // 4 buttons: 3 gaps (24dp) + 4 * 48dp button padding + 4 * 40dp scaled label room.
-                    val perRow = if (maxWidth >= 216.dp + 160.dp * fontScale) 4 else 2
-                    val meals: List<Pair<String, () -> Unit>> = listOf(20, 40, 45).map { grams ->
-                        "$grams g" to { onMeal(grams) }
-                    } + ("Other" to onOtherMeal)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        meals.chunked(perRow).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { (label, action) ->
-                                    FilledTonalButton(onClick = action, modifier = Modifier.weight(1f)) {
-                                        Text(label, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
+                    FilledTonalButton(
+                        onClick = onMealScreen,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Meal", maxLines = 1, softWrap = false)
                     }
                 }
                 Text(
-                    "These open CamAPS FX, where you check and confirm the dose.",
+                    "Doses are checked and confirmed in CamAPS FX.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

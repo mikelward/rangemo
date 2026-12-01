@@ -142,6 +142,16 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
+        <!-- Full-screen Treat picker, also usable over the lock screen. -->
+        <activity
+            android:name=".TreatActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+
         <!-- OK on the urgent low, low, very high and high alarms (SPEC.md §4.8, §4.18). -->
         <service
             android:name=".AlarmSoundService"

@@ -69,30 +69,28 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun `meal presets pass their grams and Other opens CamAPS FX`() {
-        show(Samples.rising())
-        compose.onNodeWithText("20 g").performScrollTo().performClick()
-        compose.onNodeWithText("45 g").performScrollTo().performClick()
-        compose.onNodeWithText("Other").performScrollTo().performClick()
-        assertEquals(listOf(20, 45), meals)
-        assertEquals(1, opened)
-    }
-
-    @Test fun `Boost and Ease-off ask for their CamAPS FX dialogs`() {
-        val modes = mutableListOf<CamapsGoal.Mode>()
+    @Test fun `Treat and Meal buttons invoke their callbacks`() {
+        var treats = 0
+        var mealScreens = 0
         compose.setContent {
             RangemoTheme(dark = false) {
-                HomeScreen(Samples.rising(), true, true, {}, {}, { opened++ }, {}, onMode = { modes += it }, ticking = false)
+                HomeScreen(
+                    Samples.rising(), true, true, {}, {}, {}, {},
+                    onTreat = { treats++ },
+                    onMealScreen = { mealScreens++ },
+                    ticking = false,
+                )
             }
         }
-        compose.onNodeWithText("Boost").performScrollTo().performClick()
-        compose.onNodeWithText("Ease-off").performScrollTo().performClick()
-        assertEquals(listOf(CamapsGoal.BOOST, CamapsGoal.EASE_OFF), modes)
+        compose.onNodeWithText("Treat").performScrollTo().performClick()
+        compose.onNodeWithText("Meal").performScrollTo().performClick()
+        assertEquals(1, treats)
+        assertEquals(1, mealScreens)
     }
 
-    @Test fun `Boost opens CamAPS FX by default`() {
+    @Test fun `Treat opens CamAPS FX by default`() {
         show(Samples.rising())
-        compose.onNodeWithText("Boost").performScrollTo().performClick()
+        compose.onNodeWithText("Treat").performScrollTo().performClick()
         assertEquals(1, opened)
     }
 
@@ -115,7 +113,6 @@ class HomeScreenTest {
         val expired = app.rangemo.core.ActiveCamapsMode(app.rangemo.core.CamapsMode.BOOST, Samples.NOW)
         show(Samples.rising().copy(activeMode = expired), now = Samples.NOW)
         compose.onNodeWithText("Auto mode on").assertIsDisplayed()
-        compose.onNodeWithText("Boost", substring = true).assertExists() // only the Boost action button
         compose.onNodeWithText("Boost ·", substring = true).assertDoesNotExist()
     }
 
@@ -283,7 +280,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Set up").performClick()
         compose.onNodeWithText("Agree").assertIsDisplayed()
         compose.onNodeWithText("No thanks").performClick()
-        compose.onNodeWithText("Other").performScrollTo().performClick()
+        compose.onNodeWithText("Meal").performScrollTo().performClick()
         assertEquals(1, other)
     }
 
@@ -590,7 +587,7 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Treated").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Treated low").assertIsDisplayed().performClick()
         assertEquals(1, treated)
         compose.onNodeWithText("Treated just now · alerts snoozed for 15 min").assertIsDisplayed()
         compose.onNodeWithText("Treated again").performClick()
@@ -783,7 +780,7 @@ class HomeScreenTest {
     @Test fun `custom low threshold offers Treated on HomeScreen above 3_9`() {
         val readings = listOf(app.rangemo.core.Reading(Samples.NOW, 4.2))
         show(GlucoseState(readings = readings, lowConfig = app.rangemo.core.LowAlertConfig(lowMmol = 4.5, urgentLowMmol = 3.0)))
-        compose.onNodeWithText("Treated").assertIsDisplayed()
+        compose.onNodeWithText("Treated low").assertIsDisplayed()
     }
 
     @Test fun `CamAPS FX alerts dialog shows explicit safety warning and opens notification or app settings`() {
