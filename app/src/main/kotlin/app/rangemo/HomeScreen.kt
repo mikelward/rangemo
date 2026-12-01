@@ -560,6 +560,15 @@ fun HomeScreen(
                 }
             }
 
+            if (isFollower && state.pumpInfo?.isFresh(now) == true) {
+                PumpInfoCard(
+                    state = state,
+                    now = now,
+                    readOnly = true,
+                    onReadPumpInfo = {},
+                )
+            }
+
             if (!isFollower) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -890,8 +899,9 @@ internal fun ShortcutsDialog(on: Boolean, onOpenSettings: () -> Unit, onOpenAppI
                 )
                 Text(
                     "It uses Android accessibility to see and tap CamAPS FX's screens, and no other app's. " +
-                        "It also reads Boost and Ease-off timers and confirmed bolus amounts there for your event " +
-                        "history, which stays on your phone unless you share it with a follower or export it.",
+                        "It also reads Boost and Ease-off timers, confirmed bolus amounts, and pump info " +
+                        "(active insulin, infusion rate, reservoir and battery) there, which stay on your phone " +
+                        "unless you share them with a follower or export them.",
                 )
                 Text(
                     "A CamAPS FX update can stop it working, or make it tap or type in the wrong place, so " +

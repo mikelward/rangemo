@@ -1,15 +1,20 @@
 package app.rangemo
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rangemo.core.AddMealKind
@@ -26,16 +31,44 @@ import app.rangemo.core.RangemoLog
  */
 class TreatActivity : ComponentActivity() {
     private var cancelId by mutableIntStateOf(0)
+    private var showingShortcutsDialog by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         enableEdgeToEdge()
-        cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        cancelId = savedInstanceState?.getInt(EXTRA_CANCEL_NOTIFICATION, 0)?.takeIf { it != 0 }
+            ?: intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        silenceActiveAlerts(cancelId)
+        maybeAutoReadPumpInfo(intent)
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
             RangemoTheme {
+                if (showingShortcutsDialog) {
+                    ShortcutsDialog(
+                        on = false,
+                        onOpenSettings = {
+                            showingShortcutsDialog = false
+                            runUnlocked {
+                                openSettings("Accessibility settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        },
+                        onOpenAppInfo = {
+                            showingShortcutsDialog = false
+                            runUnlocked {
+                                openSettings(
+                                    "App info",
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", packageName, null),
+                                    ),
+                                )
+                            }
+                        },
+                        onDismiss = { showingShortcutsDialog = false },
+                    )
+                }
                 TreatScreen(
                     state = state,
                     onBack = { finish() },
@@ -105,6 +138,15 @@ class TreatActivity : ComponentActivity() {
                             Toast.LENGTH_SHORT,
                         ).show()
                     },
+                    onReadPumpInfo = {
+                        if (!CamapsShortcuts.enabled(this)) {
+                            showingShortcutsDialog = true
+                        } else {
+                            runUnlocked {
+                                Camaps.openForReadInfo(this, state.camapsPackage)
+                            }
+                        }
+                    },
                     onHelp = {
                         RangemoLog.event("treat: Help tapped")
                         repository.recordHelpRequested()
@@ -119,10 +161,58 @@ class TreatActivity : ComponentActivity() {
         }
     }
 
+    private fun openSettings(what: String, intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            RangemoLog.failure(e, "treat: couldn't open %s", what)
+            Toast.makeText(this, "Couldn't open $what.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(EXTRA_CANCEL_NOTIFICATION, cancelId)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val newCancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        if (newCancelId != 0 || !intent.getBooleanExtra(EXTRA_SKIP_AUTO_READ_INFO, false)) {
+            cancelId = newCancelId
+        } else if (cancelId != 0) {
+            intent.putExtra(EXTRA_CANCEL_NOTIFICATION, cancelId)
+        }
         setIntent(intent)
-        cancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
+        silenceActiveAlerts(cancelId)
+        maybeAutoReadPumpInfo(intent)
+    }
+
+    /**
+     * Stops any ringing primary alert sound immediately when the user opens Treat,
+     * without recording a long snooze until they actually pick a treatment action.
+     */
+    private fun silenceActiveAlerts(id: Int) {
+        val notifier = StatusNotifier(this)
+        if (id != 0) notifier.cancel(id)
+        val active = getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty()
+        PRIMARY_ALARM_IDS.forEach { alarmId ->
+            if (alarmId != id && active.any { it.id == alarmId }) {
+                notifier.cancel(alarmId)
+            }
+        }
+    }
+
+    private fun maybeAutoReadPumpInfo(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_SKIP_AUTO_READ_INFO, false)) return
+        val state = repository.state.value
+        if (!state.autoReadPumpInfoOnTreat || state.followerMode) return
+        if (!CamapsShortcuts.enabled(this)) return
+        val now = System.currentTimeMillis()
+        if (state.pumpInfo?.isFresh(now, AUTO_READ_FRESH_MILLIS) == true) return
+        runUnlocked {
+            Camaps.openForReadInfo(this, state.camapsPackage)
+        }
     }
 
     private fun runUnlocked(finishOnCancel: Boolean = false, action: () -> Unit) {
@@ -154,10 +244,23 @@ class TreatActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CANCEL_NOTIFICATION = "app.rangemo.cancel_notification"
+        const val EXTRA_SKIP_AUTO_READ_INFO = "app.rangemo.skip_auto_read_info"
+        private const val AUTO_READ_FRESH_MILLIS = 2 * 60_000L
+        private val PRIMARY_ALARM_IDS = listOf(
+            StatusNotifier.ID_URGENT,
+            StatusNotifier.ID_VERY_HIGH,
+            StatusNotifier.ID_LOW,
+            StatusNotifier.ID_HIGH,
+            StatusNotifier.ID_URGENT_TEST,
+            StatusNotifier.ID_VERY_HIGH_TEST,
+            StatusNotifier.ID_LOW_TEST,
+            StatusNotifier.ID_HIGH_TEST,
+        )
 
-        fun intent(context: Context, cancelId: Int = 0): Intent =
+        fun intent(context: Context, cancelId: Int = 0, skipAutoReadInfo: Boolean = false): Intent =
             Intent(context, TreatActivity::class.java).apply {
                 if (cancelId != 0) putExtra(EXTRA_CANCEL_NOTIFICATION, cancelId)
+                if (skipAutoReadInfo) putExtra(EXTRA_SKIP_AUTO_READ_INFO, true)
             }
     }
 }

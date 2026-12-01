@@ -336,6 +336,8 @@ class PrimarySyncManager(
             lastAction = alerts.lastAction(),
             helpRequestedAt = alerts.helpRequestedAt(),
             events = recentEvents,
+            pumpInfo = state.pumpInfo?.takeIf { it.isFresh(now) },
+            supplies = state.supplies.takeIf { it.changedAt.isNotEmpty() || it.limitHours.isNotEmpty() },
         )
     }
 

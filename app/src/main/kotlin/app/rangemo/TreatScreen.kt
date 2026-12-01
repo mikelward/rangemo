@@ -49,6 +49,8 @@ import app.rangemo.core.CamapsMode
 import app.rangemo.core.KetoneConfig
 import app.rangemo.core.KetoneLevel
 import app.rangemo.core.Ketones
+import app.rangemo.core.PumpCalloutSeverity
+import app.rangemo.core.PumpInfo
 import app.rangemo.core.SupplyKind
 import app.rangemo.core.SupplyState
 import app.rangemo.core.SupplyTracker
@@ -63,6 +65,7 @@ import kotlinx.coroutines.delay
  * Full-screen treatment picker opened from the home screen's "Treat" button
  * or a glucose alert notification. Reorders Low and High sections so the most
  * relevant treatment for the current reading appears highlighted at the top,
+ * shows fresh CamAPS FX pump info (IOB, infusion rate, reservoir, battery),
  * tracks Site / Insulin / Sensor ages, lets you record blood ketones, and keeps
  * Help one tap away. Never confirms or delivers insulin (SPEC.md §4.6).
  */
@@ -76,6 +79,7 @@ fun TreatScreen(
     onSiteChanged: () -> Unit,
     onSupplyChanged: (Set<SupplyKind>) -> Unit = { if (SupplyKind.SITE in it) onSiteChanged() },
     onKetones: (Double) -> Unit = {},
+    onReadPumpInfo: () -> Unit = {},
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
@@ -89,6 +93,7 @@ fun TreatScreen(
         }
     }
     var showingKetones by rememberSaveable { mutableStateOf(false) }
+    var showingChangeSite by rememberSaveable { mutableStateOf(false) }
     val latest = state.latest
     val stale = latest != null && now - latest.timeMillis > TreatPolicy.DEFAULT_STALE_MILLIS
     val focus = TreatPolicy.focus(latest, state.trend, state.lowConfig, state.highConfig, now)
@@ -107,6 +112,17 @@ fun TreatScreen(
         )
     }
 
+    if (showingChangeSite) {
+        ChangeSiteDialog(
+            siteAgeMillis = SupplyTracker.ageMillis(state.supplies, SupplyKind.SITE, now),
+            onConfirm = {
+                showingChangeSite = false
+                onSiteChanged()
+            },
+            onDismiss = { showingChangeSite = false },
+        )
+    }
+
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             RangemoAppBar(title = "Treat", onBack = onBack)
@@ -121,6 +137,13 @@ fun TreatScreen(
                     CurrentReadingStrip(state = state, stale = stale, now = now)
                 }
 
+                PumpInfoCard(
+                    state = state,
+                    now = now,
+                    readOnly = false,
+                    onReadPumpInfo = onReadPumpInfo,
+                )
+
                 val sections: List<@Composable () -> Unit> = when (focus) {
                     TreatFocus.HIGH -> listOf(
                         {
@@ -129,7 +152,7 @@ fun TreatScreen(
                                 activeBoost = activeBoost,
                                 onMode = onMode,
                                 onOtherMeal = onOtherMeal,
-                                onSiteChanged = onSiteChanged,
+                                onChangeSite = { showingChangeSite = true },
                                 onTestKetones = { showingKetones = true },
                             )
                         },
@@ -143,7 +166,7 @@ fun TreatScreen(
                                 activeBoost = activeBoost,
                                 onMode = onMode,
                                 onOtherMeal = onOtherMeal,
-                                onSiteChanged = onSiteChanged,
+                                onChangeSite = { showingChangeSite = true },
                                 onTestKetones = { showingKetones = true },
                             )
                         },
@@ -356,7 +379,7 @@ private fun HighSection(
     activeBoost: Boolean,
     onMode: (CamapsGoal.Mode) -> Unit,
     onOtherMeal: () -> Unit,
-    onSiteChanged: () -> Unit,
+    onChangeSite: () -> Unit,
     onTestKetones: () -> Unit,
 ) {
     TreatSectionCard(
@@ -368,21 +391,15 @@ private fun HighSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val primaryLabel = if (activeBoost) "Bolus" else "Boost"
-            val primaryAction = if (activeBoost) onOtherMeal else {
+            val camapsLabel = if (activeBoost) "Bolus" else "Boost"
+            val camapsAction = if (activeBoost) onOtherMeal else {
                 { onMode(CamapsGoal.BOOST) }
             }
-            if (highlighted) {
-                Button(onClick = primaryAction, modifier = Modifier.weight(1f)) {
-                    Text(primaryLabel, maxLines = 1, softWrap = false)
-                }
-            } else {
-                OutlinedButton(onClick = primaryAction, modifier = Modifier.weight(1f)) {
-                    Text(primaryLabel, maxLines = 1, softWrap = false)
-                }
+            OutlinedButton(onClick = camapsAction, modifier = Modifier.weight(1f)) {
+                Text(camapsLabel, maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = onSiteChanged, modifier = Modifier.weight(1f)) {
-                Text("Changed site", maxLines = 1, softWrap = false)
+            OutlinedButton(onClick = onChangeSite, modifier = Modifier.weight(1f)) {
+                Text("Change site", maxLines = 1, softWrap = false)
             }
         }
         OutlinedButton(
@@ -392,6 +409,30 @@ private fun HighSection(
             Text("Test ketones", maxLines = 1, softWrap = false)
         }
     }
+}
+
+@Composable
+private fun ChangeSiteDialog(
+    siteAgeMillis: Long?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val body = if (siteAgeMillis != null) {
+        "Site is ${SupplyTracker.formatAge(siteAgeMillis)} old. Check for kinks, leaks or redness, then tap Changed once the new site is in."
+    } else {
+        "Check for kinks, leaks or redness, then tap Changed once the new site is in."
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Change site") },
+        text = { Text(body) },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Changed") }
+        },
+    )
 }
 
 @Composable
@@ -644,4 +685,151 @@ private fun KetonesDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun PumpInfoCard(
+    state: GlucoseState,
+    now: Long,
+    readOnly: Boolean,
+    onReadPumpInfo: () -> Unit,
+) {
+    val info = state.pumpInfo?.takeIf { it.isFresh(now) }
+    if (info == null) {
+        if (readOnly) return
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Pump info", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "IOB, infusion rate, reservoir & battery",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onReadPumpInfo) {
+                    Text("Read", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        return
+    }
+
+    val age = DateUtils.getRelativeTimeSpanString(
+        info.capturedAt,
+        now,
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()
+    val callouts = PumpInfo.callouts(
+        info = info,
+        latest = state.latest,
+        trend = state.trend,
+        lowConfig = state.lowConfig,
+        highConfig = state.highConfig,
+        supplies = state.supplies,
+        now = now,
+    )
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Pump info", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Read $age",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!readOnly) {
+                    OutlinedButton(onClick = onReadPumpInfo) {
+                        Text("Refresh", maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                info.activeInsulinUnits?.let { iob ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Active insulin",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            PumpInfo.formatUnits(iob),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                info.infusionRateUnitsPerHour?.let { rate ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Infusion",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            PumpInfo.formatRate(rate),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                info.reservoirUnits?.let { res ->
+                    val lowRes = res <= PumpInfo.LOW_RESERVOIR_UNITS
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Reservoir",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "$res U",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (lowRes) HighColor else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            val meta = listOfNotNull(
+                info.lastBolusUnits?.let { u ->
+                    val ago = info.effectiveLastBolusAgo(now)?.let { " ($it)" } ?: ""
+                    "Last bolus: ${PumpInfo.formatUnits(u)}$ago"
+                },
+                info.batteryPercent?.let { "Battery $it%" },
+                info.effectivePumpConnectMinutesAgo(now)?.let { "Pump $it min ago" },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            callouts.forEach { callout ->
+                Text(
+                    callout.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (callout.severity == PumpCalloutSeverity.WARN) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (callout.severity == PumpCalloutSeverity.WARN) HighColor else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
 }

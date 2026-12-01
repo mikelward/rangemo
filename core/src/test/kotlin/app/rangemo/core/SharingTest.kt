@@ -77,6 +77,29 @@ class SharingTest {
         assertNull(decoded.activeMode)
         assertNull(decoded.lastAction)
         assertNull(decoded.helpRequestedAt)
+        assertNull(decoded.pumpInfo)
+    }
+
+    @Test fun `SharedSnapshotCodec round-trips pumpInfo snapshot`() {
+        val snap = SharedSnapshot(
+            seq = 2L,
+            publishedAt = 1_700_000_000_000L,
+            readings = listOf(Reading(1_700_000_000_000L, 11.5)),
+            pumpInfo = PumpInfoSnapshot(
+                capturedAt = 1_699_999_940_000L,
+                activeInsulinUnits = 1.65,
+                infusionRateUnitsPerHour = 1.95,
+                reservoirUnits = 126,
+                batteryPercent = 60,
+                lastBolusUnits = 4.40,
+                lastBolusAgo = "3 h 9 min ago",
+                pumpConnectMinutesAgo = 9,
+                targetMmol = 5.8,
+                insulinTodayUnits = 28.2,
+                insulinYesterdayUnits = 42.6,
+            ),
+        )
+        assertEquals(snap, SharedSnapshotCodec.decode(SharedSnapshotCodec.encode(snap)))
     }
 
     @Test fun `SharedSnapshotCodec handles whitespace, scientific numbers, null fields, and rejects bad input`() {
@@ -193,5 +216,15 @@ class SharingTest {
         val failFetch = SyncFetchResult.Failed("offline", retryable = false)
         assertTrue(failPub.retryable)
         assertFalse(failFetch.retryable)
+    }
+
+    @Test fun `SharedSnapshot encodes and decodes supplies`() {
+        val sup = SupplyState(
+            changedAt = mapOf(SupplyKind.SITE to 1000L, SupplyKind.INSULIN to 2000L, SupplyKind.SENSOR to 3000L),
+            limitHours = mapOf(SupplyKind.SITE to 72),
+        )
+        val snap = SharedSnapshot(seq = 3L, publishedAt = 5000L, readings = emptyList(), supplies = sup)
+        val decoded = SharedSnapshotCodec.decodeJson(SharedSnapshotCodec.encodeJson(snap))
+        assertEquals(sup, decoded.supplies)
     }
 }

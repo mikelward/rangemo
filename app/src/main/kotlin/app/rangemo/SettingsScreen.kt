@@ -67,6 +67,8 @@ fun SettingsScreen(
     onSetHighAlertConfig: (HighAlertConfig) -> Unit = {},
     ketoneConfig: KetoneConfig = KetoneConfig(),
     onSetKetoneConfig: (KetoneConfig) -> Unit = {},
+    autoReadPumpInfoOnTreat: Boolean = false,
+    onSetAutoReadPumpInfoOnTreat: (Boolean) -> Unit = {},
     alertMessages: AlertMessages = AlertMessages(),
     onSetAlertMessages: (AlertMessages) -> Unit = {},
     swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
@@ -159,6 +161,7 @@ fun SettingsScreen(
                 SettingRow("Low alerts", lowAlertConfig.summary(unit)) { showing = LOW_ALERTS }
                 SettingRow("High alerts", highAlertConfig.summary(unit)) { showing = HIGH_ALERTS }
                 SettingRow("Ketones", ketoneConfig.summary()) { showing = KETONES }
+                SettingRow("Pump info on Treat", if (autoReadPumpInfoOnTreat) "Auto-read" else "Manual") { showing = PUMP_INFO_ON_TREAT }
                 SettingRow("Alert messages", alertMessages.summary()) { showing = ALERT_MESSAGES }
                 SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
                 SettingRow("Meal bolus presets", mealPresets.summary()) { showing = MEAL_PRESETS }
@@ -232,6 +235,11 @@ fun SettingsScreen(
         KETONES -> KetonesSettingsDialog(
             config = ketoneConfig,
             onChange = onSetKetoneConfig,
+            onDismiss = close,
+        )
+        PUMP_INFO_ON_TREAT -> PumpInfoOnTreatDialog(
+            enabled = autoReadPumpInfoOnTreat,
+            onToggle = onSetAutoReadPumpInfoOnTreat,
             onDismiss = close,
         )
         ALERT_MESSAGES -> AlertMessagesDialog(
@@ -1239,6 +1247,7 @@ private const val FOLLOWER_ALERTS = "follower_alerts"
 private const val LOW_ALERTS = "low_alerts"
 private const val HIGH_ALERTS = "high_alerts"
 private const val KETONES = "ketones"
+private const val PUMP_INFO_ON_TREAT = "pump_info_on_treat"
 private const val ALERT_MESSAGES = "alert_messages"
 private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_PRESETS = "meal_presets"
@@ -1381,6 +1390,38 @@ internal fun KetonesSettingsDialog(
         dismissButton = {
             if (config != defaults) {
                 TextButton(onClick = { onChange(defaults) }) { Text("Reset") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun PumpInfoOnTreatDialog(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pump info on Treat") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "When on (with CamAPS FX shortcuts enabled), opening Treat briefly opens CamAPS FX's Information screen to read active insulin, infusion rate, reservoir and battery, then returns to Treat. Prompts to unlock if the phone is locked.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { onToggle(!enabled) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Auto-read when opening Treat", style = MaterialTheme.typography.bodyLarge)
+                    androidx.compose.material3.Switch(
+                        checked = enabled,
+                        onCheckedChange = onToggle,
+                    )
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },

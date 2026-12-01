@@ -461,7 +461,7 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
 ### 4.15 Navigation
 
 The home screen offers **Treat** and **Meal** buttons below the graph:
-- **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`, and opened directly over the lock screen from glucose alert notifications' **Treat** button): shows a live-updating current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, plus **Changed site**) so the relevant section is highlighted first, and keeps **Help** one tap away. Rangemo-local actions (**Help**, **Changed site**, and recording **Treated low**) work immediately while locked; actions that launch CamAPS FX prompt to unlock first. Glucose alarm notifications offer **Treat** and **Wait** (snoozing the alarm without opening CamAPS FX), keeping **Help** on Urgent low and Stuck high past the Help-only threshold.
+- **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`, and opened directly over the lock screen from glucose alert notifications' **Treat** button): opening **Treat** immediately silences any ringing primary alert sound and repeat (without recording a long snooze until an action is chosen), shows a live-updating current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, **Change site** → confirmation dialog with **Changed**, and **Test ketones** — all styled with equal visual weight so no single High action looks like a clinical recommendation) so the relevant section is highlighted first, and keeps **Help** one tap away. Rangemo-local actions (**Help**, **Change site**, **Test ketones**, and recording **Treated low**) work immediately while locked; actions that launch CamAPS FX prompt to unlock first. Glucose alarm notifications offer **Treat** and **Wait** (snoozing the alarm without opening CamAPS FX), keeping **Help** on Urgent low and Stuck high past the Help-only threshold.
 - **Meal** opens `MealScreen`: upfront **Meal bolus** presets (default `20 g`, `30 g`, `40 g`, configurable from 1 to 250 g in ⋮ → Settings → Meal bolus presets, plus `Other`) and CamAPS FX's **Add meal (no upfront bolus)** options (**Slow / fatty** → *Slowly absorbed meal*, **Snack** → *Meal or snack*).
 
 ⋮ opens Weekly report, Event history, Get latest version, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
@@ -734,13 +734,29 @@ Readings are logged on-device as `EventType.KETONES` in `files/events.csv`:
 Both thresholds are configurable in ⋮ → Settings → **Ketones** (0.1 mmol/L steps, minimum
 0.3 mmol/L gap).
 
+### 4.29 Pump info from CamAPS FX Information
+
+Rangemo's CamAPS FX Accessibility service (`CamapsShortcutsService`) parses CamAPS FX's
+**Information** (`i`) dialog (`PumpInfo`): active insulin (IOB), insulin infusion rate,
+pump reservoir, pump battery, last bolus, pump connect age, and target glucose.
+- **Passive capture:** whenever the user opens `(i)` in CamAPS FX, Rangemo caches the
+  snapshot (with its timestamp, expiring after 10 min) and publishes it immediately to
+  followers (along with immediate publishes on ketone and supply-change logs).
+- **On-demand & opt-in auto-read:** `TreatScreen` shows a **Pump info** card with live
+  values, age, and factual callouts (never dosing calculations) plus a **Read / Refresh**
+  button. An opt-in setting (**⋮ → Settings → Pump info on Treat**) automatically reads
+  CamAPS FX's Information screen when opening `Treat` (unlocking first if locked) when the
+  cached snapshot is missing or older than 2 minutes, then returns to `Treat`.
+- **Follower mode:** `HomeScreen` displays the shared **Pump info** card while fresh
+  (≤ 10 min) and hides it once stale.
+
 ## 6. Modules
 
 `:core` (plain Kotlin JVM): `CamapsParser`, `ReadingLog`, `EventLog`, `HistoryExport`,
 `CamapsBolusReader`, `CamapsBolusTracker`, `TrendCalculator`,
-`AlertPolicy`, `TreatPolicy`, `MealPresets`, `SupplyTracker`, `AutoModeAlert`, `Ketones`, `WeeklyReport`,
-`UpdateCheck`, `SharingCrypto`, `SharedSnapshot`, `FollowerEscalationPolicy`,
-`FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
+`AlertPolicy`, `TreatPolicy`, `MealPresets`, `SupplyTracker`, `AutoModeAlert`, `Ketones`,
+`PumpInfo`, `WeeklyReport`, `UpdateCheck`, `SharingCrypto`, `SharedSnapshot`,
+`FollowerEscalationPolicy`, `FollowerPollPolicy`, `RestaurantArrival`, `RangemoLog`. `:app`:
 the listener, repository, primary/follower sync, notifications, bug report and Compose UI.
 `relay/`: optional bring-your-own Cloudflare Worker + SQLite Durable Object E2EE relay
 (`docs/SHARING.md`).
