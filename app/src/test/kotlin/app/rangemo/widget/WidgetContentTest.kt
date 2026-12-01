@@ -34,6 +34,15 @@ class WidgetContentTest {
         onNode(hasText("Other")).assertExists()
     }
 
+    @Test fun `full size renders custom meal bolus presets`() = runGlanceAppWidgetUnitTest {
+        setContext(ApplicationProvider.getApplicationContext())
+        setAppWidgetSize(DpSize(320.dp, 420.dp))
+        val state = Samples.rising().copy(mealPresets = app.rangemo.core.MealPresets(listOf(15, 25, 50)))
+        val model = WidgetModel.of(state, true, Samples.NOW, fmt)
+        provideComposable { GlanceTheme { WidgetContent(model, Samples.NOW) } }
+        listOf("15 g", "25 g", "50 g", "Other").forEach { onNode(hasText(it)).assertExists() }
+    }
+
     @Test fun `shows active Boost with Auto mode`() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext())
         setAppWidgetSize(DpSize(320.dp, 240.dp))
