@@ -31,7 +31,12 @@ rules:
     # Load-bearing pull_request_target usage. The codex-review pair is
     # reasoned through in mikelward/codex-review's own docs/CONSUMER.md:
     # neither checks out or executes pull request code with the elevated
-    # token.
+    # token. ci.yml takes pull_request_target so a pull request cannot
+    # rewrite the jobs behind its own required `lanes` status (its header
+    # has the reasoning): every job that reads the pull request checks out
+    # its merge ref explicitly, and none that runs its code names
+    # `secrets.*` or declares an environment.
     ignore:
       - codex-review.yml
       - codex-review-check.yml
+      - ci.yml
