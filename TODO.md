@@ -58,7 +58,7 @@
 - [ ] Consider which Treat actions should be configurable for lock-screen access in Settings.
 - [ ] Check CamAPS FX's Add meal navigation (menu drawer → Add meal → Hypoglycaemia
       treatment / Slowly absorbed meal / Meal or snack) on a real phone and tune selectors
-      from a bug report if needed.
+      from a bug report if needed (`Open options` drawer button tuned from v1.4 bug report).
 - [x] Site, insulin cartridge & sensor age tracking (default 2.5 days / 60 h for Site and
       Insulin, 10 days / 240 h for Sensor): quick `Site` / `Insulin` / `Site + Insulin` /
       `Sensor` logging on `TreatScreen`, home-screen due reminder, and age callout on Stuck
@@ -75,8 +75,9 @@
       on `TreatScreen` + opt-in Settings toggle (*Pump info on Treat* to auto-read on opening
       Treat, unlocking if needed), factual callouts, and immediate follower sharing for pump
       info, ketones, and supply changes.
-- [ ] Verify CamAPS FX's `(i)` Information button Accessibility selector on a real phone and
-      tune `CamapsTask.infoButton` from a bug report if needed.
+- [x] Verify CamAPS FX's `(i)` Information button Accessibility selector on a real phone and
+      tune `CamapsTask.infoButton` from a bug report (v1.4 exposes it as `ImageButton [Help]`
+      on the Home tab).
 - [ ] Check Boost and Ease-off shortcuts on a real phone (meal bolus grams verified on
       device; still check Boost when already on and Ease-off).
 - [x] Play policy check for the AccessibilityService API (`docs/play-store/README.md`):
