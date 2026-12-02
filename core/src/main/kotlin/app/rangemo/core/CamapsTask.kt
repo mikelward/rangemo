@@ -117,6 +117,9 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
     /** Set once [CamapsGoal.AddMeal] taps its target meal kind option (e.g. Hypoglycaemia treatment). */
     private var selectedAddMealKind = false
 
+    /** Set once [CamapsGoal.ReadInfo] has seen the Information dialog and tapped its dismiss button. */
+    private var capturedPumpInfo = false
+
     /** Failed attempts for the current action (Android can refuse while CamAPS FX is laying out). */
     private var lastFailedAction: String? = null
     private var failedActions = 0
@@ -135,6 +138,16 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         if (now - startedAt > TIMEOUT_MILLIS) return giveUp("not there within ${TIMEOUT_MILLIS / 1000} s")
         if (now < retryAfter) return CamapsStep.Wait
         retryAfter = 0L
+        if (!capturedPumpInfo) {
+            staleDeliveredPopupDismiss(screen)?.let { dismiss ->
+                val maxTaps = when (goal) {
+                    is CamapsGoal.AddMeal -> MAX_TAPS_ADD_MEAL
+                    CamapsGoal.ReadInfo -> MAX_TAPS_READ_INFO
+                    else -> MAX_TAPS
+                }
+                return tapOnce(listOf(dismiss), maxTaps)
+            }
+        }
         return when (goal) {
             is CamapsGoal.Meal -> meal(goal.grams, screen)
             is CamapsGoal.Mode -> mode(goal.name, screen, now)
@@ -172,6 +185,9 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             if (goal is CamapsGoal.AddMeal && goal.kind.pattern.containsMatchIn(step.label)) {
                 selectedAddMealKind = false
             }
+            if (goal == CamapsGoal.ReadInfo && step.label == DISMISS_PUMP_INFO_LABEL) {
+                capturedPumpInfo = false
+            }
         }
         finished = false
         retryAfter = now + RETRY_DELAY_MILLIS
@@ -191,19 +207,31 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         )
     }
 
-    /** Opens CamAPS FX's Information (`i`) dialog on the home tab so Rangemo can read pump status. */
+    /** Opens CamAPS FX's Information (`i`) dialog on the home tab, closes it once read, then completes. */
     private fun readInfo(screen: ScreenNode): CamapsStep {
-        if (PumpInfo.parse(allTexts(screen), 0L) != null) {
+        val showingPumpInfo = PumpInfo.parse(allTexts(screen), 0L) != null
+        if (showingPumpInfo) {
+            if (capturedPumpInfo) return CamapsStep.Wait
+            val dismiss = infoDismissButton(screen)
+            if (dismiss != null) {
+                val step = tapOnce(listOf(dismiss), MAX_TAPS_READ_INFO)
+                if (step is CamapsStep.Tap) capturedPumpInfo = true
+                return step
+            }
+            finished = true
+            return CamapsStep.Done("pump info read")
+        }
+        if (capturedPumpInfo) {
             finished = true
             return CamapsStep.Done("pump info read")
         }
         if (!hasField(screen) && !isHomeScreen(screen)) {
-            homeTab(screen)?.let { return tapOnce(listOf(it)) }
+            homeTab(screen)?.let { return tapOnce(listOf(it), MAX_TAPS_READ_INFO) }
         }
-        infoButton(screen)?.let { return tapOnce(listOf(it)) }
+        infoButton(screen)?.let { return tapOnce(listOf(it), MAX_TAPS_READ_INFO) }
         if (!hasField(screen)) {
             val home = homeTab(screen) ?: tab(screen, 0)
-            if (home != null) return tapOnce(listOf(home))
+            if (home != null) return tapOnce(listOf(home), MAX_TAPS_READ_INFO)
         }
         return CamapsStep.Wait
     }
@@ -324,6 +352,7 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         const val TIMEOUT_MILLIS = 20_000L
         const val MAX_TAPS = 3
         const val MAX_TAPS_ADD_MEAL = 4
+        const val MAX_TAPS_READ_INFO = 4
         const val MAX_ACTION_RETRIES = 3
         const val RETRY_DELAY_MILLIS = 250L
 
@@ -473,6 +502,11 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         private val DRAWER_EXCLUDE = Regex("""back|navigate\s*up|close|cancel""", RegexOption.IGNORE_CASE)
         private val INFO_BUTTON = Regex("""\binfo(rmation)?\b|ic_info|btn_info""", RegexOption.IGNORE_CASE)
         private val HELP_INFO_BUTTON = Regex("""^\s*help\s*$""", RegexOption.IGNORE_CASE)
+        private val INFO_TITLE = Regex("""^\s*information\s*$""", RegexOption.IGNORE_CASE)
+        private val DELIVERED_INFO_MESSAGE = Regex("""^\s*delivered\s+\d+(?:[.,]\d+)?\s*u\s+of\s+insulin\.?\s*$""", RegexOption.IGNORE_CASE)
+        private val INFO_DISMISS_BUTTON = Regex("""acknowledge\s+and\s+dismiss|^\s*(close|dismiss)\s*$""", RegexOption.IGNORE_CASE)
+        private const val DISMISS_PUMP_INFO_LABEL = "Acknowledge and dismiss (pump info)"
+        private const val DISMISS_DELIVERED_LABEL = "Acknowledge and dismiss (delivered)"
 
         /** Clickable non-editable views whose text matches [pattern] and isn't forbidden by [NEVER]/[DOSED]. */
         fun matchingClickable(screen: ScreenNode, pattern: Regex): List<Pair<List<Int>, String>> {
@@ -512,6 +546,44 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
                 }
             }
             return if (explicit.isNotEmpty()) explicit.singleOrNull() else homeHelp.singleOrNull()
+        }
+
+        /** Dismiss (`×`) button on CamAPS FX's Information dialog once pump info has been read. */
+        fun infoDismissButton(screen: ScreenNode): Pair<List<Int>, String>? =
+            singleDismissButton(screen, DISMISS_PUMP_INFO_LABEL)
+
+        /**
+         * Dismiss (`×`) button on CamAPS FX's stale informational "Delivered X U of insulin."
+         * popup, which can linger over the home screen after an earlier bolus and block
+         * shortcuts. Strictly requires no other text, no editable fields, and no other buttons,
+         * so alarms, warnings, and confirmation prompts can never match.
+         */
+        fun staleDeliveredPopupDismiss(screen: ScreenNode): Pair<List<Int>, String>? {
+            val dismiss = singleDismissButton(screen, DISMISS_DELIVERED_LABEL) ?: return null
+            val nonButtonTexts = mutableListOf<String>()
+            walk(screen, emptyList(), null) { node, _, _ ->
+                if (!node.clickable) {
+                    node.text?.trim()?.takeIf { it.isNotEmpty() }?.let(nonButtonTexts::add)
+                    node.description?.trim()?.takeIf { it.isNotEmpty() && it != node.text?.trim() }?.let(nonButtonTexts::add)
+                }
+            }
+            val hasTitle = nonButtonTexts.any { INFO_TITLE.matches(it) }
+            val hasDelivered = nonButtonTexts.any { DELIVERED_INFO_MESSAGE.matches(it) }
+            val allExpected = nonButtonTexts.all { INFO_TITLE.matches(it) || DELIVERED_INFO_MESSAGE.matches(it) }
+            return dismiss.takeIf { hasTitle && hasDelivered && allExpected }
+        }
+
+        private fun singleDismissButton(screen: ScreenNode, stepLabel: String): Pair<List<Int>, String>? {
+            if (hasField(screen)) return null
+            val clickables = mutableListOf<Pair<List<Int>, ScreenNode>>()
+            walk(screen, emptyList(), null) { node, path, _ ->
+                if (node.clickable && !node.editable) clickables += path to node
+            }
+            val (path, node) = clickables.singleOrNull() ?: return null
+            if (CONTROLS.containsMatchIn(node.className.orEmpty())) return null
+            val textLabel = texts(node).joinToString(" ").trim()
+            if (!INFO_DISMISS_BUTTON.containsMatchIn(textLabel)) return null
+            return path to stepLabel
         }
 
         /** Main menu / navigation drawer button when not inside a dialog. */

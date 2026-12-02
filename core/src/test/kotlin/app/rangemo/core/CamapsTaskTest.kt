@@ -344,6 +344,106 @@ class CamapsTaskTest {
         assertEquals(null, CamapsTask.infoButton(screen(ScreenNode(description = "Help", clickable = true))))
     }
 
+    @Test fun `ReadInfo dismisses Information panel after reading and clears stale delivered-bolus popup`() {
+        val realV14Home = screen(
+            ScreenNode(className = "ImageButton", description = "Open options", clickable = true),
+            label("CamAPS FX"),
+            ScreenNode(
+                className = "DrawerLayout",
+                children = listOf(
+                    ScreenNode(
+                        children = listOf(
+                            realTabs(0),
+                            ScreenNode(
+                                className = "FrameLayout",
+                                children = listOf(
+                                    ScreenNode(
+                                        className = "ImageButton",
+                                        description = "Help",
+                                        viewId = "com.camdiab.fx_alert.mmoll:id/2131296901",
+                                        clickable = true,
+                                    ),
+                                    label("10.8"),
+                                    label("mmol/L"),
+                                    button("Boost"),
+                                    button("Ease-off"),
+                                    label("Auto mode"),
+                                    label("On"),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val dismissButton = ScreenNode(
+            className = "ImageButton",
+            description = "Acknowledge and dismiss",
+            viewId = "com.camdiab.fx_alert.mmoll:id/2131296587",
+            clickable = true,
+        )
+        val staleDelivered = screen(
+            label("Information"),
+            dismissButton,
+            ScreenNode(className = "ScrollView", children = listOf(label("Delivered 1.9 U of insulin."))),
+        )
+        val pumpInfoDialog = screen(
+            label("Information"),
+            dismissButton,
+            ScreenNode(
+                className = "ScrollView",
+                children = listOf(
+                    label("Active insulin: 1.75 U\nInsulin infusion rate: 1.15 U/h\nPump reservoir: 113 U"),
+                ),
+            ),
+        )
+
+        // Full 4-tap path: Bolus tab -> Home -> dismiss stale delivered popup -> tap (i) -> dismiss info panel -> Done.
+        val task = CamapsTask(CamapsGoal.ReadInfo, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 0, 0), "Home"), task.next(realMeal("---"), now = 0))
+        val dismissDelivered = task.next(staleDelivered, now = 100) as CamapsStep.Tap
+        assertEquals(listOf(1), dismissDelivered.path)
+        assertFalse(task.finished)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 1, 0), "Help 2131296901"), task.next(realV14Home, now = 200))
+        val dismissInfo = task.next(pumpInfoDialog, now = 300) as CamapsStep.Tap
+        assertEquals(listOf(1), dismissInfo.path)
+        assertFalse(task.finished)
+        // Waiting while CamAPS FX closes the dialog; retrying if the dismiss tap fails.
+        assertEquals(CamapsStep.Wait, task.next(pumpInfoDialog, now = 350))
+        assertTrue(task.onActionFailed(dismissInfo, now = 350))
+        assertEquals(dismissInfo, task.next(pumpInfoDialog, now = 350 + CamapsTask.RETRY_DELAY_MILLIS))
+        // Once the Information dialog closes and Home returns, ReadInfo completes cleanly.
+        assertEquals(CamapsStep.Done("pump info read"), task.next(realV14Home, now = 700))
+        assertTrue(task.finished)
+
+        // Stale delivered-bolus popup is also cleared before Boost/Meal shortcuts.
+        val boost = CamapsTask(CamapsGoal.BOOST, startedAt = 0)
+        assertEquals(dismissDelivered, boost.next(staleDelivered, now = 100))
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 1, 3), "Boost"), boost.next(realV14Home, now = 200))
+
+        // Safety: never dismiss alarms, warnings, confirmation dialogs, or forms.
+        val alarmDialog = screen(
+            label("Information"),
+            dismissButton,
+            label("Low glucose: 3.2 mmol/L"),
+        )
+        assertEquals(null, CamapsTask.staleDeliveredPopupDismiss(alarmDialog))
+        val multiButtonDialog = screen(
+            label("Information"),
+            dismissButton,
+            label("Delivered 1.9 U of insulin."),
+            button("Confirm"),
+        )
+        assertEquals(null, CamapsTask.staleDeliveredPopupDismiss(multiButtonDialog))
+        val formDialog = screen(
+            label("Information"),
+            dismissButton,
+            label("Delivered 1.9 U of insulin."),
+            field(hint = "Value"),
+        )
+        assertEquals(null, CamapsTask.staleDeliveredPopupDismiss(formDialog))
+    }
+
     @Test fun `AddMeal opens CamAPS FX v1_4 Open options drawer even while Boost is active`() {
         val fromBoostHome = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 10), startedAt = 0)
         assertEquals(CamapsStep.Tap(listOf(0), "Open options"), fromBoostHome.next(realHome, now = 100))

@@ -508,7 +508,7 @@ class CamapsShortcutsTest {
         assertEquals(EventSource.CAMAPS, delivered?.source)
     }
 
-    @Test fun `ReadInfo taps CamAPS FX v1_4 Help (i) button, captures pump info, and returns to Treat`() {
+    @Test fun `ReadInfo taps CamAPS FX v1_4 Help (i) button, closes info panel, and returns to Treat`() {
         val help = node(clickable = true).apply {
             contentDescription = "Help"
             viewIdResourceName = "$CAMAPS:id/2131296901"
@@ -529,18 +529,51 @@ class CamapsShortcutsTest {
         assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(help).performedActions)
         assertTrue(CamapsShortcuts.pending != null)
 
+        // Stale "Delivered X U of insulin." popup appears first and is dismissed.
+        val dismissDelivered = node(clickable = true).apply {
+            contentDescription = "Acknowledge and dismiss"
+            viewIdResourceName = "$CAMAPS:id/2131296587"
+        }
+        val staleDelivered = node(
+            null, null, false, false,
+            node(text = "Information"),
+            dismissDelivered,
+            node(text = "Delivered 1.9 U of insulin."),
+        )
+        showing(staleDelivered)
+        service.onAccessibilityEvent(event())
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(dismissDelivered).performedActions)
+        assertTrue(CamapsShortcuts.pending != null)
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // Pump Info dialog appears: snapshot is captured and its Acknowledge and dismiss button is tapped.
+        val dismissInfo = node(clickable = true).apply {
+            contentDescription = "Acknowledge and dismiss"
+            viewIdResourceName = "$CAMAPS:id/2131296587"
+        }
         val infoDialog = node(
             null, null, false, false,
             node(text = "Information"),
+            dismissInfo,
             node(text = "Active insulin: 1.65 U"),
             node(text = "Insulin infusion rate: 1.95 U/h"),
             node(text = "Pump reservoir: 126 U"),
         )
         showing(infoDialog)
         service.onAccessibilityEvent(event())
-        assertNull(CamapsShortcuts.pending)
         assertEquals(1.65, app.repository.state.value.pumpInfo?.activeInsulinUnits)
         assertEquals(126, app.repository.state.value.pumpInfo?.reservoirUnits)
-        assertEquals(TreatActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(dismissInfo).performedActions)
+        assertTrue(CamapsShortcuts.pending != null)
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // Once the info panel closes and Home is back, Rangemo returns to Treat without stacking.
+        showing(home)
+        service.onAccessibilityEvent(event())
+        assertNull(CamapsShortcuts.pending)
+        val returned = shadowOf(app).nextStartedActivity
+        assertEquals(TreatActivity::class.java.name, returned?.component?.className)
+        assertTrue((returned!!.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertTrue((returned.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
     }
 }
