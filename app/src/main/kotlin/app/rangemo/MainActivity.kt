@@ -397,7 +397,11 @@ class MainActivity : ComponentActivity() {
                     onReportBug = { Thread { BugReport.share(this) }.start() },
                     onShowDisclaimer = { screen = Screen.DISCLAIMER },
                     onOpenAppInfo = ::openAppInfo,
-                    onGetLatest = ::openLatestRelease,
+                    onGetLatest = if (updateChecker.alwaysShowMenuItem || updateAvailable) {
+                        { updateChecker.openUpdate(this) }
+                    } else {
+                        null
+                    },
                     updateAvailable = updateAvailable,
                     onKnownIssues = ::openKnownIssues,
                     shortcutsOn = shortcutsOn,
@@ -514,15 +518,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /**
-     * The newest build: in debug builds, the debug APK itself, which the browser
-     * downloads to install over this one; in release builds, the releases list.
-     */
-    private fun openLatestRelease() {
-        RangemoLog.event("ui: opening the latest release")
-        launch("the download page", Intent(Intent.ACTION_VIEW, android.net.Uri.parse(LATEST_RELEASE_URL)))
-    }
-
     /** "Not now" on the CamAPS FX shortcuts card: don't suggest it again (Settings still has it). */
     private fun dismissShortcutsSuggestion() {
         RangemoLog.event("ui: CamAPS FX shortcuts suggestion dismissed")
@@ -585,7 +580,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SCREEN = "app.rangemo.screen"
-        const val LATEST_RELEASE_URL = BuildConfig.LATEST_DOWNLOAD_URL
         const val KNOWN_ISSUES_URL = "https://github.com/mikelward/rangemo/issues"
         const val SOURCE_URL = "https://github.com/mikelward/rangemo"
         /** docs/PRIVACY.md on GitHub, the privacy policy the Play listing links to too. */

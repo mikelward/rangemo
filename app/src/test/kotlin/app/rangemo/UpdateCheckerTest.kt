@@ -221,4 +221,41 @@ class UpdateCheckerTest {
             scope.cancel()
         }
     }
+
+    @Test fun `MainActivity hides Get latest version when alwaysShowMenuItem is false until an update is available`() {
+        Disclaimer.accept(app)
+        val opened = AtomicInteger()
+        var location: String? = "https://github.com/mikelward/rangemo/releases/tag/v100"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        app.testUpdateChecker = object : UpdateChecker(
+            scope = scope,
+            currentVersionCode = 100,
+            fetchLocation = { location },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) {
+            override val alwaysShowMenuItem: Boolean get() = false
+            override fun openUpdate(activity: android.app.Activity) {
+                opened.incrementAndGet()
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.onNodeWithText("Get latest version").assertDoesNotExist()
+                compose.onNodeWithText("Settings").assertIsDisplayed()
+
+                location = "https://github.com/mikelward/rangemo/releases/tag/v101"
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription("More options, update available").performClick()
+                compose.onNodeWithContentDescription("Update available").assertIsDisplayed()
+                compose.onNodeWithText("Get latest version").performClick()
+                assertEquals(1, opened.get())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 }

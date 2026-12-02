@@ -88,8 +88,8 @@ open class RangemoApp : Application() {
         notifier: StatusNotifier,
     ): FollowerSyncManager = FollowerSyncManager(this, store, repository, notifier)
 
-    /** Checks GitHub Releases for a newer build on open (debug builds only; SPEC.md §5). */
-    protected open fun createUpdateChecker(): UpdateChecker = UpdateChecker(appScope)
+    /** Checks for a newer build on open (GitHub Releases in debug, Google Play in play; offline in release; SPEC.md §5). */
+    protected open fun createUpdateChecker(): UpdateChecker = UpdateChecker(this, appScope)
 
     /**
      * Logcat plus the persisted file, before anything else runs, so a crash

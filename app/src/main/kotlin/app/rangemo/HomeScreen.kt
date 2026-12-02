@@ -108,7 +108,7 @@ fun HomeScreen(
     onReportBug: () -> Unit = {},
     onShowDisclaimer: () -> Unit = {},
     onOpenAppInfo: () -> Unit = {},
-    onGetLatest: () -> Unit = {},
+    onGetLatest: (() -> Unit)? = {},
     updateAvailable: Boolean = false,
     onKnownIssues: () -> Unit = {},
     shortcutsOn: Boolean = false,
@@ -828,7 +828,7 @@ private fun Reading(state: GlucoseState, now: Long, stale: Boolean) {
 private fun TopBar(
     onWeeklyReport: () -> Unit,
     onEventHistory: () -> Unit,
-    onGetLatest: () -> Unit,
+    onGetLatest: (() -> Unit)?,
     onKnownIssues: () -> Unit,
     onReportBug: () -> Unit,
     onShowDisclaimer: () -> Unit,
@@ -856,20 +856,22 @@ private fun TopBar(
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     DropdownMenuItem(text = { Text("Weekly report") }, onClick = { open = false; onWeeklyReport() })
                     DropdownMenuItem(text = { Text("Event history") }, onClick = { open = false; onEventHistory() })
-                    DropdownMenuItem(
-                        text = { Text("Get latest version") },
-                        trailingIcon = if (updateAvailable) {
-                            {
-                                Badge(
-                                    containerColor = LowColor,
-                                    modifier = Modifier.semantics { contentDescription = "Update available" },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = { open = false; onGetLatest() },
-                    )
+                    if (onGetLatest != null) {
+                        DropdownMenuItem(
+                            text = { Text("Get latest version") },
+                            trailingIcon = if (updateAvailable) {
+                                {
+                                    Badge(
+                                        containerColor = LowColor,
+                                        modifier = Modifier.semantics { contentDescription = "Update available" },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = { open = false; onGetLatest() },
+                        )
+                    }
                     DropdownMenuItem(text = { Text("Known issues") }, onClick = { open = false; onKnownIssues() })
                     DropdownMenuItem(text = { Text("Report a bug") }, onClick = { open = false; onReportBug() })
                     DropdownMenuItem(text = { Text("Settings") }, onClick = { open = false; onSettings() })
