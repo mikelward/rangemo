@@ -131,5 +131,7 @@ class PumpInfoTest {
         val older = PumpInfo.parse(listOf("Active insulin: 1.00 U", "Bolus: 4.40 U 1 h 55 min ago"), capturedAt)!!
         assertEquals("2 h ago", older.effectiveLastBolusAgo(capturedAt + 5 * 60_000L))
         assertEquals("2 h 3 min ago", older.effectiveLastBolusAgo(capturedAt + 8 * 60_000L))
+        assertTrue(older.sameValuesAs(older.copy(capturedAt = capturedAt + 5_000L)))
+        assertFalse(older.sameValuesAs(older.copy(activeInsulinUnits = 1.25)))
     }
 }

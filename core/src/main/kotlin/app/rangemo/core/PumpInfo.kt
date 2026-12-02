@@ -33,6 +33,9 @@ data class PumpInfoSnapshot(
     fun isFresh(now: Long, staleMillis: Long = PumpInfo.STALE_MILLIS): Boolean =
         now - capturedAt in 0..staleMillis
 
+    /** True when all parsed pump values match [other], ignoring [capturedAt]. */
+    fun sameValuesAs(other: PumpInfoSnapshot): Boolean = copy(capturedAt = 0L) == other.copy(capturedAt = 0L)
+
     /** Pump connection age adjusted for time elapsed since [capturedAt]. */
     fun effectivePumpConnectMinutesAgo(now: Long): Int? {
         val base = pumpConnectMinutesAgo ?: return null

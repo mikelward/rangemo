@@ -176,12 +176,17 @@ class CamapsShortcutsService : AccessibilityService() {
                     }
                     CamapsGoal.ReadInfo -> {
                         CamapsShortcuts.forget(this, task)
-                        observePumpInfo(screen, now)
-                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        if (app.rangemo.core.PumpInfo.parse(CamapsTask.allTexts(screen), 0L) != null) {
+                            performGlobalAction(GLOBAL_ACTION_BACK)
+                        }
                         try {
                             startActivity(
                                 TreatActivity.intent(this, skipAutoReadInfo = true)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                                    .addFlags(
+                                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                            android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                                    ),
                             )
                         } catch (e: RuntimeException) {
                             RangemoLog.failure(e, "shortcuts: couldn't return to Treat after reading pump info")
@@ -261,7 +266,7 @@ object CamapsShortcuts {
     }
 
     fun start(goal: CamapsGoal, now: Long = System.currentTimeMillis()) {
-        RangemoLog.event("shortcuts: starting %s", goal)
+        RangemoLog.event("shortcuts: starting %s", RepeatGuard.key(goal))
         pending = CamapsTask(goal, now)
     }
 
@@ -275,7 +280,7 @@ object CamapsShortcuts {
         val prefs = prefs(context)
         val last = prefs.getLong(key, 0L).takeIf { it > 0 }
         if (!RepeatGuard.allows(last, now)) {
-            RangemoLog.event("shortcuts: not starting %s; the last ran %s ms ago", goal, now - last!!)
+            RangemoLog.event("shortcuts: not starting %s; the last ran %s ms ago", key, now - last!!)
             return false
         }
         prefs.edit().putLong(key, now).apply()

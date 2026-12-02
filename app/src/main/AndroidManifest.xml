@@ -147,9 +147,9 @@
             android:name=".TreatActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:showWhenLocked="true"
-            android:taskAffinity=""
+            android:taskAffinity="${applicationId}.treat"
             android:turnScreenOn="true" />
 
         <!-- OK on the urgent low, low, very high and high alarms (SPEC.md §4.8, §4.18). -->

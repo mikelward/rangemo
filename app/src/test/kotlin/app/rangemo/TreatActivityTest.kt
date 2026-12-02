@@ -51,6 +51,15 @@ class TreatActivityTest {
         assertEquals(StatusNotifier.ID_LOW, intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
     }
 
+    @Test fun `TreatActivity uses singleTask with a dedicated affinity so it replaces instead of stacking`() {
+        val pm = app.packageManager
+        val treatInfo = pm.getActivityInfo(ComponentName(app, TreatActivity::class.java), 0)
+        val mainInfo = pm.getActivityInfo(ComponentName(app, MainActivity::class.java), 0)
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK, treatInfo.launchMode)
+        assertTrue(!treatInfo.taskAffinity.isNullOrBlank())
+        assertTrue(treatInfo.taskAffinity != mainInfo.taskAffinity)
+    }
+
     @Test fun `Wait broadcast snoozes Urgent low, Low, Very high and Stuck high even when swipe snooze is off`() {
         app.repository.setSwipeSnoozeMinutes(0)
         UrgentLowAckReceiver().onReceive(

@@ -52,6 +52,19 @@ class PumpInfoUiTest {
         )
         repo1.onPumpInfoObserved(info)
         assertEquals(info, repo1.state.value.pumpInfo)
+        // Duplicate accessibility events with identical values within 30s do not overwrite or spam uploads.
+        val dupSoon = info.copy(capturedAt = now + 5_000L)
+        repo1.onPumpInfoObserved(dupSoon)
+        assertEquals(now, repo1.state.value.pumpInfo?.capturedAt)
+        // Changed values or snapshots >= 30s later are captured.
+        val changed = info.copy(capturedAt = now + 6_000L, activeInsulinUnits = 1.80)
+        repo1.onPumpInfoObserved(changed)
+        assertEquals(changed, repo1.state.value.pumpInfo)
+        val afterWindow = changed.copy(capturedAt = now + 40_000L)
+        repo1.onPumpInfoObserved(afterWindow)
+        assertEquals(afterWindow, repo1.state.value.pumpInfo)
+        // Restore original info for the follower snapshot check below.
+        val updatedInfo = afterWindow
 
         repo1.onSupplyChanged(setOf(SupplyKind.SITE))
         assertTrue(repo1.state.value.supplies.changedAt[SupplyKind.SITE] != null)
@@ -64,10 +77,10 @@ class PumpInfoUiTest {
             changedAt = mapOf(SupplyKind.SITE to now - 60_000L),
         )
         repo1.onFollowerSnapshot(
-            SharedSnapshot(seq = 1L, publishedAt = now, readings = emptyList(), pumpInfo = info, supplies = primarySupplies),
+            SharedSnapshot(seq = 1L, publishedAt = now, readings = emptyList(), pumpInfo = updatedInfo, supplies = primarySupplies),
             personName = "Jess",
         )
-        assertEquals(info, repo1.state.value.pumpInfo)
+        assertEquals(updatedInfo, repo1.state.value.pumpInfo)
         assertEquals(primarySupplies, repo1.state.value.supplies)
 
         // Editing followed person details (clearReadings = false) preserves followed supplies.

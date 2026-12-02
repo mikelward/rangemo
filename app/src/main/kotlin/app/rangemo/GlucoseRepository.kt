@@ -1845,6 +1845,7 @@ class GlucoseRepository(
         private const val KEY_KETONE_URGENT_MMOL = "ketone_urgent_mmol"
         private const val KEY_MEAL_PRESETS = "meal_presets"
         private const val KEY_AUTO_READ_PUMP_INFO_ON_TREAT = "auto_read_pump_info_on_treat"
+        private const val PUMP_INFO_DEDUP_MILLIS = 30_000L
         private const val SUPPLIES_PREFS = "supplies"
 
         private fun supplyKey(kind: app.rangemo.core.SupplyKind) = "changed_${kind.name.lowercase()}"
@@ -1914,6 +1915,7 @@ class GlucoseRepository(
         if (_state.value.followerMode) return
         val prev = _state.value.pumpInfo
         if (prev != null && info.capturedAt < prev.capturedAt) return
+        if (prev != null && info.sameValuesAs(prev) && info.capturedAt - prev.capturedAt < PUMP_INFO_DEDUP_MILLIS) return
         _state.update { it.copy(pumpInfo = info) }
         RangemoLog.event("pump info: captured snapshot")
         sharing?.publishNow(_state.value, "pump_info")
