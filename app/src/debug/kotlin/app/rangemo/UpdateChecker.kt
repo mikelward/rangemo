@@ -1,5 +1,11 @@
 package app.rangemo
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import app.rangemo.core.RangemoLog
 import app.rangemo.core.UpdateCheck
 import kotlinx.coroutines.CancellationException
@@ -26,8 +32,25 @@ open class UpdateChecker(
     private val fetchLocation: () -> String? = ::fetchLatestReleaseLocation,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    @Suppress("UNUSED_PARAMETER")
+    constructor(context: Context, scope: CoroutineScope) : this(scope)
+
     private val _updateAvailable = MutableStateFlow(false)
     open val updateAvailable: StateFlow<Boolean> = _updateAvailable.asStateFlow()
+
+    /** Debug builds always show "Get latest version" so testers can fetch the newest debug APK. */
+    open val alwaysShowMenuItem: Boolean get() = true
+
+    /** Opens the newest debug APK download URL in the browser. */
+    open fun openUpdate(activity: Activity) {
+        RangemoLog.event("ui: opening the latest release")
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.LATEST_DOWNLOAD_URL)))
+        } catch (e: ActivityNotFoundException) {
+            RangemoLog.failure(e, "update: couldn't open the download page")
+            Toast.makeText(activity, "Couldn't open the download page.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val lock = Any()
     private var inFlight: Job? = null

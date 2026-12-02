@@ -107,7 +107,7 @@ Rangemo has no server of its own, and in the Play build nothing it sends counts:
 |---|---|---|
 | Follower sharing to the user's relay | No | End-to-end encrypted (AES-256-GCM) to a relay the user runs; neither the relay nor the developer can read it. Play exempts data "unreadable by you or anyone other than the sender and recipient". |
 | Bug reports, weekly reports, CSV exports | No | Only when the user shares them, to an app they pick: user-initiated sharing. |
-| The update check | No | Debug builds only; the Play build has none. |
+| The update check | No | Debug builds check GitHub Releases; Play builds use Google Play's built-in In-App Updates API (`AppUpdateManager`), which queries the local Play Store app and collects no user data. |
 
 **Overview answers**
 

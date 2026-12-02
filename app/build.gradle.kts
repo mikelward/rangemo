@@ -88,7 +88,6 @@ android {
             manifestPlaceholders["appLabel"] = "Rangemo Debug"
         }
         release {
-            buildConfigField("String", "LATEST_DOWNLOAD_URL", "\"https://github.com/mikelward/rangemo/releases\"")
             manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appLabel"] = "@string/app_name"
             isMinifyEnabled = true
@@ -100,17 +99,11 @@ android {
         // permissions it needs, as Play allows background location only for an app's core
         // feature (docs/play-store/README.md). src/play/AndroidManifest.xml removes them;
         // :app:verifyPlayManifest checks the merged manifest. ./gradlew :app:bundlePlay builds it.
+        // src/play/kotlin provides Play In-App Updates instead of the offline release stub.
         create("play") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             buildConfigField("boolean", "RESTAURANT_ARRIVAL", "false")
-        }
-    }
-
-    // The play build type is the release with a smaller manifest, so it shares release's code.
-    sourceSets {
-        getByName("play") {
-            kotlin.directories += "src/release/kotlin"
         }
     }
 
@@ -158,6 +151,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime)
+    "playImplementation"(libs.play.app.update)
     implementation(libs.play.services.location)
     constraints {
         implementation(libs.androidx.fragment) {

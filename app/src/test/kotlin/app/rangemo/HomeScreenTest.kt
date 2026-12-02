@@ -177,6 +177,23 @@ class HomeScreenTest {
         assertEquals(1, latestAsked)
     }
 
+    @Test fun `Get latest version is hidden when onGetLatest is null`() {
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                HomeScreen(
+                    Samples.rising(), true, true, {}, {}, {}, {},
+                    onGetLatest = null,
+                    updateAvailable = false,
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Get latest version").assertDoesNotExist()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
     private fun settings(shortcuts: Boolean = false) = compose.setContent {
         RangemoTheme(dark = false) {
             SettingsScreen(
