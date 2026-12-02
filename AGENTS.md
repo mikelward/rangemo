@@ -1,7 +1,7 @@
 ---
 trigger: always_on
 alwaysApply: true
-last_modified: 2026-11-30
+last_modified: 2026-12-02
 ---
 
 # Rangemo
@@ -28,8 +28,10 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
 ### Talking to the user
 
 - **Questions**. One at a time; wait for the answer.
-- **Messages**. Send one only for a question, a blocker, something to act on, or a change
-  of plan. No progress reports or narrating events.
+- **Messages**. Before starting a multi-step change or making a non-obvious decision,
+  output a 1–2 sentence alignment note (what you're about to do and why) before running
+  tools — no blow-by-blow narration. Otherwise message only for a question, a blocker,
+  something to act on, or a change of plan.
 - **Claude Code**. It reliably shows only a turn's last message; put everything there.
 - **Replies**. Short, key point first, ending with open PR links and any pending
   question.
