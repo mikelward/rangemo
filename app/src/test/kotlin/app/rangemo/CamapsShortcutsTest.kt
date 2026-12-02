@@ -507,4 +507,40 @@ class CamapsShortcutsTest {
         assertEquals(3.6, delivered?.bolusUnits)
         assertEquals(EventSource.CAMAPS, delivered?.source)
     }
+
+    @Test fun `ReadInfo taps CamAPS FX v1_4 Help (i) button, captures pump info, and returns to Treat`() {
+        val help = node(clickable = true).apply {
+            contentDescription = "Help"
+            viewIdResourceName = "$CAMAPS:id/2131296901"
+        }
+        val home = node(
+            null, null, false, false,
+            help,
+            node(text = "7.9"),
+            node(text = "mmol/L"),
+            node(text = "Boost", clickable = true),
+            node(text = "Ease-off", clickable = true),
+            node(text = "Auto mode"),
+            node(text = "On"),
+        )
+        showing(home)
+        CamapsShortcuts.start(CamapsGoal.ReadInfo)
+        service.onAccessibilityEvent(event())
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(help).performedActions)
+        assertTrue(CamapsShortcuts.pending != null)
+
+        val infoDialog = node(
+            null, null, false, false,
+            node(text = "Information"),
+            node(text = "Active insulin: 1.65 U"),
+            node(text = "Insulin infusion rate: 1.95 U/h"),
+            node(text = "Pump reservoir: 126 U"),
+        )
+        showing(infoDialog)
+        service.onAccessibilityEvent(event())
+        assertNull(CamapsShortcuts.pending)
+        assertEquals(1.65, app.repository.state.value.pumpInfo?.activeInsulinUnits)
+        assertEquals(126, app.repository.state.value.pumpInfo?.reservoirUnits)
+        assertEquals(TreatActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
+    }
 }

@@ -69,7 +69,9 @@ sealed interface CamapsGoal {
     data class Meal(val grams: Int) : CamapsGoal
 
     /** Open the meal entry, for the user to type the grams (the Other button). */
-    data object MealEntry : CamapsGoal
+    data object MealEntry : CamapsGoal {
+        override fun toString(): String = "MealEntry"
+    }
 
     /** Open CamAPS FX's Add meal → [kind] entry, optionally prefilling [grams] (prefill only). */
     data class AddMeal(val kind: AddMealKind, val grams: Int? = null) : CamapsGoal
@@ -78,7 +80,9 @@ sealed interface CamapsGoal {
     data class Mode(val name: String) : CamapsGoal
 
     /** Open CamAPS FX's Information (`i`) dialog to read IOB, basal rate, reservoir, and battery (read-only). */
-    data object ReadInfo : CamapsGoal
+    data object ReadInfo : CamapsGoal {
+        override fun toString(): String = "ReadInfo"
+    }
 
     companion object {
         val BOOST = Mode("Boost")
@@ -192,6 +196,9 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         if (PumpInfo.parse(allTexts(screen), 0L) != null) {
             finished = true
             return CamapsStep.Done("pump info read")
+        }
+        if (!hasField(screen) && !isHomeScreen(screen)) {
+            homeTab(screen)?.let { return tapOnce(listOf(it)) }
         }
         infoButton(screen)?.let { return tapOnce(listOf(it)) }
         if (!hasField(screen)) {
@@ -426,8 +433,10 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
         }
 
         /** The home tab, either as CamAPS FX's labeled "Home" tab next to Bolus/Calibration or unlabeled tab 1 of 3. */
-        fun homeTab(screen: ScreenNode): Pair<List<Int>, String>? {
-            tab(screen, 0)?.let { return it }
+        fun homeTab(screen: ScreenNode): Pair<List<Int>, String>? =
+            tab(screen, 0) ?: labeledHomeTab(screen)
+
+        private fun labeledHomeTab(screen: ScreenNode): Pair<List<Int>, String>? {
             var found: Pair<List<Int>, String>? = null
             walk(screen, emptyList(), null) { node, path, parent ->
                 if (found != null || !node.clickable || node.editable || parent == null) return@walk
@@ -442,12 +451,28 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             return found
         }
 
+        private fun isHomeScreen(screen: ScreenNode): Boolean =
+            !hasField(screen) && labeledHomeTab(screen) == null && hasAutoMode(screen)
+
+        private fun hasAutoMode(screen: ScreenNode): Boolean {
+            var found = false
+            walk(screen, emptyList(), null) { node, _, _ ->
+                if (!found && !node.clickable && !node.editable) {
+                    val text = listOfNotNull(node.text, node.description).joinToString(" ").trim()
+                    if (AUTO_MODE.containsMatchIn(text)) found = true
+                }
+            }
+            return found
+        }
+
         private val HOME_TAB = Regex("""^\s*home\s*$""", RegexOption.IGNORE_CASE)
         private val SIBLING_TAB = Regex("""bolus|calibration""", RegexOption.IGNORE_CASE)
+        private val AUTO_MODE = Regex("""^\s*auto\s*mode\b""", RegexOption.IGNORE_CASE)
         private val ADD_MEAL = Regex("""^\s*add\s*meal\s*$""", RegexOption.IGNORE_CASE)
-        private val DRAWER = Regex("""open\s*navigation\s*drawer|navigation\s*drawer|main\s*menu|\bmenu\b""", RegexOption.IGNORE_CASE)
+        private val DRAWER = Regex("""open\s*navigation\s*drawer|navigation\s*drawer|open\s*options|main\s*menu|\bmenu\b""", RegexOption.IGNORE_CASE)
         private val DRAWER_EXCLUDE = Regex("""back|navigate\s*up|close|cancel""", RegexOption.IGNORE_CASE)
         private val INFO_BUTTON = Regex("""\binfo(rmation)?\b|ic_info|btn_info""", RegexOption.IGNORE_CASE)
+        private val HELP_INFO_BUTTON = Regex("""^\s*help\s*$""", RegexOption.IGNORE_CASE)
 
         /** Clickable non-editable views whose text matches [pattern] and isn't forbidden by [NEVER]/[DOSED]. */
         fun matchingClickable(screen: ScreenNode, pattern: Regex): List<Pair<List<Int>, String>> {
@@ -462,23 +487,36 @@ class CamapsTask(val goal: CamapsGoal, val startedAt: Long) {
             return found
         }
 
-        /** CamAPS FX home screen's `(i)` information icon button. */
+        /**
+         * CamAPS FX home screen's `(i)` information icon button.
+         *
+         * In CamAPS FX v1.4 (`1.4(195).101`), resource IDs are obfuscated to numbers
+         * and the `(i)` button carries contentDescription `"Help"` (just like the
+         * Bolus calculator's Help button), so `"Help"` is matched only on the Home screen.
+         */
         fun infoButton(screen: ScreenNode): Pair<List<Int>, String>? {
-            val found = mutableListOf<Pair<List<Int>, String>>()
+            val explicit = mutableListOf<Pair<List<Int>, String>>()
+            val homeHelp = mutableListOf<Pair<List<Int>, String>>()
+            val onHome = isHomeScreen(screen)
             walk(screen, emptyList(), null) { node, path, _ ->
                 if (!node.clickable || node.editable) return@walk
                 if (CONTROLS.containsMatchIn(node.className.orEmpty())) return@walk
+                val textLabel = texts(node).joinToString(" ").trim()
                 val label = (texts(node) + listOfNotNull(node.viewId?.substringAfter(":id/")))
                     .joinToString(" ").trim()
                 if (label.isEmpty() || NEVER.containsMatchIn(label) || DOSED.containsMatchIn(label)) return@walk
-                if (INFO_BUTTON.containsMatchIn(label)) found += path to label
+                if (INFO_BUTTON.containsMatchIn(label)) {
+                    explicit += path to label
+                } else if (onHome && HELP_INFO_BUTTON.matches(textLabel)) {
+                    homeHelp += path to label
+                }
             }
-            return found.singleOrNull()
+            return if (explicit.isNotEmpty()) explicit.singleOrNull() else homeHelp.singleOrNull()
         }
 
         /** Main menu / navigation drawer button when not inside a dialog. */
         fun drawerButton(screen: ScreenNode): Pair<List<Int>, String>? {
-            if (clickableLabels(screen).any { DISMISS.containsMatchIn(it) }) return null
+            if (clickableLabels(screen).any { DISMISS.containsMatchIn(it) } && !isHomeScreen(screen)) return null
             val found = mutableListOf<Pair<List<Int>, String>>()
             walk(screen, emptyList(), null) { node, path, _ ->
                 if (!node.clickable || node.editable) return@walk

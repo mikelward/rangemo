@@ -277,6 +277,83 @@ class CamapsTaskTest {
         assertEquals(CamapsStep.Done("pump info read"), task.next(infoDialog, 200))
         assertTrue(task.finished)
         assertEquals("read-info", RepeatGuard.key(CamapsGoal.ReadInfo))
+        assertEquals("ReadInfo", CamapsGoal.ReadInfo.toString())
+        assertEquals("MealEntry", CamapsGoal.MealEntry.toString())
+    }
+
+    @Test fun `ReadInfo taps CamAPS FX v1_4 Help (i) icon on home tab and navigates from Bolus tab first`() {
+        val realV14Home = screen(
+            ScreenNode(className = "ImageButton", description = "Open options", clickable = true),
+            label("CamAPS FX"),
+            ScreenNode(
+                className = "DrawerLayout",
+                viewId = "com.camdiab.fx_alert.mmoll:id/2131296713",
+                children = listOf(
+                    ScreenNode(
+                        children = listOf(
+                            realTabs(0),
+                            ScreenNode(
+                                className = "FrameLayout",
+                                viewId = "com.camdiab.fx_alert.mmoll:id/2131296565",
+                                children = listOf(
+                                    ScreenNode(className = "ImageView", description = "CGM data by Dexcom"),
+                                    ScreenNode(
+                                        className = "ImageButton",
+                                        description = "Help",
+                                        viewId = "com.camdiab.fx_alert.mmoll:id/2131296901",
+                                        clickable = true,
+                                    ),
+                                    label("7.9"),
+                                    label("mmol/L"),
+                                    ScreenNode(className = "ImageView", description = "Glucose stable. Glucose in range"),
+                                    ScreenNode(className = "ImageButton", description = "Target", clickable = true),
+                                    ScreenNode(className = "ImageButton", description = "Rotate screen", clickable = true),
+                                    ScreenNode(className = "View", clickable = true),
+                                    button("Boost"),
+                                    button("Ease-off"),
+                                    ScreenNode(className = "android.widget.Switch", clickable = true),
+                                    label("Auto mode"),
+                                    label("On"),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val infoDialog = screen(
+            label("Information"),
+            label("Active insulin: 1.65 U"),
+            label("Insulin infusion rate: 1.95 U/h"),
+        )
+
+        // From Home tab directly: taps the (i) ImageButton [Help] and finishes once pump info appears.
+        val fromHome = CamapsTask(CamapsGoal.ReadInfo, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 1, 1), "Help 2131296901"), fromHome.next(realV14Home, now = 0))
+        assertEquals(CamapsStep.Done("pump info read"), fromHome.next(infoDialog, now = 200))
+        assertTrue(fromHome.finished)
+
+        // From Bolus calculator tab (which also has an ImageButton [Help]): switches to Home tab first.
+        val fromBolus = CamapsTask(CamapsGoal.ReadInfo, startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 0, 0), "Home"), fromBolus.next(realMeal("---"), now = 0))
+        assertEquals(CamapsStep.Tap(listOf(2, 0, 1, 1), "Help 2131296901"), fromBolus.next(realV14Home, now = 100))
+        assertEquals(CamapsStep.Done("pump info read"), fromBolus.next(infoDialog, now = 200))
+
+        // Help on non-home screens or dialogs is never mistaken for the Home (i) button.
+        assertEquals(null, CamapsTask.infoButton(realMeal("---")))
+        assertEquals(null, CamapsTask.infoButton(screen(ScreenNode(description = "Help", clickable = true))))
+    }
+
+    @Test fun `AddMeal opens CamAPS FX v1_4 Open options drawer even while Boost is active`() {
+        val fromBoostHome = CamapsTask(CamapsGoal.AddMeal(AddMealKind.HYPO, 10), startedAt = 0)
+        assertEquals(CamapsStep.Tap(listOf(0), "Open options"), fromBoostHome.next(realHome, now = 100))
+
+        // On an actual dialog with Cancel (not the home screen), drawerButton still stays off.
+        val dialog = screen(
+            ScreenNode(className = "ImageButton", description = "Open options", clickable = true),
+            button("Cancel"),
+        )
+        assertEquals(null, CamapsTask.drawerButton(dialog))
     }
 
     @Test fun `Boost never taps a button that only mentions it, or on a form`() {
