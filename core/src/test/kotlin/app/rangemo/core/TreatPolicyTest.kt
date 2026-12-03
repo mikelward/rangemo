@@ -48,4 +48,14 @@ class TreatPolicyTest {
             TreatPolicy.focus(reading(6.2), trend(0.01, TrendArrow.FLAT), now = now),
         )
     }
+
+    @Test fun `waitTarget maps urgent low, low, very high, high, and returns null when stale or in range`() {
+        assertEquals(null, TreatPolicy.waitTarget(null, null, now = now))
+        assertEquals(null, TreatPolicy.waitTarget(reading(3.4, ageMin = 15), null, now = now))
+        assertEquals(null, TreatPolicy.waitTarget(reading(6.2), trend(0.0, TrendArrow.FLAT), now = now))
+        assertEquals(WaitTarget.URGENT_LOW, TreatPolicy.waitTarget(reading(2.9), null, now = now))
+        assertEquals(WaitTarget.LOW, TreatPolicy.waitTarget(reading(3.6), null, now = now))
+        assertEquals(WaitTarget.VERY_HIGH, TreatPolicy.waitTarget(reading(15.5), null, now = now))
+        assertEquals(WaitTarget.HIGH, TreatPolicy.waitTarget(reading(11.5), null, now = now))
+    }
 }

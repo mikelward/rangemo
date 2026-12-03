@@ -21,10 +21,11 @@ import org.robolectric.RobolectricTestRunner
 class TreatScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun `TreatScreen highlights Low and wires hypo, Ease-off, Boost, Changed site, Help and Back`() {
+    @Test fun `TreatScreen highlights Low and wires hypo, Ease-off, Boost, Changed site, Wait, Help and Back`() {
         val hypos = mutableListOf<Int?>()
         val modes = mutableListOf<CamapsGoal.Mode>()
         var siteChanges = 0
+        var waits = 0
         var helps = 0
         var backs = 0
 
@@ -37,6 +38,7 @@ class TreatScreenTest {
                     onOtherMeal = {},
                     onMode = { modes += it },
                     onSiteChanged = { siteChanges++ },
+                    onWait = { waits++ },
                     onHelp = { helps++ },
                     clock = { Samples.NOW },
                 )
@@ -54,12 +56,14 @@ class TreatScreenTest {
         assertEquals(0, siteChanges)
         compose.onNodeWithText("Change site").performScrollTo().performClick()
         compose.onNodeWithText("Changed").performClick()
+        compose.onNodeWithText("Wait").performScrollTo().performClick()
         compose.onNodeWithText("Help").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
 
         assertEquals(listOf(10, 15, null), hypos)
         assertEquals(listOf(CamapsGoal.EASE_OFF, CamapsGoal.BOOST), modes)
         assertEquals(1, siteChanges)
+        assertEquals(1, waits)
         assertEquals(1, helps)
         assertEquals(1, backs)
     }
