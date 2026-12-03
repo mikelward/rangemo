@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import app.rangemo.core.CamapsParser
 import app.rangemo.core.EventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -163,5 +164,35 @@ class TreatActivityTest {
             controller.get().intent.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0),
         )
         controller.pause().stop().destroy()
+    }
+
+    @Test fun `Wait is hidden when no alarm is active and reading is in range`() {
+        compose.onNodeWithText("Wait").assertDoesNotExist()
+    }
+
+    @Test fun `Wait snoozes low reading and finishes TreatActivity`() {
+        val dump = NotificationDump.of(app, camapsPost(app, "3.5", System.currentTimeMillis()))
+        app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+        compose.onNodeWithText("Wait").performScrollTo().performClick()
+        assertTrue(LowAck.snoozedAt(app) != null)
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test fun `Wait snoozes out-of-range high reading and finishes TreatActivity`() {
+        val dump = NotificationDump.of(app, camapsPost(app, "11.5", System.currentTimeMillis()))
+        app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
+        compose.onNodeWithText("Wait").performScrollTo().performClick()
+        assertTrue(HighAck.buttonSnoozedAt(app) != null)
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test fun `Wait snoozes escalated Urgent low if reading drops while Treat is open`() {
+        val lowDump = NotificationDump.of(app, camapsPost(app, "3.5", System.currentTimeMillis()))
+        app.repository.onCamapsNotification(lowDump, CamapsParser.parse(lowDump.viewTexts))
+        val urgentDump = NotificationDump.of(app, camapsPost(app, "2.7", System.currentTimeMillis()))
+        app.repository.onCamapsNotification(urgentDump, CamapsParser.parse(urgentDump.viewTexts))
+        compose.onNodeWithText("Wait").performScrollTo().performClick()
+        assertTrue(UrgentLowAck.snoozedAt(app) != null)
+        assertTrue(compose.activity.isFinishing)
     }
 }

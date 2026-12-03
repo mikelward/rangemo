@@ -3,6 +3,9 @@ package app.rangemo.core
 /** Which treatment group to highlight first on the Treat screen. */
 enum class TreatFocus { LOW, HIGH, NEUTRAL }
 
+/** Which primary glucose alarm Wait on the Treat screen should snooze when no alarm ID was passed. */
+enum class WaitTarget { URGENT_LOW, LOW, VERY_HIGH, HIGH }
+
 /**
  * Picks which treatment group to suggest first on the full-screen Treat dialog
  * from the latest fresh reading and trend. Pure logic in `:core`.
@@ -36,5 +39,23 @@ object TreatPolicy {
             (trend != null && trend.arrow.isRising && latest.mmol + trend.mmolPerMinute * 15 > highConfig.stuckHighMmol)
         if (isHigh) return TreatFocus.HIGH
         return TreatFocus.NEUTRAL
+    }
+
+    fun waitTarget(
+        latest: Reading?,
+        trend: Trend?,
+        lowConfig: LowAlertConfig = LowAlertConfig(),
+        highConfig: HighAlertConfig = HighAlertConfig(),
+        now: Long = latest?.timeMillis ?: 0L,
+        staleMillis: Long = DEFAULT_STALE_MILLIS,
+    ): WaitTarget? {
+        if (latest == null || now - latest.timeMillis !in 0 until staleMillis) return null
+        return when {
+            UrgentLow.isUrgent(latest, trend, lowConfig) -> WaitTarget.URGENT_LOW
+            latest.belowThreshold(lowConfig.lowMmol) -> WaitTarget.LOW
+            VeryHigh.isVeryHigh(latest, highConfig) -> WaitTarget.VERY_HIGH
+            latest.aboveThreshold(highConfig.stuckHighMmol) -> WaitTarget.HIGH
+            else -> null
+        }
     }
 }

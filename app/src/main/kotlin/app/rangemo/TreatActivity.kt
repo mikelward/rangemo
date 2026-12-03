@@ -21,6 +21,8 @@ import app.rangemo.core.AddMealKind
 import app.rangemo.core.CamapsGoal
 import app.rangemo.core.CorrectiveActionKind
 import app.rangemo.core.RangemoLog
+import app.rangemo.core.TreatPolicy
+import app.rangemo.core.WaitTarget
 
 /**
  * Full-screen treatment picker that also works over the lock screen
@@ -31,6 +33,7 @@ import app.rangemo.core.RangemoLog
  */
 class TreatActivity : ComponentActivity() {
     private var cancelId by mutableIntStateOf(0)
+    private var silencedAlarmId by mutableIntStateOf(0)
     private var showingShortcutsDialog by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,10 +43,13 @@ class TreatActivity : ComponentActivity() {
         enableEdgeToEdge()
         cancelId = savedInstanceState?.getInt(EXTRA_CANCEL_NOTIFICATION, 0)?.takeIf { it != 0 }
             ?: intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
-        silenceActiveAlerts(cancelId)
+        val restoredSilenced = savedInstanceState?.getInt(STATE_SILENCED_ALARM, 0) ?: 0
+        val newlySilenced = silenceActiveAlerts(cancelId)
+        silencedAlarmId = newlySilenced.takeIf { it != 0 } ?: restoredSilenced
         maybeAutoReadPumpInfo(intent)
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
+            val waitAlarmId = waitAlarmId(state, cancelId, silencedAlarmId)
             RangemoTheme {
                 if (showingShortcutsDialog) {
                     ShortcutsDialog(
@@ -147,6 +153,15 @@ class TreatActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onWait = if (waitAlarmId != 0) {
+                        {
+                            val said = repository.onAlertWait(waitAlarmId)
+                            if (said.isNotEmpty()) Toast.makeText(this, said, Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                    } else {
+                        null
+                    },
                     onHelp = {
                         RangemoLog.event("treat: Help tapped")
                         repository.recordHelpRequested()
@@ -173,34 +188,68 @@ class TreatActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(EXTRA_CANCEL_NOTIFICATION, cancelId)
+        outState.putInt(STATE_SILENCED_ALARM, silencedAlarmId)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val newCancelId = intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION, 0)
-        if (newCancelId != 0 || !intent.getBooleanExtra(EXTRA_SKIP_AUTO_READ_INFO, false)) {
+        val returningFromInfo = newCancelId == 0 && intent.getBooleanExtra(EXTRA_SKIP_AUTO_READ_INFO, false)
+        if (!returningFromInfo) {
             cancelId = newCancelId
         } else if (cancelId != 0) {
             intent.putExtra(EXTRA_CANCEL_NOTIFICATION, cancelId)
         }
         setIntent(intent)
-        silenceActiveAlerts(cancelId)
+        val newlySilenced = silenceActiveAlerts(cancelId)
+        silencedAlarmId = when {
+            newlySilenced != 0 -> newlySilenced
+            returningFromInfo -> silencedAlarmId
+            else -> 0
+        }
         maybeAutoReadPumpInfo(intent)
     }
 
     /**
      * Stops any ringing primary alert sound immediately when the user opens Treat,
      * without recording a long snooze until they actually pick a treatment action.
+     * Returns the first waitable alarm ID cancelled (or [id] if waitable), or 0.
      */
-    private fun silenceActiveAlerts(id: Int) {
+    private fun silenceActiveAlerts(id: Int): Int {
         val notifier = StatusNotifier(this)
         if (id != 0) notifier.cancel(id)
         val active = getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty()
+        var waitable = if (id in WAITABLE_ALARM_IDS) id else 0
         PRIMARY_ALARM_IDS.forEach { alarmId ->
             if (alarmId != id && active.any { it.id == alarmId }) {
                 notifier.cancel(alarmId)
+                if (waitable == 0 && alarmId in WAITABLE_ALARM_IDS) waitable = alarmId
             }
         }
+        return waitable
+    }
+
+    private fun waitAlarmId(state: GlucoseState, cancelId: Int, silencedAlarmId: Int): Int {
+        if (state.followerMode) return 0
+        val live = when (
+            TreatPolicy.waitTarget(
+                latest = state.latest,
+                trend = state.trend,
+                lowConfig = state.lowConfig,
+                highConfig = state.highConfig,
+                now = System.currentTimeMillis(),
+            )
+        ) {
+            WaitTarget.URGENT_LOW -> StatusNotifier.ID_URGENT
+            WaitTarget.LOW -> StatusNotifier.ID_LOW
+            WaitTarget.VERY_HIGH -> StatusNotifier.ID_VERY_HIGH
+            WaitTarget.HIGH -> StatusNotifier.ID_HIGH
+            null -> 0
+        }
+        if (live != 0) return live
+        if (cancelId in WAITABLE_ALARM_IDS) return cancelId
+        if (silencedAlarmId in WAITABLE_ALARM_IDS) return silencedAlarmId
+        return 0
     }
 
     private fun maybeAutoReadPumpInfo(intent: Intent) {
@@ -245,12 +294,15 @@ class TreatActivity : ComponentActivity() {
     companion object {
         const val EXTRA_CANCEL_NOTIFICATION = "app.rangemo.cancel_notification"
         const val EXTRA_SKIP_AUTO_READ_INFO = "app.rangemo.skip_auto_read_info"
+        private const val STATE_SILENCED_ALARM = "app.rangemo.silenced_alarm"
         private const val AUTO_READ_FRESH_MILLIS = 2 * 60_000L
-        private val PRIMARY_ALARM_IDS = listOf(
+        private val WAITABLE_ALARM_IDS = listOf(
             StatusNotifier.ID_URGENT,
             StatusNotifier.ID_VERY_HIGH,
             StatusNotifier.ID_LOW,
             StatusNotifier.ID_HIGH,
+        )
+        private val PRIMARY_ALARM_IDS = WAITABLE_ALARM_IDS + listOf(
             StatusNotifier.ID_URGENT_TEST,
             StatusNotifier.ID_VERY_HIGH_TEST,
             StatusNotifier.ID_LOW_TEST,

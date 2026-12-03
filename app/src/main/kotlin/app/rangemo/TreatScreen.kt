@@ -80,6 +80,7 @@ fun TreatScreen(
     onSupplyChanged: (Set<SupplyKind>) -> Unit = { if (SupplyKind.SITE in it) onSiteChanged() },
     onKetones: (Double) -> Unit = {},
     onReadPumpInfo: () -> Unit = {},
+    onWait: (() -> Unit)? = null,
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
@@ -180,12 +181,33 @@ fun TreatScreen(
                     onSupplyChanged = onSupplyChanged,
                 )
 
-                OutlinedButton(
-                    onClick = onHelp,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
-                ) {
-                    Text("Help", maxLines = 1, softWrap = false)
+                if (onWait != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onWait,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Wait", maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = onHelp,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
+                        ) {
+                            Text("Help", maxLines = 1, softWrap = false)
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onHelp,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LowColor),
+                    ) {
+                        Text("Help", maxLines = 1, softWrap = false)
+                    }
                 }
 
                 Text(

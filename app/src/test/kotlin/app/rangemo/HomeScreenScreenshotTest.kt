@@ -51,13 +51,13 @@ class HomeScreenScreenshotTest {
     }
     @Test fun low() = both("home-low") { home(Samples.low()) }
     @Test fun treatLow() = both("treat-low") {
-        { TreatScreen(Samples.low(), onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, clock = { Samples.NOW }, ticking = false) }
+        { TreatScreen(Samples.low(), onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, onWait = {}, clock = { Samples.NOW }, ticking = false) }
     }
     @Test fun treatHigh() = both("treat-high") {
         {
             TreatScreen(
                 Samples.rising().copy(readings = listOf(app.rangemo.core.Reading(Samples.NOW - MINUTE, 12.6))),
-                onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, clock = { Samples.NOW }, ticking = false,
+                onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, onWait = {}, clock = { Samples.NOW }, ticking = false,
             )
         }
     }
