@@ -579,22 +579,21 @@ stretches without opening Rangemo:
 - **Stuck high**: continuously above the configured threshold (default > 11.1 mmol/L /
   200 mg/dL, configurable from 8.0 to 15.0 in 0.5 mmol/L steps) for at least the configured
   duration (default 60 min; 30, 45, 60, 90 or 120 min) without a gap over 15 minutes, when
-  not visibly falling and not Very high. An alarm like the others (the maintainer's call:
-  it's urgent too): loops (§4.8) on its own "High" channel until acted on or swiped, a
-  bundled three-note high chime (`G5 · G5 · G5`) on the alarm stream with the alarm category
-  and bypass-DND request. (It used to play once with notification usage, obeying Do Not
-  Disturb; the channel was replaced, as a channel's audio can't change.) Up to the configured
-  Help-only threshold (default 120 min / 2 h; 60, 90, 120, 150, 180 or 240 min), the actions
-  are **Boost** (or **Bolus** when Boost is already active), **Treated** (snoozes without
-  opening CamAPS FX and clears unanswered Stuck high alerts for followers), and **Snooze 60
-  min** (snoozes Stuck high for 60 minutes without opening CamAPS FX or recording a site
-  change, and clears unanswered Stuck high alerts for followers); past that threshold
-  (`> helpAfterMinutes`), all three buttons switch to **Help** (§4.8). Starting or extending
-  Boost directly in CamAPS FX quiets Stuck high for the configured high snooze and swiping it
-  away snoozes only Stuck high for the configured Swipe to snooze duration (when not Off),
-  both without blocking Very high if glucose climbs past the Very high threshold; ignored, it
-  repeats every configured high snooze interval and quietly updates its text on intermediate
-  readings. Recovery to or below the Stuck high threshold clears the snooze.
+  not visibly falling and not Very high. Uses its own "High" channel (a bundled three-note
+  high chime `G5 · G5 · G5` on the alarm stream with the alarm category and bypass-DND
+  request). For the first 3 hours (`< 180 min`), it chimes once and stays dismissible (not
+  ongoing and not looping, even when Swipe to snooze is Off); once high has persisted for
+  3 hours or more (`>= 180 min`), it becomes a persistent, looping alarm (§4.8) until acted
+  on or swiped. Up to the configured Help-only threshold (default 120 min / 2 h; 60, 90, 120,
+  150, 180 or 240 min), the actions are **Treat** and **Wait** (snoozes Stuck high for 60
+  minutes without opening CamAPS FX or recording a site change, and clears unanswered Stuck
+  high alerts for followers); past that threshold (`> helpAfterMinutes`), all three buttons
+  switch to **Help** (§4.8). Starting or extending Boost directly in CamAPS FX quiets Stuck
+  high for the configured high snooze and swiping it away snoozes only Stuck high for the
+  configured Swipe to snooze duration (when not Off), both without blocking Very high if
+  glucose climbs past the Very high threshold; ignored, it repeats every configured high
+  snooze interval and quietly updates its text on intermediate readings. Recovery to or
+  below the Stuck high threshold clears the snooze.
 - **When Boost is already active**: if Very high or Stuck high alerts while a Boost
   countdown is running (§4.6), the notification notes the Boost end time (e.g. "Boost is on
   until 15:30 — still very high. Check your site and ketones.") and offers **Bolus**

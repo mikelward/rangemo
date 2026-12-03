@@ -7,7 +7,11 @@ import app.rangemo.core.CamapsParser
 import app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES
 import app.rangemo.core.EscalationTier
 import app.rangemo.core.FollowerEscalationPolicy
+import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.HighAlertConfig
+import app.rangemo.core.Reading
+import app.rangemo.core.Trend
+import app.rangemo.core.TrendArrow
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,14 +77,13 @@ class SwipeSnoozeTest {
         post("12.2", 0)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         assertNotNull(app.posted(StatusNotifier.ID_HIGH))
-        assertEquals(1, repeatAlarms(StatusNotifier.ID_HIGH).size)
+        // Below 3 hours, Stuck high chimes once without arming looping repeats.
+        assertTrue(repeatAlarms(StatusNotifier.ID_HIGH).isEmpty())
 
-        // Swiping cancels the notification, stops repeats/sound, and schedules a 3-min wake-up.
+        // Swiping cancels the notification and schedules a 3-min wake-up.
         now += 15_000L
         repo.onAlertSwiped(StatusNotifier.ID_HIGH)
         assertNull(app.posted(StatusNotifier.ID_HIGH))
-        assertTrue(repeatAlarms(StatusNotifier.ID_HIGH).isEmpty())
-        assertEquals(AlarmSoundService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
         val scheduled = swipeAlarms(StatusNotifier.ID_HIGH).single()
         assertNotNull(scheduled.alarmClockInfo)
         assertEquals(now + 3 * MINUTE, scheduled.triggerAtTime)
@@ -95,6 +98,39 @@ class SwipeSnoozeTest {
         assertNotNull(app.posted(StatusNotifier.ID_HIGH))
         assertNull(HighAck.snoozedAt(app))
         assertEquals(1, HighAck.episodeStep(app))
+
+        // Once high persists to 3 hours, Stuck high loops and arms repeats.
+        for (i in 1..12) post("12.3", 10 * MINUTE)
+        assertNotNull(app.posted(StatusNotifier.ID_HIGH))
+        assertEquals(1, repeatAlarms(StatusNotifier.ID_HIGH).size)
+
+        // Redrawing below 3 hours (e.g. after raising threshold) cancels pending repeats and stops looping sound.
+        StatusNotifier(app, clock = { now }).showHigh(
+            Reading(now, 12.3),
+            Trend(0.0, TrendArrow.FLAT),
+            GlucoseUnit.MMOL,
+            10.0,
+            highMinutes = 60L,
+            quiet = true,
+        )
+        assertTrue(repeatAlarms(StatusNotifier.ID_HIGH).isEmpty())
+        assertEquals(AlarmSoundService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
+
+        // Re-post at 3 hours so swiping stops repeats and looping sound too.
+        StatusNotifier(app, clock = { now }).showHigh(
+            Reading(now, 12.3),
+            Trend(0.0, TrendArrow.FLAT),
+            GlucoseUnit.MMOL,
+            10.0,
+            highMinutes = 180L,
+            quiet = false,
+        )
+        assertEquals(1, repeatAlarms(StatusNotifier.ID_HIGH).size)
+        now += 15_000L
+        repo.onAlertSwiped(StatusNotifier.ID_HIGH)
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        assertTrue(repeatAlarms(StatusNotifier.ID_HIGH).isEmpty())
+        assertEquals(AlarmSoundService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
     }
 
     @Test fun `3-min swipe snooze works across Urgent low, Low, and Very high`() {

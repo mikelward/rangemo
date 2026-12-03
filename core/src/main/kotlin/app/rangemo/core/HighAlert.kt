@@ -121,6 +121,11 @@ object HighAlert {
     const val SNOOZE_MILLIS = HighAlertConfig.DEFAULT_SNOOZE_MINUTES * 60_000L
     const val BUTTON_SNOOZE_MINUTES = 60
     const val BUTTON_SNOOZE_MILLIS = BUTTON_SNOOZE_MINUTES * 60_000L
+    /** Stuck high chimes once and stays dismissible until it has persisted this long (3 hours), then loops. */
+    const val LOOP_AFTER_MINUTES = 180
+
+    /** True once a stuck-high episode has lasted long enough to become a persistent/looping alarm. */
+    fun shouldLoop(highMinutes: Long): Boolean = highMinutes >= LOOP_AFTER_MINUTES
 
     /** True once a stuck-high episode has lasted longer than [HighAlertConfig.helpAfterMinutes] (SPEC.md §4.18). */
     fun isHelpOnly(highMinutes: Long, config: HighAlertConfig = HighAlertConfig()): Boolean =

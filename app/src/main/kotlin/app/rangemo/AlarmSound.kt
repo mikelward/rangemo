@@ -71,10 +71,13 @@ object AlarmSound {
         }
     }
 
+    internal fun isLooping(sbn: android.service.notification.StatusBarNotification): Boolean =
+        sbn.notification.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true)
+
     /** Stops the service immediately when no looping alarm notification remains active. */
     fun stopIfIdle(context: Context) {
         val active = context.getSystemService(NotificationManager::class.java).activeNotifications
-        if (ALARM_IDS.none { id -> active.any { it.id == id } }) {
+        if (ALARM_IDS.none { id -> active.any { it.id == id && isLooping(it) } }) {
             context.stopService(Intent(context, AlarmSoundService::class.java))
         }
     }
@@ -136,7 +139,9 @@ class AlarmSoundDismissReceiver : BroadcastReceiver() {
         if (intent.action != AlarmSound.ACTION_DISMISSED) return
         val manager = context.getSystemService(NotificationManager::class.java)
         val active = manager.activeNotifications
-        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id -> active.firstOrNull { it.id == id } } ?: return
+        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id ->
+            active.firstOrNull { it.id == id && AlarmSound.isLooping(it) }
+        } ?: return
         when (shown.id) {
             StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH -> {
                 RangemoLog.event("alarm sound: swiped; forwarding to alert %s", shown.id)
@@ -212,7 +217,9 @@ class AlarmSoundService : Service() {
     private fun update() {
         val manager = getSystemService(NotificationManager::class.java)
         val active = manager.activeNotifications
-        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id -> active.firstOrNull { it.id == id } }
+        val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id ->
+            active.firstOrNull { it.id == id && AlarmSound.isLooping(it) }
+        }
         if (shown == null) {
             RangemoLog.event("alarm sound: no alarm showing; stopping")
             stopSelf()

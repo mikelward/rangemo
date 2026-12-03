@@ -694,17 +694,24 @@ class GlucoseRepository(
     fun onSwipeDismissIgnored(notificationId: Int) {
         val current = _state.value
         if (current.followerMode || current.swipeSnoozeMinutes != 0) return
-        when (notificationId) {
-            StatusNotifier.ID_LOW -> LowAck.clearLastAlerted(appContext)
-            StatusNotifier.ID_VERY_HIGH -> VeryHighAck.clearLastAlerted(appContext)
-            StatusNotifier.ID_HIGH -> HighAck.clearLastAlerted(appContext)
-        }
         val latest = current.latest ?: return
         val now = clock()
         if (now - latest.timeMillis !in 0 until StatusNotifier.STALE_MILLIS) return
         val trend = current.trend
         val evalNow = maxOf(now, latest.timeMillis)
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
+        if (notificationId == StatusNotifier.ID_HIGH) {
+            val highMinutes = highSince?.let { (evalNow - it) / 60_000L } ?: 0L
+            if (!HighAlert.shouldLoop(highMinutes)) {
+                RangemoLog.event("high: dismissed before looping threshold (%s min); not reposting", highMinutes)
+                return
+            }
+        }
+        when (notificationId) {
+            StatusNotifier.ID_LOW -> LowAck.clearLastAlerted(appContext)
+            StatusNotifier.ID_VERY_HIGH -> VeryHighAck.clearLastAlerted(appContext)
+            StatusNotifier.ID_HIGH -> HighAck.clearLastAlerted(appContext)
+        }
         when (notificationId) {
             StatusNotifier.ID_URGENT -> urgentLow(latest, trend, fresh = true, repost = true, now = evalNow)
             StatusNotifier.ID_LOW -> low(latest, trend, fresh = true, repost = true, now = evalNow)

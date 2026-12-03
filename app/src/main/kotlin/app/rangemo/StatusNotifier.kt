@@ -596,6 +596,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             arrow?.label,
             "$summary $checkHint",
         ).joinToString(" · ")
+        val looping = app.rangemo.core.HighAlert.shouldLoop(highMinutes)
         val notification = Notification.Builder(context, CHANNEL_HIGH)
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, HighColor.toArgb()))
@@ -605,7 +606,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
-            .setOngoing(swipeSnoozeMinutes == 0)
+            .setOngoing(looping && swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .apply {
@@ -618,12 +619,18 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     addAction(waitAction(requestCode = 62, notificationId = ID_HIGH))
                 }
             }
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
-        // Loops until acted on or swiped, as the other alarms do.
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        RangemoLog.event("notify: stuck high %s (%s min, helpOnly=%s)", unit.reading(latest), highMinutes, helpOnly)
-        return post(ID_HIGH, notification)
+        // Only loop persistently once high has persisted past LOOP_AFTER_MINUTES (3 hours).
+        if (looping) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        RangemoLog.event("notify: stuck high %s (%s min, helpOnly=%s, looping=%s)", unit.reading(latest), highMinutes, helpOnly, looping)
+        val posted = post(ID_HIGH, notification)
+        if (!looping) {
+            AlarmRepeat.cancel(context, ID_HIGH)
+            AlarmSound.stopIfIdle(context)
+        }
+        return posted
     }
 
     fun cancelHigh() = cancel(ID_HIGH)
@@ -1184,6 +1191,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val PRE_BOLUS_TIMEOUT_MILLIS = 45 * 60_000L
         private const val EXTRA_KIND = "app.rangemo.alert_kind"
         internal const val EXTRA_FOLLOWER_ALERT_KEY = "app.rangemo.follower_alert_key"
+        internal const val EXTRA_LOOPING = "app.rangemo.alert_looping"
         private val LEGACY_CHANNELS = listOf(
             "urgent_low",
             "urgent_low_v2",

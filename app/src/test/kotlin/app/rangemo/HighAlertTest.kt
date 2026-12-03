@@ -164,14 +164,15 @@ class HighAlertTest {
             post("12.2", 10 * MINUTE)
             assertNull("should not alert at ${i * 10} min", app.posted(StatusNotifier.ID_HIGH))
         }
-        // At 60 min -> fires, as a looping alarm.
+        // At 60 min -> fires once (not looping until 3 hours).
         post("12.3", 10 * MINUTE)
         val n = app.posted(StatusNotifier.ID_HIGH)!!
         assertEquals("High: 12.3 mmol/L", n.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Above 11.1 for 1 h."))
         assertEquals(StatusNotifier.CHANNEL_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
-        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(0, n.flags and Notification.FLAG_INSISTENT)
+        assertEquals(false, n.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true))
         assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
@@ -513,11 +514,24 @@ class HighAlertTest {
         repo.onSwipeDismissIgnored(StatusNotifier.ID_VERY_HIGH)
         assertTrue(app.posted(StatusNotifier.ID_VERY_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
-        // Same for Stuck high.
+        // Stuck high stays dismissible and non-looping for the first 3 hours (even when Swipe to snooze is Off)...
         post("9.0", 5 * MINUTE)
         post("12.0", 5 * MINUTE)
         for (i in 1..6) post("12.0", 10 * MINUTE)
-        assertTrue(app.posted(StatusNotifier.ID_HIGH)!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        val oneHour = app.posted(StatusNotifier.ID_HIGH)!!
+        assertEquals(0, oneHour.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals(0, oneHour.flags and Notification.FLAG_INSISTENT)
+        assertEquals(false, oneHour.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true))
+        app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_HIGH)
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+        repo.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)
+        assertNull(app.posted(StatusNotifier.ID_HIGH))
+
+        // ...and becomes ongoing, looping, and reposts on swipe dismiss once high for 3+ hours.
+        for (i in 1..12) post("12.0", 10 * MINUTE)
+        val threeHours = app.posted(StatusNotifier.ID_HIGH)!!
+        assertTrue(threeHours.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertEquals(true, threeHours.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, false))
         app.getSystemService(NotificationManager::class.java).cancel(StatusNotifier.ID_HIGH)
         assertNull(app.posted(StatusNotifier.ID_HIGH))
         repo.onSwipeDismissIgnored(StatusNotifier.ID_HIGH)

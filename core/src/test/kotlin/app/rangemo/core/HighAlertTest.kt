@@ -373,4 +373,11 @@ class HighAlertTest {
             ),
         )
     }
+
+    @Test fun `shouldLoop is false before 3 hours and true at 3 hours and beyond`() {
+        assertFalse(HighAlert.shouldLoop(60))
+        assertFalse(HighAlert.shouldLoop(179))
+        assertTrue(HighAlert.shouldLoop(180))
+        assertTrue(HighAlert.shouldLoop(240))
+    }
 }
