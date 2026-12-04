@@ -16,6 +16,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import app.rangemo.core.AlertSoundConfig
+import app.rangemo.core.AlertSoundTier
 import app.rangemo.core.EscalationTier
 import app.rangemo.core.RangemoLog
 
@@ -71,13 +73,26 @@ object AlarmSound {
         }
     }
 
-    internal fun isLooping(sbn: android.service.notification.StatusBarNotification): Boolean =
-        sbn.notification.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true)
+    internal fun tierForNotificationId(id: Int): AlertSoundTier? = when (id) {
+        StatusNotifier.ID_URGENT, StatusNotifier.ID_FOLLOWER_URGENT, StatusNotifier.ID_URGENT_TEST -> AlertSoundTier.URGENT_LOW
+        StatusNotifier.ID_LOW, StatusNotifier.ID_FOLLOWER_LOW, StatusNotifier.ID_LOW_TEST -> AlertSoundTier.LOW
+        StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_FOLLOWER_VERY_HIGH, StatusNotifier.ID_VERY_HIGH_TEST -> AlertSoundTier.VERY_HIGH
+        StatusNotifier.ID_HIGH, StatusNotifier.ID_FOLLOWER_HIGH, StatusNotifier.ID_HIGH_TEST -> AlertSoundTier.HIGH
+        else -> null
+    }
+
+    internal fun isLooping(context: Context, sbn: android.service.notification.StatusBarNotification): Boolean {
+        val config = AlertSoundPrefs.load(context)
+        if (!config.soundsEnabled) return false
+        val tier = tierForNotificationId(sbn.id)
+        if (tier != null && tier !in config.loopingTiers) return false
+        return sbn.notification.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true)
+    }
 
     /** Stops the service immediately when no looping alarm notification remains active. */
     fun stopIfIdle(context: Context) {
         val active = context.getSystemService(NotificationManager::class.java).activeNotifications
-        if (ALARM_IDS.none { id -> active.any { it.id == id && isLooping(it) } }) {
+        if (ALARM_IDS.none { id -> active.any { it.id == id && isLooping(context, it) } }) {
             context.stopService(Intent(context, AlarmSoundService::class.java))
         }
     }
@@ -140,7 +155,7 @@ class AlarmSoundDismissReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(NotificationManager::class.java)
         val active = manager.activeNotifications
         val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id ->
-            active.firstOrNull { it.id == id && AlarmSound.isLooping(it) }
+            active.firstOrNull { it.id == id && AlarmSound.isLooping(context, it) }
         } ?: return
         when (shown.id) {
             StatusNotifier.ID_URGENT, StatusNotifier.ID_LOW, StatusNotifier.ID_VERY_HIGH, StatusNotifier.ID_HIGH -> {
@@ -220,7 +235,7 @@ class AlarmSoundService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         val active = manager.activeNotifications
         val shown = AlarmSound.ALARM_IDS.firstNotNullOfOrNull { id ->
-            active.firstOrNull { it.id == id && AlarmSound.isLooping(it) }
+            active.firstOrNull { it.id == id && AlarmSound.isLooping(this, it) }
         }
         if (shown == null) {
             RangemoLog.event("alarm sound: no alarm showing; stopping")
@@ -303,5 +318,26 @@ class AlarmSoundService : Service() {
         if (wakeLock.isHeld) wakeLock.release()
         RangemoLog.event("alarm sound: ended")
         super.onDestroy()
+    }
+}
+
+/** Persists user-configured alert sound and looping preferences (SPEC.md §4.15). */
+object AlertSoundPrefs {
+    private const val PREFS = "alert_sounds"
+    private const val KEY_SOUNDS_ENABLED = "sounds_enabled"
+    private const val KEY_LOOPING_TIERS = "looping_tiers"
+
+    fun load(context: Context): AlertSoundConfig {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean(KEY_SOUNDS_ENABLED, true)
+        val raw = if (prefs.contains(KEY_LOOPING_TIERS)) prefs.getString(KEY_LOOPING_TIERS, "") else null
+        return AlertSoundConfig(enabled, AlertSoundConfig.decodeLooping(raw))
+    }
+
+    fun save(context: Context, config: AlertSoundConfig) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SOUNDS_ENABLED, config.soundsEnabled)
+            .putString(KEY_LOOPING_TIERS, config.encodeLooping())
+            .apply()
     }
 }

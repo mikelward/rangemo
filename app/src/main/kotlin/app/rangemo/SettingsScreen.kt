@@ -19,10 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.rangemo.core.AlertMessages
+import app.rangemo.core.AlertSoundConfig
+import app.rangemo.core.AlertSoundTier
 import app.rangemo.core.GlucoseUnit
 import app.rangemo.core.HighAlertConfig
 import app.rangemo.core.KetoneConfig
@@ -71,6 +75,8 @@ fun SettingsScreen(
     onSetAutoReadPumpInfoOnTreat: (Boolean) -> Unit = {},
     alertMessages: AlertMessages = AlertMessages(),
     onSetAlertMessages: (AlertMessages) -> Unit = {},
+    alertSoundConfig: AlertSoundConfig = AlertSoundConfig(),
+    onSetAlertSoundConfig: (AlertSoundConfig) -> Unit = {},
     swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     onSetSwipeSnoozeMinutes: (Int) -> Unit = {},
     mealPresets: MealPresets = MealPresets(),
@@ -153,6 +159,7 @@ fun SettingsScreen(
                 }
                 SettingRow("Follower connection", connSummary) { showing = FOLLOWER_CONNECTION }
                 SettingRow("Follower alerts", followerState.alertsSummary()) { showing = FOLLOWER_ALERTS }
+                SettingRow("Alert sounds", alertSoundConfig.summary()) { showing = ALERT_SOUNDS }
                 if (followerPromptsDismissed) {
                     SettingRow("Permission prompts", "Some skipped · tap to show again") { onResetFollowerPrompts() }
                 }
@@ -163,6 +170,7 @@ fun SettingsScreen(
                 SettingRow("Ketones", ketoneConfig.summary()) { showing = KETONES }
                 SettingRow("Pump info on Treat", if (autoReadPumpInfoOnTreat) "Auto-read" else "Manual") { showing = PUMP_INFO_ON_TREAT }
                 SettingRow("Alert messages", alertMessages.summary()) { showing = ALERT_MESSAGES }
+                SettingRow("Alert sounds", alertSoundConfig.summary()) { showing = ALERT_SOUNDS }
                 SettingRow("Swipe to snooze", if (swipeSnoozeMinutes == 0) "Off" else "$swipeSnoozeMinutes min") { showing = SWIPE_SNOOZE }
                 SettingRow("Meal bolus presets", mealPresets.summary()) { showing = MEAL_PRESETS }
                 val activeRules = mealReminderRules.filter { it.enabled && it.days.isNotEmpty() }
@@ -245,6 +253,12 @@ fun SettingsScreen(
         ALERT_MESSAGES -> AlertMessagesDialog(
             messages = alertMessages,
             onSave = onSetAlertMessages,
+            onDismiss = close,
+        )
+        ALERT_SOUNDS -> AlertSoundsDialog(
+            config = alertSoundConfig,
+            isFollower = followerState.isFollower,
+            onSave = onSetAlertSoundConfig,
             onDismiss = close,
         )
         SWIPE_SNOOZE -> SwipeSnoozeDialog(
@@ -1249,6 +1263,7 @@ private const val HIGH_ALERTS = "high_alerts"
 private const val KETONES = "ketones"
 private const val PUMP_INFO_ON_TREAT = "pump_info_on_treat"
 private const val ALERT_MESSAGES = "alert_messages"
+private const val ALERT_SOUNDS = "alert_sounds"
 private const val SWIPE_SNOOZE = "swipe_snooze"
 private const val MEAL_PRESETS = "meal_presets"
 private const val MEAL_REMINDER = "meal_reminder"
@@ -1425,6 +1440,107 @@ private fun PumpInfoOnTreatDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+internal fun AlertSoundsDialog(
+    config: AlertSoundConfig,
+    isFollower: Boolean,
+    onSave: (AlertSoundConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var soundsEnabled by rememberSaveable { mutableStateOf(config.soundsEnabled) }
+    var loopingEncoded by rememberSaveable { mutableStateOf(config.encodeLooping()) }
+    val looping = AlertSoundConfig.decodeLooping(loopingEncoded)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Alert sounds") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { soundsEnabled = !soundsEnabled }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Alert sounds", style = MaterialTheme.typography.bodyLarge)
+                    Switch(
+                        checked = soundsEnabled,
+                        onCheckedChange = { soundsEnabled = it },
+                    )
+                }
+                Text(
+                    "Loop until dismissed",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (soundsEnabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                AlertSoundTier.entries.forEach { tier ->
+                    val checked = tier in looping
+                    val label = if (tier == AlertSoundTier.HIGH && !isFollower) {
+                        "High (after 3 h)"
+                    } else {
+                        tier.label
+                    }
+                    val toggle = {
+                        val next = if (checked) looping - tier else looping + tier
+                        loopingEncoded = AlertSoundConfig(soundsEnabled, next).encodeLooping()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = soundsEnabled) { toggle() }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { toggle() },
+                            enabled = soundsEnabled,
+                        )
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (soundsEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = {
+                        val defaults = AlertSoundConfig()
+                        soundsEnabled = defaults.soundsEnabled
+                        loopingEncoded = defaults.encodeLooping()
+                    },
+                ) { Text("Reset") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(AlertSoundConfig(soundsEnabled, looping))
+                    onDismiss()
+                },
+            ) { Text("Save") }
+        },
     )
 }
 

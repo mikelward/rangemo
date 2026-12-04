@@ -104,6 +104,16 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 },
         )
         manager.createNotificationChannel(
+            // Silent channel used when the user disables alert sounds in Settings (SPEC.md §4.15).
+            NotificationChannel(CHANNEL_SILENT_ALERTS, context.getString(R.string.channel_silent_alerts), NotificationManager.IMPORTANCE_HIGH)
+                .apply {
+                    description = context.getString(R.string.channel_silent_alerts_description)
+                    setSound(null, null)
+                    enableVibration(true)
+                    setBypassDnd(true)
+                },
+        )
+        manager.createNotificationChannel(
             // The quiet notification Android requires while Rangemo loops an alarm's sound itself.
             NotificationChannel(CHANNEL_ALARM_SOUND, context.getString(R.string.channel_alarm_sound), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = context.getString(R.string.channel_alarm_sound_description); setShowBadge(false) },
@@ -250,8 +260,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             RangemoLog.event("notify: alert %s for a stale reading not shown", alert.kind)
             return
         }
+        val soundConfig = AlertSoundPrefs.load(context)
         val color = (if (alert.arrow.name.contains("DOWN")) LowColor else HighColor).toArgb()
-        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_ALERTS, soundConfig))
             .setSmallIcon(alert.arrow.drawable())
             .setLargeIcon(arrowBitmap(alert.arrow, color))
             .setColor(color)
@@ -306,7 +317,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         } else {
             "Heading below ${unit.value(urgentLowMmol)} in about $minutesUntilUrgent min. $urgentPrompt"
         }
-        val notification = Notification.Builder(context, CHANNEL_URGENT)
+        val soundConfig = AlertSoundPrefs.load(context)
+        val looping = soundConfig.shouldLoop(app.rangemo.core.AlertSoundTier.URGENT_LOW)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_URGENT, soundConfig))
             .setSmallIcon(R.drawable.ic_trend_double_down)
             .setColor(LowColor.toArgb())
             .setContentTitle(title)
@@ -314,12 +327,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
-            .setOngoing(swipeSnoozeMinutes == 0)
+            .setOngoing(looping && swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 31, cancelId = ID_URGENT))
             .addAction(waitAction(requestCode = 70, notificationId = ID_URGENT))
             .addAction(helpAction(requestCode = 36, cancelId = ID_URGENT))
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .apply {
                 // Ignored for a while: take over the screen, even when locked (SPEC.md §4.8).
@@ -335,15 +349,13 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 }
             }
             .build()
-        // Sounds over and over until it's acknowledged or cleared.
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
         RangemoLog.warning(
             "notify: urgent low %s%s%s",
             unit.reading(latest),
-            minutesUntilUrgent?.let { " (in ~$it min)" } ?: "",
-            if (fullScreen) ", full screen" else "",
+            minutesUntilUrgent?.let { " (in $it min)" } ?: "",
+            if (fullScreen) " (full screen)" else "",
         )
-        post(ID_URGENT, notification)
+        postAlarm(ID_URGENT, notification, looping)
     }
 
     fun cancelUrgentLow() = cancel(ID_URGENT)
@@ -376,6 +388,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 "If you heard this, stuck high alarms can reach you. Tap OK or swipe to stop.",
             )
         }
+        val soundConfig = AlertSoundPrefs.load(context)
+        val tier = when (kind) {
+            TestAlert.URGENT_LOW -> app.rangemo.core.AlertSoundTier.URGENT_LOW
+            TestAlert.LOW -> app.rangemo.core.AlertSoundTier.LOW
+            TestAlert.VERY_HIGH -> app.rangemo.core.AlertSoundTier.VERY_HIGH
+            TestAlert.HIGH -> app.rangemo.core.AlertSoundTier.HIGH
+        }
+        val looping = insistent && soundConfig.shouldLoop(tier)
         val ok = PendingIntent.getBroadcast(
             context, requestCode,
             Intent(context, UrgentLowAckReceiver::class.java)
@@ -383,7 +403,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .putExtra(UrgentLowAckReceiver.EXTRA_TEST_ID, id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = Notification.Builder(context, channel)
+        val notification = Notification.Builder(context, alertChannel(channel, soundConfig))
             .setSmallIcon(icon)
             .setColor(color)
             .setContentTitle(title)
@@ -393,12 +413,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentIntent(openApp())
             .setDeleteIntent(ok)
             .addAction(Notification.Action.Builder(null, "OK", ok).build())
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .build()
-        if (insistent) {
-            notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        }
         RangemoLog.event("notify: test alert %s", kind)
-        post(id, notification)
+        postAlarm(id, notification, looping)
     }
 
     private data class TestSpec(
@@ -440,7 +458,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             arrow?.label,
             "Below ${unit.value(lowMmol)}. ${alertMessages.lowPrompt()}",
         ).joinToString(" · ")
-        val notification = Notification.Builder(context, CHANNEL_LOW)
+        val soundConfig = AlertSoundPrefs.load(context)
+        val looping = soundConfig.shouldLoop(app.rangemo.core.AlertSoundTier.LOW)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_LOW, soundConfig))
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, LowColor.toArgb()))
             .setColor(LowColor.toArgb())
@@ -449,16 +469,16 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
-            .setOngoing(swipeSnoozeMinutes == 0)
+            .setOngoing(looping && swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 30, cancelId = ID_LOW))
             .addAction(waitAction(requestCode = 71, notificationId = ID_LOW))
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
         RangemoLog.warning("notify: low %s", unit.reading(latest))
-        return post(ID_LOW, notification)
+        return postAlarm(ID_LOW, notification, looping)
     }
 
     fun cancelLow() = cancel(ID_LOW)
@@ -472,7 +492,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         if (remaining <= 0) return false
         val arrow = trend?.arrow
         val color = rangeColor(latest.mmol).toArgb()
-        val notification = Notification.Builder(context, CHANNEL_IN_RANGE)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_IN_RANGE, AlertSoundPrefs.load(context)))
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, color))
             .setColor(color)
@@ -533,7 +553,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             arrow?.label,
             actionHint,
         ).joinToString(" · ")
-        val notification = Notification.Builder(context, CHANNEL_VERY_HIGH)
+        val soundConfig = AlertSoundPrefs.load(context)
+        val looping = soundConfig.shouldLoop(app.rangemo.core.AlertSoundTier.VERY_HIGH)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_VERY_HIGH, soundConfig))
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, HighColor.toArgb()))
             .setColor(HighColor.toArgb())
@@ -542,16 +564,16 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setTimeoutAfter(remaining)
-            .setOngoing(swipeSnoozeMinutes == 0)
+            .setOngoing(looping && swipeSnoozeMinutes == 0)
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 22, cancelId = ID_VERY_HIGH))
             .addAction(waitAction(requestCode = 72, notificationId = ID_VERY_HIGH))
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
         RangemoLog.warning("notify: very high %s", unit.reading(latest))
-        return post(ID_VERY_HIGH, notification)
+        return postAlarm(ID_VERY_HIGH, notification, looping)
     }
 
     fun cancelVeryHigh() = cancel(ID_VERY_HIGH)
@@ -596,8 +618,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             arrow?.label,
             "$summary $checkHint",
         ).joinToString(" · ")
-        val looping = app.rangemo.core.HighAlert.shouldLoop(highMinutes)
-        val notification = Notification.Builder(context, CHANNEL_HIGH)
+        val soundConfig = AlertSoundPrefs.load(context)
+        val looping = soundConfig.shouldLoop(app.rangemo.core.AlertSoundTier.HIGH, highMinutes = highMinutes)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_HIGH, soundConfig))
             .setSmallIcon(arrow.drawable())
             .setLargeIcon(arrowBitmap(arrow, HighColor.toArgb()))
             .setColor(HighColor.toArgb())
@@ -622,15 +645,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
-        // Only loop persistently once high has persisted past LOOP_AFTER_MINUTES (3 hours).
-        if (looping) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         RangemoLog.event("notify: stuck high %s (%s min, helpOnly=%s, looping=%s)", unit.reading(latest), highMinutes, helpOnly, looping)
-        val posted = post(ID_HIGH, notification)
-        if (!looping) {
-            AlarmRepeat.cancel(context, ID_HIGH)
-            AlarmSound.stopIfIdle(context)
-        }
-        return posted
+        return postAlarm(ID_HIGH, notification, looping)
     }
 
     fun cancelHigh() = cancel(ID_HIGH)
@@ -881,7 +897,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             age!! < STALE_MILLIS -> "Latest ${unit.reading(latest)} ${unit.label} at $at."
             else -> "No glucose from CamAPS FX since $at."
         }
-        val notification = Notification.Builder(context, CHANNEL_LOW)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_LOW, AlertSoundPrefs.load(context)))
             .setSmallIcon((null as TrendArrow?).drawable())
             .setColor(LowColor.toArgb())
             .setContentTitle("Recheck your glucose")
@@ -923,7 +939,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         } else {
             "Rangemo can't read CamAPS FX: notification access is off. Open Rangemo to turn it back on."
         }
-        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_ALERTS, AlertSoundPrefs.load(context)))
             .setSmallIcon((null as TrendArrow?).drawable())
             .setContentTitle("No glucose for ${duration(quietMinutes)}")
             .setContentText(text)
@@ -980,7 +996,17 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = Notification.Builder(context, channel)
+        val soundConfig = AlertSoundPrefs.load(context)
+        val soundTier = when (decision.tier) {
+            app.rangemo.core.EscalationTier.HELP_REQUESTED,
+            app.rangemo.core.EscalationTier.URGENT_LOW,
+            -> app.rangemo.core.AlertSoundTier.URGENT_LOW
+            app.rangemo.core.EscalationTier.LOW -> app.rangemo.core.AlertSoundTier.LOW
+            app.rangemo.core.EscalationTier.VERY_HIGH -> app.rangemo.core.AlertSoundTier.VERY_HIGH
+            app.rangemo.core.EscalationTier.STUCK_HIGH -> app.rangemo.core.AlertSoundTier.HIGH
+        }
+        val looping = soundConfig.shouldLoop(soundTier)
+        val notification = Notification.Builder(context, alertChannel(channel, soundConfig))
             .setSmallIcon(icon)
             .setColor(color)
             .setContentTitle(message.title)
@@ -991,7 +1017,12 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setOnlyAlertOnce(alreadyShowing)
             .setContentIntent(openAndDismiss)
             .setDeleteIntent(dismiss)
-            .addExtras(android.os.Bundle().apply { putString(EXTRA_FOLLOWER_ALERT_KEY, alertKey) })
+            .addExtras(
+                android.os.Bundle().apply {
+                    putString(EXTRA_FOLLOWER_ALERT_KEY, alertKey)
+                    putBoolean(EXTRA_LOOPING, looping)
+                },
+            )
             .apply {
                 if (readingTimeMillis != null) {
                     setWhen(readingTimeMillis)
@@ -1024,9 +1055,8 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 }
             }
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        RangemoLog.warning("notify: follower escalation %s", decision.tier)
-        post(id, notification)
+        RangemoLog.warning("notify: follower escalation %s (looping=%s)", decision.tier, looping)
+        postAlarm(id, notification, looping)
         return id
     }
 
@@ -1071,7 +1101,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             else ->
                 "No readings from $who yet. Their phone may not have shared a reading yet."
         }
-        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_ALERTS, AlertSoundPrefs.load(context)))
             .setSmallIcon((null as TrendArrow?).drawable())
             .setContentTitle(title)
             .setContentText(text)
@@ -1087,6 +1117,46 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
     fun cancelAlert() {
         RangemoLog.event("notify: alert cancelled")
         manager.cancel(ID_ALERT)
+    }
+
+    private fun alertChannel(channel: String, config: app.rangemo.core.AlertSoundConfig): String =
+        if (config.soundsEnabled) channel else CHANNEL_SILENT_ALERTS
+
+    private fun postAlarm(id: Int, notification: Notification, looping: Boolean): Boolean {
+        if (looping) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        val posted = post(id, notification)
+        if (!looping) {
+            if (posted && id in FOLLOWER_ALARM_IDS) {
+                val now = clock()
+                val expiresAt = if (notification.timeoutAfter > 0) now + notification.timeoutAfter else Long.MAX_VALUE
+                AlarmRepeat.arm(context, id, expiresAt, now)
+            } else {
+                AlarmRepeat.cancel(context, id)
+            }
+            AlarmSound.stopIfIdle(context)
+        }
+        return posted
+    }
+
+    /**
+     * Strips `FLAG_INSISTENT` and updates active follower/test alarm notifications whose tier
+     * is no longer looping after a settings change (matters when exact alarms aren't allowed
+     * and Android's own `FLAG_INSISTENT` is what loops the sound).
+     */
+    fun stopInsistentForNonLooping(config: app.rangemo.core.AlertSoundConfig) {
+        val ids = FOLLOWER_ALARM_IDS + setOf(ID_URGENT_TEST, ID_LOW_TEST, ID_VERY_HIGH_TEST, ID_HIGH_TEST)
+        manager.activeNotifications.forEach { sbn ->
+            if (sbn.id !in ids) return@forEach
+            val tier = AlarmSound.tierForNotificationId(sbn.id) ?: return@forEach
+            if (config.shouldLoop(tier)) return@forEach
+            val updated = Notification.Builder.recoverBuilder(context, sbn.notification)
+                .setOnlyAlertOnce(true)
+                .apply { if (!config.soundsEnabled) setChannelId(CHANNEL_SILENT_ALERTS) }
+                .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, false) })
+                .build()
+            updated.flags = updated.flags and Notification.FLAG_INSISTENT.inv()
+            manager.notify(sbn.id, updated)
+        }
     }
 
     private fun post(id: Int, notification: Notification): Boolean {
@@ -1144,7 +1214,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = Notification.Builder(context, CHANNEL_ALERTS)
+        val notification = Notification.Builder(context, alertChannel(CHANNEL_ALERTS, AlertSoundPrefs.load(context)))
             .setSmallIcon(R.drawable.ic_trend_unknown)
             .setColor(HighColor.toArgb())
             .setContentTitle(title)
@@ -1216,6 +1286,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         const val CHANNEL_LOW = "low_v2"
         const val CHANNEL_VERY_HIGH = "very_high_v2"
         const val CHANNEL_HIGH = "high_v3"
+        const val CHANNEL_SILENT_ALERTS = "alerts_silent"
         const val CHANNEL_IN_RANGE = "in_range_v2"
 
         /**
