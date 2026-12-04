@@ -701,8 +701,41 @@ class FollowerTest {
                     assertEquals(MainActivity::class.java.name, main.component?.className)
                     assertTrue(act.isFinishing)
                 }
+                assertNull(mgr.activeEscalation.value)
             }
 
+            // A new Help request: tapping Call on the full-screen alert also dismisses it and finishes.
+            now += 60_000L
+            nextFetch = SyncFetchResult.Updated(
+                SharedSnapshot(
+                    seq = 4L,
+                    publishedAt = now,
+                    readings = listOf(Reading(now, 2.6)),
+                    helpRequestedAt = now,
+                ),
+            )
+            mgr.pollBlocking()
+            androidx.test.core.app.ActivityScenario.launch<FollowerAlertActivity>(fullScreenIntent).use { scenario ->
+                compose.onNodeWithText("Call").performScrollTo().performClick()
+                scenario.onActivity { act ->
+                    val dial = shadowOf(act).nextStartedActivity
+                    assertEquals(Intent.ACTION_DIAL, dial.action)
+                    assertTrue(act.isFinishing)
+                }
+                assertNull(mgr.activeEscalation.value)
+            }
+
+            // A new Help request: tapping Dismiss on the full-screen alert dismisses it and finishes.
+            now += 60_000L
+            nextFetch = SyncFetchResult.Updated(
+                SharedSnapshot(
+                    seq = 5L,
+                    publishedAt = now,
+                    readings = listOf(Reading(now, 2.6)),
+                    helpRequestedAt = now,
+                ),
+            )
+            mgr.pollBlocking()
             androidx.test.core.app.ActivityScenario.launch<FollowerAlertActivity>(fullScreenIntent).use { scenario ->
                 compose.onNodeWithText("Dismiss").performScrollTo().performClick()
                 scenario.onActivity { act ->
@@ -710,10 +743,100 @@ class FollowerTest {
                 }
                 assertNull(mgr.activeEscalation.value)
             }
+
+            // Notification body tap routes through non-exported FollowerOpenActivity, auto-cancels,
+            // dismisses the escalation, and opens MainActivity.
+            val openInfo = context.packageManager.getActivityInfo(
+                android.content.ComponentName(context, FollowerOpenActivity::class.java), 0,
+            )
+            assertFalse(openInfo.exported)
+            now += 60_000L
+            nextFetch = SyncFetchResult.Updated(
+                SharedSnapshot(
+                    seq = 6L,
+                    publishedAt = now,
+                    readings = listOf(Reading(now, 2.6)),
+                    helpRequestedAt = now,
+                ),
+            )
+            mgr.pollBlocking()
+            val helpNotif = nm.getNotification(StatusNotifier.ID_FOLLOWER_URGENT)!!
+            assertTrue(helpNotif.flags and android.app.Notification.FLAG_AUTO_CANCEL != 0)
+            val contentIntent = shadowOf(helpNotif.contentIntent).savedIntent
+            assertEquals(FollowerOpenActivity::class.java.name, contentIntent.component?.className)
+            assertEquals(EscalationTier.HELP_REQUESTED.name, contentIntent.getStringExtra(FollowerSyncManager.EXTRA_TIER))
+            val openController = Robolectric.buildActivity(FollowerOpenActivity::class.java, contentIntent).create()
+            assertEquals(MainActivity::class.java.name, shadowOf(openController.get()).nextStartedActivity.component?.className)
+            assertTrue(openController.get().isFinishing)
+            assertNull(mgr.activeEscalation.value)
+            assertNull(nm.getNotification(StatusNotifier.ID_FOLLOWER_URGENT))
+
+            // Tapping "Alarm sounding" (FollowerOpenActivity with EXTRA_DISMISS_ACTIVE) also dismisses the active escalation.
+            now += 60_000L
+            nextFetch = SyncFetchResult.Updated(
+                SharedSnapshot(
+                    seq = 7L,
+                    publishedAt = now,
+                    readings = listOf(Reading(now, 2.6)),
+                    helpRequestedAt = now,
+                ),
+            )
+            mgr.pollBlocking()
+            val activeOpenIntent = Intent(context, FollowerOpenActivity::class.java)
+                .putExtra(FollowerSyncManager.EXTRA_DISMISS_ACTIVE, true)
+            val activeOpenController = Robolectric.buildActivity(FollowerOpenActivity::class.java, activeOpenIntent).create()
+            assertEquals(MainActivity::class.java.name, shadowOf(activeOpenController.get()).nextStartedActivity.component?.className)
+            assertTrue(activeOpenController.get().isFinishing)
+            assertNull(mgr.activeEscalation.value)
+            assertNull(nm.getNotification(StatusNotifier.ID_FOLLOWER_URGENT))
+
+            // Notification Call action (FollowerCallActivity) dismisses before dialing.
+            now += 60_000L
+            nextFetch = SyncFetchResult.Updated(
+                SharedSnapshot(
+                    seq = 8L,
+                    publishedAt = now,
+                    readings = listOf(Reading(now, 2.6)),
+                    helpRequestedAt = now,
+                ),
+            )
+            mgr.pollBlocking()
+            val callNotif = nm.getNotification(StatusNotifier.ID_FOLLOWER_URGENT)!!
+            val callAction = callNotif.actions.first { it.title == "Call" }
+            val callIntent = shadowOf(callAction.actionIntent).savedIntent
+            val callController = Robolectric.buildActivity(FollowerCallActivity::class.java, callIntent).create()
+            assertTrue(callController.get().isFinishing)
+            assertNull(mgr.activeEscalation.value)
+            assertNull(nm.getNotification(StatusNotifier.ID_FOLLOWER_URGENT))
         } finally {
             mgr.switchToPrimary()
             rangemoApp.testFollower = null
         }
+    }
+
+    @Test fun `HomeScreen shows follower alert Dismiss banner and calls onDismissFollowerAlert`() {
+        var dismissed = 0
+        compose.setContent {
+            RangemoTheme(dark = false) {
+                HomeScreen(
+                    state = Samples.low().copy(followerMode = true, followingName = "Alex"),
+                    listenerAllowed = false,
+                    notificationsAllowed = true,
+                    onAllowListener = {},
+                    onAllowNotifications = {},
+                    onOpenCamaps = {},
+                    onMeal = {},
+                    followerState = FollowerUiState(mode = AppMode.FOLLOWER, paired = true, personName = "Alex"),
+                    activeFollowerAlertTitle = "Alex: Urgent low",
+                    onDismissFollowerAlert = { dismissed++ },
+                    clock = { Samples.NOW },
+                    ticking = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Alex: Urgent low").assertExists()
+        compose.onNodeWithText("Dismiss").performScrollTo().performClick()
+        assertEquals(1, dismissed)
     }
 
     @Test fun `Expiring Ease-off in Follower mode never replaces Follower Very high escalation with Primary alarm`() {

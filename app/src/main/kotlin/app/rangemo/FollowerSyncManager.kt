@@ -186,19 +186,22 @@ class FollowerSyncManager(
     /** Dismisses an escalated alert locally on the follower phone only. */
     fun dismissEscalation(tier: EscalationTier, alertSince: Long) {
         val generation = synchronized(stateLock) {
+            val alreadyDismissed = store.loadDismissedAlerts()[tier] == alertSince
             store.recordDismissed(tier, alertSince)
             notifier.cancelFollowerEscalations()
             if (_activeEscalation.value?.let { it.tier == tier && it.alertSince == alertSince } == true) {
                 _activeEscalation.value = null
             }
-            repository.recordEvent(
-                app.rangemo.core.HistoryEvent(
-                    timeMillis = clock(),
-                    type = app.rangemo.core.EventType.FOLLOWER_DISMISSED,
-                    source = app.rangemo.core.EventSource.FOLLOWER,
-                    detail = tierLabel(tier),
-                ),
-            )
+            if (!alreadyDismissed) {
+                repository.recordEvent(
+                    app.rangemo.core.HistoryEvent(
+                        timeMillis = clock(),
+                        type = app.rangemo.core.EventType.FOLLOWER_DISMISSED,
+                        source = app.rangemo.core.EventSource.FOLLOWER,
+                        detail = tierLabel(tier),
+                    ),
+                )
+            }
             RangemoLog.event("follower: dismissed %s (since %s) locally", tier, alertSince)
             pairingGeneration.get()
         }
@@ -209,6 +212,27 @@ class FollowerSyncManager(
                 }
             }
         }
+    }
+
+    /** Dismisses the escalation carried on [intent], returning true if extras were present and valid. */
+    fun dismissEscalationFromIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val tierName = intent.getStringExtra(EXTRA_TIER) ?: return false
+        val tier = EscalationTier.entries.firstOrNull { it.name == tierName } ?: return false
+        val since = intent.getLongExtra(EXTRA_ALERT_SINCE, 0L)
+        if (since <= 0L) return false
+        dismissEscalation(tier, since)
+        return true
+    }
+
+    /** Dismisses whichever follower escalation is currently active on this phone, if any. */
+    fun dismissActiveEscalation(): Boolean {
+        if (!isFollowerMode()) return false
+        val active = synchronized(stateLock) {
+            _activeEscalation.value ?: computeActiveEscalation(clock())
+        } ?: return false
+        dismissEscalation(active.tier, active.alertSince)
+        return true
     }
 
     /** Runs a consolidated fetch + escalation + Signal loss check off the main thread. */
@@ -452,6 +476,7 @@ class FollowerSyncManager(
         const val ACTION_DISMISS = "app.rangemo.FOLLOWER_DISMISS"
         const val EXTRA_TIER = "tier"
         const val EXTRA_ALERT_SINCE = "alert_since"
+        const val EXTRA_DISMISS_ACTIVE = "dismiss_active"
         const val EXTRA_PHONE = "phone"
 
         internal fun pollPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -474,11 +499,7 @@ class FollowerSyncReceiver : BroadcastReceiver() {
 /** Handles local Dismiss on a Follower escalation alarm notification. */
 class FollowerDismissReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val tierName = intent.getStringExtra(FollowerSyncManager.EXTRA_TIER) ?: return
-        val tier = EscalationTier.entries.firstOrNull { it.name == tierName } ?: return
-        val since = intent.getLongExtra(FollowerSyncManager.EXTRA_ALERT_SINCE, 0L)
-        if (since <= 0L) return
-        context.follower.dismissEscalation(tier, since)
+        context.follower.dismissEscalationFromIntent(intent)
     }
 }
 
@@ -487,6 +508,9 @@ class FollowerCallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
+        if (!follower.dismissEscalationFromIntent(intent)) {
+            follower.dismissActiveEscalation()
+        }
         val phone = intent.getStringExtra(FollowerSyncManager.EXTRA_PHONE).orEmpty().trim()
         val dial = Intent(Intent.ACTION_DIAL).apply {
             if (phone.isNotEmpty()) data = Uri.parse("tel:${Uri.encode(phone)}")
@@ -499,6 +523,24 @@ class FollowerCallActivity : ComponentActivity() {
             RangemoLog.failure(e, "follower: no phone app available")
             Toast.makeText(this, "No phone app available.", Toast.LENGTH_SHORT).show()
         }
+        finish()
+    }
+}
+
+/**
+ * Non-exported trampoline for tapping a Follower alert or Alarm sounding notification:
+ * dismisses the follower escalation locally on this phone and opens [MainActivity].
+ */
+class FollowerOpenActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!follower.dismissEscalationFromIntent(intent)) {
+            follower.dismissActiveEscalation()
+        }
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
         finish()
     }
 }

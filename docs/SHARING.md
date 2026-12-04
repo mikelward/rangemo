@@ -259,8 +259,11 @@ action**:
   Quick Settings tile, launcher meal shortcuts, CamAPS FX shortcuts setting, CamAPS FX alerts
   setting, Delivery/Reservation/Calendar/Daily meal reminders, and Notification Listener
   reliability warnings.
-- **Follower alert actions:** **Dismiss / Snooze** (local to the follower phone) instead of
-  Treated / Boost / Ease-off / Bolus.
+- **Follower alert actions:** **Dismiss** and **Call** (local to the follower phone) instead of
+  Treated / Boost / Ease-off / Bolus. Every follower interaction — tapping the notification to
+  open Rangemo, tapping **Call**, **Open Rangemo**, or **Dismiss** (on the notification,
+  full-screen alert, or in-app banner), or swiping away the notification or *"Alarm sounding"*
+  — immediately stops and dismisses the alert on the follower's phone without affecting Primary.
 - **Explicit failure states (Principle #3):** Follower distinguishes:
   - *"No glucose from [Name] for 15 min"* — relay is reachable, primary hasn't uploaded a
     fresh reading.

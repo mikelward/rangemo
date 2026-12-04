@@ -153,6 +153,8 @@ fun HomeScreen(
     onDismissFollowerAlertsSilenced: () -> Unit = {},
     onDismissFollowerFullScreen: () -> Unit = {},
     onDismissFollowerReliability: () -> Unit = {},
+    activeFollowerAlertTitle: String? = null,
+    onDismissFollowerAlert: (() -> Unit)? = null,
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
     zone: ZoneId = ZoneId.systemDefault(),
@@ -196,6 +198,14 @@ fun HomeScreen(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+            if (isFollower && activeFollowerAlertTitle != null && onDismissFollowerAlert != null) {
+                SetupCard(
+                    title = activeFollowerAlertTitle,
+                    text = "Tap Dismiss to stop this alert on your phone.",
+                    action = "Dismiss",
+                    onClick = onDismissFollowerAlert,
+                )
+            }
             if (!isFollower && !listenerAllowed && state.latest == null) {
                 SetupCard(
                     "Following someone instead?",

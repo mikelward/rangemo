@@ -89,6 +89,15 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Tapping a Follower escalation or Alarm sounding notification: dismisses the follower alert locally and opens Rangemo. -->
+        <activity
+            android:name=".FollowerOpenActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Full-screen read-only follower alarm over the lock screen for Help and urgent low escalations. -->
         <activity
             android:name=".FollowerAlertActivity"
