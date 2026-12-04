@@ -250,7 +250,8 @@ notifications are off.
   notification's own sound for good when any other notification plays one (CamAPS FX's own
   alerts often arrive seconds later), so while an Urgent low, Low, Very high or Stuck high alarm is
   showing, Rangemo loops the alarm channel's sound itself (as the user set it; none if
-  silenced) on the alarm stream, in a foreground service of type `systemExempted`, which
+  silenced) on the alarm stream, with 5 seconds of silence between plays (maintainer,
+  2026-12-04), in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
   notification then sounds once itself, and a quiet "Alarm sounding" notification shows
   while the loop runs (swiping "Alarm sounding" away forwards the swipe to the sounding

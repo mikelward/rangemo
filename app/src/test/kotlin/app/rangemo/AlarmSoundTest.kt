@@ -154,6 +154,33 @@ class AlarmSoundTest {
         assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.END, shadowOf(player).state)
     }
 
+    @Test fun `the alarm sound plays again after 5 seconds of silence, until it's stopped`() {
+        val source = "test://alarm"
+        org.robolectric.shadows.ShadowMediaPlayer.addMediaInfo(
+            org.robolectric.shadows.util.DataSource.toDataSource(source),
+            org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(1_000, 0),
+        )
+        val player = android.media.MediaPlayer()
+        player.setDataSource(source)
+        player.prepare()
+        var errors = 0
+        val loop = AlarmSound.loopWithGap(player, android.os.Handler(android.os.Looper.getMainLooper())) { errors++ }
+        player.start()
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(1_000))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.PLAYBACK_COMPLETED, shadowOf(player).state)
+        looper.idleFor(java.time.Duration.ofMillis(AlarmSound.LOOP_GAP_MILLIS - 100))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.PLAYBACK_COMPLETED, shadowOf(player).state)
+        looper.idleFor(java.time.Duration.ofMillis(100))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.STARTED, shadowOf(player).state)
+        // Stopped while silent: it doesn't start again.
+        looper.idleFor(java.time.Duration.ofMillis(1_000))
+        loop.close()
+        looper.idleFor(java.time.Duration.ofMillis(AlarmSound.LOOP_GAP_MILLIS))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.END, shadowOf(player).state)
+        assertEquals(0, errors)
+    }
+
     @Test fun `a sound that won't load is freed and leaves the repeats to it`() {
         AlarmSound.player = original
         val result = runCatching { AlarmSound.player(app, Uri.parse("android.resource://nowhere/1"), AlarmSound.ALARM_AUDIO) {} }
