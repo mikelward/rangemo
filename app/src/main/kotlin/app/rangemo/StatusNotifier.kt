@@ -972,6 +972,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                 .putExtra(FollowerSyncManager.EXTRA_ALERT_SINCE, decision.alertSince),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val openAndDismiss = PendingIntent.getActivity(
+            context, 60 + decision.tier.ordinal,
+            Intent(context, FollowerOpenActivity::class.java)
+                .putExtra(FollowerSyncManager.EXTRA_TIER, decision.tier.name)
+                .putExtra(FollowerSyncManager.EXTRA_ALERT_SINCE, decision.alertSince)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(color)
@@ -979,8 +987,9 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentText(message.body)
             .setStyle(Notification.BigTextStyle().bigText(message.body))
             .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
             .setOnlyAlertOnce(alreadyShowing)
-            .setContentIntent(openApp())
+            .setContentIntent(openAndDismiss)
             .setDeleteIntent(dismiss)
             .addExtras(android.os.Bundle().apply { putString(EXTRA_FOLLOWER_ALERT_KEY, alertKey) })
             .apply {
@@ -994,12 +1003,14 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                         context, 50 + decision.tier.ordinal,
                         Intent(context, FollowerCallActivity::class.java)
                             .putExtra(FollowerSyncManager.EXTRA_PHONE, trimmedPhone)
+                            .putExtra(FollowerSyncManager.EXTRA_TIER, decision.tier.name)
+                            .putExtra(FollowerSyncManager.EXTRA_ALERT_SINCE, decision.alertSince)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                     )
                     addAction(Notification.Action.Builder(null, "Call", call).setAuthenticationRequired(false).build())
                 }
-                addAction(Notification.Action.Builder(null, "Dismiss", dismiss).build())
+                addAction(Notification.Action.Builder(null, "Dismiss", dismiss).setAuthenticationRequired(false).build())
                 if (fullScreen && !alreadyShowing) {
                     setFullScreenIntent(
                         PendingIntent.getActivity(

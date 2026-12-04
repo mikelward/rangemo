@@ -98,8 +98,13 @@ class FollowerAlertActivity : ComponentActivity() {
                     body = message.body,
                     stale = stale,
                     hasPhone = phone.isNotEmpty(),
-                    onCall = { openDialer(phone) },
+                    onCall = {
+                        follower.dismissEscalation(fullScreenActive.tier, fullScreenActive.alertSince)
+                        openDialer(phone)
+                        finish()
+                    },
                     onOpenApp = {
+                        follower.dismissEscalation(fullScreenActive.tier, fullScreenActive.alertSince)
                         startActivity(
                             Intent(this, MainActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

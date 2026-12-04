@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
                 val state by repository.state.collectAsStateWithLifecycle()
                 val sharingState by sharing.uiState.collectAsStateWithLifecycle()
                 val followerState by follower.uiState.collectAsStateWithLifecycle()
+                val activeFollowerEscalation by follower.activeEscalation.collectAsStateWithLifecycle()
                 val updateAvailable by updateChecker.updateAvailable.collectAsStateWithLifecycle()
                 if (screen == Screen.MEAL) {
                     MealScreen(
@@ -457,6 +458,18 @@ class MainActivity : ComponentActivity() {
                     onDismissFollowerAlertsSilenced = { dismissFollowerPrompt(KEY_FOLLOWER_ALERTS_SILENCED_DISMISSED) },
                     onDismissFollowerFullScreen = { dismissFollowerPrompt(KEY_FOLLOWER_FULL_SCREEN_DISMISSED) },
                     onDismissFollowerReliability = { dismissFollowerPrompt(KEY_FOLLOWER_RELIABILITY_DISMISSED) },
+                    activeFollowerAlertTitle = activeFollowerEscalation?.let { esc ->
+                        app.rangemo.core.FollowerEscalationPolicy.message(
+                            personName = followerState.personName,
+                            decision = esc,
+                            latest = state.latest,
+                            unit = state.unit,
+                            now = follower.nowMillis(),
+                        ).title
+                    },
+                    onDismissFollowerAlert = activeFollowerEscalation?.let { esc ->
+                        { follower.dismissEscalation(esc.tier, esc.alertSince) }
+                    },
                 )
             }
         }
