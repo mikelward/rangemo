@@ -1,5 +1,6 @@
 package app.rangemo
 
+import app.rangemo.core.EventType
 import android.app.AlarmManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
@@ -146,6 +147,8 @@ class SwipeSnoozeTest {
         repo.onSwipeSnoozeExpired(StatusNotifier.ID_URGENT)
         assertNotNull(app.posted(StatusNotifier.ID_URGENT))
         assertNull(UrgentLowAck.snoozedAt(app))
+        // History says it sounded again, so every alarm heard has a row.
+        assertEquals(GlucoseRepository.AGAIN, repo.state.value.events.last { it.type == EventType.URGENT_LOW }.detail)
 
         // Recover to clear Urgent low, then test Low
         post("5.5", 5 * MINUTE)
@@ -159,6 +162,7 @@ class SwipeSnoozeTest {
         repo.onSwipeSnoozeExpired(StatusNotifier.ID_LOW)
         assertNotNull(app.posted(StatusNotifier.ID_LOW))
         assertNull(LowAck.snoozedAt(app))
+        assertEquals(GlucoseRepository.AGAIN, repo.state.value.events.last { it.type == EventType.LOW }.detail)
 
         // Recover, then test Very high
         post("6.0", 5 * MINUTE)
@@ -171,6 +175,7 @@ class SwipeSnoozeTest {
         repo.onSwipeSnoozeExpired(StatusNotifier.ID_VERY_HIGH)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
         assertNull(VeryHighAck.snoozedAt(app))
+        assertEquals(GlucoseRepository.AGAIN, repo.state.value.events.last { it.type == EventType.VERY_HIGH }.detail)
     }
 
     @Test fun `reading with timestamp slightly before wall-clock swipe does not break through snooze`() {

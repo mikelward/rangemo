@@ -227,7 +227,7 @@ class SuppliesAndAutoModeTest {
         compose.onNodeWithText("Auto mode is off").assertDoesNotExist()
     }
 
-    @Test fun `glucose-only notification does not refresh autoModeTime and Wait 1-min expiry still re-alerts after setting raised to 5 min`() {
+    @Test fun `glucose-only notification does not refresh autoModeTime, and Wait quiets Very high past a short swipe snooze`() {
         var now = 1_700_000_000_000L
         val repo = GlucoseRepository(app, StatusNotifier(app, clock = { now }), writer = Executor { it.run() }, clock = { now })
 
@@ -250,13 +250,12 @@ class SuppliesAndAutoModeTest {
         assertEquals(now, repo.state.value.statusTime)
         assertEquals(offTime, repo.state.value.autoModeTime)
 
-        // Press Wait with 1-min snooze, then change swipe-snooze setting to 5 min: 1-min Wait still re-alerts.
+        // Wait is acting, not a swipe: a short swipe snooze doesn't bring Very high back early.
         repo.setSwipeSnoozeMinutes(1)
-        repo.onAlertWait(StatusNotifier.ID_VERY_HIGH, now)
+        assertEquals("High alerts snoozed for 1 h", repo.onAlertWait(StatusNotifier.ID_VERY_HIGH, now))
         assertNull(shadowOf(nm).getNotification(StatusNotifier.ID_VERY_HIGH))
-        repo.setSwipeSnoozeMinutes(5)
         now += 60_000L
         repo.onSwipeSnoozeExpired(StatusNotifier.ID_VERY_HIGH, now)
-        assertNotNull(shadowOf(nm).getNotification(StatusNotifier.ID_VERY_HIGH))
+        assertNull(shadowOf(nm).getNotification(StatusNotifier.ID_VERY_HIGH))
     }
 }

@@ -293,6 +293,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         quiet: Boolean = false,
         fullScreen: Boolean = false,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        waitMinutes: Int = app.rangemo.core.LowAlertConfig.DEFAULT_SNOOZE_MINUTES,
     ) {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return
@@ -331,7 +332,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 31, cancelId = ID_URGENT))
-            .addAction(waitAction(requestCode = 70, notificationId = ID_URGENT))
+            .addAction(waitAction(requestCode = 70, notificationId = ID_URGENT, minutes = waitMinutes))
             .addAction(helpAction(requestCode = 36, cancelId = ID_URGENT))
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
@@ -444,6 +445,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
         quiet: Boolean = false,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        waitMinutes: Int = app.rangemo.core.LowAlertConfig.DEFAULT_SNOOZE_MINUTES,
     ): Boolean {
         val remaining = STALE_MILLIS - (clock() - latest.timeMillis)
         if (remaining <= 0) return false
@@ -473,7 +475,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 30, cancelId = ID_LOW))
-            .addAction(waitAction(requestCode = 71, notificationId = ID_LOW))
+            .addAction(waitAction(requestCode = 71, notificationId = ID_LOW, minutes = waitMinutes))
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
@@ -524,6 +526,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        waitMinutes: Int = app.rangemo.core.HighAlertConfig.DEFAULT_SNOOZE_MINUTES,
         supplyNote: String? = null,
     ): Boolean {
         val now = clock()
@@ -568,7 +571,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             .setContentIntent(openApp())
             .setDeleteIntent(dismissed)
             .addAction(treatAction(requestCode = 22, cancelId = ID_VERY_HIGH))
-            .addAction(waitAction(requestCode = 72, notificationId = ID_VERY_HIGH))
+            .addAction(waitAction(requestCode = 72, notificationId = ID_VERY_HIGH, minutes = waitMinutes))
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
             .setOnlyAlertOnce(quiet)
             .build()
@@ -594,6 +597,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
         boostEndsAt: Long? = null,
         alertStep: Int = 1,
         alertMessages: app.rangemo.core.AlertMessages = app.rangemo.core.AlertMessages(),
+        waitMinutes: Int = app.rangemo.core.HighAlertConfig.DEFAULT_SNOOZE_MINUTES,
         helpOnly: Boolean = false,
         supplyNote: String? = null,
     ): Boolean {
@@ -639,7 +643,7 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
                     addAction(helpAction(requestCode = 64, cancelId = ID_HIGH))
                 } else {
                     addAction(treatAction(requestCode = 25, cancelId = ID_HIGH))
-                    addAction(waitAction(requestCode = 62, notificationId = ID_HIGH))
+                    addAction(waitAction(requestCode = 62, notificationId = ID_HIGH, minutes = waitMinutes))
                 }
             }
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_LOOPING, looping) })
@@ -661,9 +665,10 @@ class StatusNotifier(private val context: Context, private val clock: () -> Long
             ),
         ).setAuthenticationRequired(false).build()
 
-    private fun waitAction(requestCode: Int, notificationId: Int): Notification.Action =
+    /** "Wait 15 min", "Wait 1 h": the snooze it gives, so nobody has to guess (SPEC.md §4.8, §4.18). */
+    private fun waitAction(requestCode: Int, notificationId: Int, minutes: Int): Notification.Action =
         Notification.Action.Builder(
-            null, "Wait",
+            null, "Wait ${app.rangemo.core.minutesText(minutes)}",
             PendingIntent.getBroadcast(
                 context, requestCode,
                 Intent(context, UrgentLowAckReceiver::class.java)

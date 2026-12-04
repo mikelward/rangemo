@@ -57,7 +57,8 @@ class HomeScreenScreenshotTest {
         {
             TreatScreen(
                 Samples.rising().copy(readings = listOf(app.rangemo.core.Reading(Samples.NOW - MINUTE, 12.6))),
-                onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, onWait = {}, clock = { Samples.NOW }, ticking = false,
+                onBack = {}, onHypo = {}, onOtherMeal = {}, onMode = {}, onSiteChanged = {}, onWait = {}, waitMinutes = 60,
+                clock = { Samples.NOW }, ticking = false,
             )
         }
     }

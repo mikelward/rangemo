@@ -221,7 +221,19 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 - [ ] A demo mode with sample readings, so Play's reviewers can see Rangemo without CamAPS FX.
 - [ ] Publish the listing and bundle from CI, as travelmo's `play` workflow does.
 
+## Alarm timing follow-ups
+
+- [ ] Make the 3 hours high after which acting quiets high alarms for 15 min instead of the
+      high snooze configurable in ⋮ → Settings → High alerts (default 3 h, up to 6 h).
+- [ ] 5 s of silence between loops of a looping alarm's sound, perhaps configurable; preview
+      a few gaps first.
+- [ ] Different alarm thresholds asleep and awake (discuss first).
+
 ## Decisions needing review
+
+- After 3 hours high, Wait, Boost, Bolus, Changed and Help quiet high alarms for 15 min, not the
+  high snooze; the maintainer wasn't sure of this rule (2026-12-04), and it's the first to
+  revisit if the 15-minute reminders are too frequent.
 
 - Play listing: category Medical; target audience 13 and over; content rating "Users
   interact" for follower sharing; restaurant arrival's Overpass download declared as shared

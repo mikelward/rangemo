@@ -81,6 +81,8 @@ fun TreatScreen(
     onKetones: (Double) -> Unit = {},
     onReadPumpInfo: () -> Unit = {},
     onWait: (() -> Unit)? = null,
+    /** How long Wait quiets the alarm, shown on the button. */
+    waitMinutes: Int = app.rangemo.core.LowAlertConfig.DEFAULT_SNOOZE_MINUTES,
     onHelp: () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ticking: Boolean = true,
@@ -190,7 +192,7 @@ fun TreatScreen(
                             onClick = onWait,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Wait", maxLines = 1, softWrap = false)
+                            Text("Wait ${app.rangemo.core.minutesText(waitMinutes)}", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onHelp,

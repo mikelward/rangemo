@@ -291,7 +291,7 @@ class StatusNotifierTest {
             "Steady · Boost is on until $until — still very high. Check your site and ketones.",
             vh.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treat", "Wait"), vh.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), vh.actions.map { it.title })
         val vhTreat = org.robolectric.Shadows.shadowOf(vh.actions[0].actionIntent).savedIntent
         assertEquals(TreatActivity::class.java.name, vhTreat.component?.className)
         assertEquals(StatusNotifier.ID_VERY_HIGH, vhTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))
@@ -306,7 +306,7 @@ class StatusNotifierTest {
             "Steady · Check your tubing, insulin and ketones. Swipe to snooze 5 min.",
             vhStep2.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treat", "Wait"), vhStep2.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), vhStep2.actions.map { it.title })
 
         // Stuck high up to helpAfterMinutes with active Boost -> mentions Boost end time and offers Treat and Wait.
         notifier.showHigh(Reading(7 * MINUTE, 12.4), Trend(0.0, TrendArrow.FLAT), GlucoseUnit.MMOL, 11.1, 60L, boostEndsAt = endsAt, helpOnly = false)
@@ -315,7 +315,7 @@ class StatusNotifierTest {
             "Steady · Above 11.1 for 1 h (Boost on until $until). Check your site.",
             high.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
-        assertEquals(listOf("Treat", "Wait"), high.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), high.actions.map { it.title })
         val highTreat = org.robolectric.Shadows.shadowOf(high.actions[0].actionIntent).savedIntent
         assertEquals(TreatActivity::class.java.name, highTreat.component?.className)
         assertEquals(StatusNotifier.ID_HIGH, highTreat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))

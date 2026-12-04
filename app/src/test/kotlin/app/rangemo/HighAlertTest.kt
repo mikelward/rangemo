@@ -85,7 +85,7 @@ class HighAlertTest {
         assertEquals(StatusNotifier.CHANNEL_VERY_HIGH, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), n.actions.map { it.title })
 
         // Swiping away snoozes only Very high for 5 min (not Stuck high, and not 60 min).
         HighAckReceiver().onReceive(
@@ -173,7 +173,7 @@ class HighAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertEquals(0, n.flags and Notification.FLAG_INSISTENT)
         assertEquals(false, n.extras.getBoolean(StatusNotifier.EXTRA_LOOPING, true))
-        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), n.actions.map { it.title })
 
         // Intermediate reading 10 min later quietly updates the shown notification.
         post("12.5", 10 * MINUTE)
@@ -416,7 +416,7 @@ class HighAlertTest {
         post("16.2", 50 * MINUTE)
         val refired = app.posted(StatusNotifier.ID_VERY_HIGH)!!
         assertTrue(refired.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
-        assertEquals(listOf("Treat", "Wait"), refired.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), refired.actions.map { it.title })
 
         // Extending Boost by 60 min auto-snoozes again and clears the alarm.
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt + 60 * MINUTE)), now)
@@ -446,13 +446,13 @@ class HighAlertTest {
         val endsAt = now + 120 * MINUTE
         repo.onCamapsModeObserved(ModeObservation.Active(ActiveCamapsMode(CamapsMode.BOOST, endsAt)), now)
         post("16.0", 5 * MINUTE)
-        assertEquals(listOf("Treat", "Wait"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), app.posted(StatusNotifier.ID_VERY_HIGH)!!.actions.map { it.title })
         assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
 
         // Cancelling Boost quietly redraws Very high without Boost copy.
         repo.onCamapsModeObserved(ModeObservation.Inactive, now)
         val vhAfterCancel = app.posted(StatusNotifier.ID_VERY_HIGH)!!
-        assertEquals(listOf("Treat", "Wait"), vhAfterCancel.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), vhAfterCancel.actions.map { it.title })
         assertFalse(vhAfterCancel.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Boost is on until"))
         assertTrue(vhAfterCancel.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertEquals(listOf("Treat"), app.posted(1)!!.actions.map { it.title })
@@ -464,13 +464,13 @@ class HighAlertTest {
         post("12.2", 5 * MINUTE)
         for (i in 1..6) post("12.2", 10 * MINUTE)
         val stuckBoost = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Treat", "Wait"), stuckBoost.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), stuckBoost.actions.map { it.title })
         assertTrue(stuckBoost.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("(Boost on until"))
 
         now = stuckBoostEnd + MINUTE
         repo.onActiveModeExpired(now)
         val stuckAfterExpiry = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Treat", "Wait"), stuckAfterExpiry.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), stuckAfterExpiry.actions.map { it.title })
         assertTrue(stuckAfterExpiry.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
 
         // High trend alert (RISING_FAST): starting a new Boost snoozes and clears it.
@@ -634,7 +634,7 @@ class HighAlertTest {
         assertNotNull(HighAck.get(app))
         assertNull(VeryHighAck.get(app))
         assertEquals(
-            "Treated. High alerts snoozed for 60 min",
+            "Treated. High alerts snoozed for 1 h",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
 
@@ -656,7 +656,7 @@ class HighAlertTest {
         assertNotNull(VeryHighAck.get(app))
         assertNotNull(HighAck.get(app))
         assertEquals(
-            "Changed. High alerts snoozed for 60 min",
+            "Changed. High alerts snoozed for 1 h",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
 
@@ -666,6 +666,22 @@ class HighAlertTest {
         assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
 
         now = VeryHighAck.get(app)!! + 61 * MINUTE
+        post("15.7", 0)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+    }
+
+    @Test fun `after 3 hours high, Changed says and gives 15 minutes, however the high run goes on`() {
+        now = System.currentTimeMillis() - 200 * MINUTE
+        post("12.0", 0)
+        for (i in 1..20) post("12.0", 10 * MINUTE)
+        post("15.5", 0)
+        assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        assertEquals("Changed. High alerts snoozed for 15 min", repo.onHighChanged(StatusNotifier.ID_VERY_HIGH))
+        assertEquals(15, VeryHighAck.acknowledgedMinutes(app))
+        now = VeryHighAck.get(app)!! + 14 * MINUTE
+        post("15.6", 0)
+        assertNull(app.posted(StatusNotifier.ID_VERY_HIGH))
+        now = VeryHighAck.get(app)!! + 16 * MINUTE
         post("15.7", 0)
         assertNotNull(app.posted(StatusNotifier.ID_VERY_HIGH))
     }
@@ -714,7 +730,7 @@ class HighAlertTest {
         assertTrue(vhDefault.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Check your site and ketones."))
     }
 
-    @Test fun `Snooze 60 min quiets Stuck high without blocking Very high and switches to Help Help Help past 2 hours`() {
+    @Test fun `Wait quiets Stuck high for 1 h without blocking Very high and switches to Help Help Help past 2 hours`() {
         now = System.currentTimeMillis() - 60 * MINUTE
         app.repository.setSwipeSnoozeMinutes(0)
         repo.setSwipeSnoozeMinutes(0)
@@ -722,7 +738,7 @@ class HighAlertTest {
         post("12.0", 0)
         for (i in 1..6) post("12.0", 10 * MINUTE)
         val first = app.posted(StatusNotifier.ID_HIGH)!!
-        assertEquals(listOf("Treat", "Wait"), first.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 1 h"), first.actions.map { it.title })
 
         // Tapping Snooze 60 min cancels Stuck high, snoozes it for 60 min without recording a site change,
         // and still lets Very high break through immediately if glucose climbs.
@@ -734,7 +750,7 @@ class HighAlertTest {
         assertNotNull(HighAck.buttonSnoozedAt(app))
         assertNull(VeryHighAck.get(app))
         assertEquals(
-            "Stuck high snoozed for 60 min",
+            "Stuck high snoozed for 1 h",
             org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
         )
         assertTrue(

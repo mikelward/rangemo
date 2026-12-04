@@ -124,13 +124,14 @@ class HighAlertTest {
             VeryHigh.Decision.KEEP,
             VeryHigh.decide(Reading(t0 + 5 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
         )
+        // Ignored, it repeats every 15 minutes.
         assertEquals(
             VeryHigh.Decision.KEEP,
-            VeryHigh.decide(Reading(t0 + 59 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
+            VeryHigh.decide(Reading(t0 + 14 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
         )
         assertEquals(
             VeryHigh.Decision.ALERT,
-            VeryHigh.decide(Reading(t0 + hour, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
+            VeryHigh.decide(Reading(t0 + 15 * min, 16.0), flat, acknowledgedAt = null, lastAlertedAt = t0),
         )
         assertEquals(
             VeryHigh.Decision.SNOOZED,
@@ -162,7 +163,7 @@ class HighAlertTest {
         )
     }
 
-    @Test fun `HighAlert waits for duration, alerts once per hour, keeps quiet in between, and defers to VeryHigh or falling`() {
+    @Test fun `HighAlert waits for duration, repeats every 15 minutes when ignored, keeps quiet in between, and defers to VeryHigh or falling`() {
         val flat = Trend(0.0, TrendArrow.FLAT)
         val falling = Trend(-0.08, TrendArrow.DOWN_SLIGHT)
         val highSince = t0
@@ -184,7 +185,7 @@ class HighAlertTest {
         )
         assertTrue(HighAlert.isStuckHigh(Reading(t0 + hour, 12.5), flat, highSince))
 
-        // Intermediate reading within 60 min of last alert -> KEEP
+        // Intermediate reading within 15 min of last alert -> KEEP
         assertEquals(
             HighAlert.Decision.KEEP,
             HighAlert.decide(Reading(t0 + hour + 10 * min, 12.8), flat, highSince, null, lastAlertedAt = t0 + hour),
@@ -343,13 +344,13 @@ class HighAlertTest {
         assertTrue(HighAlert.isHelpOnly(181L, custom))
     }
 
-    @Test fun `buttonSnoozedAt quiets Stuck high for 60 minutes regardless of swipe snooze`() {
+    @Test fun `Wait quiets Stuck high for the configured high snooze regardless of swipe snooze`() {
         val highSince = t0
         val config = HighAlertConfig(snoozeMinutes = 30)
         assertEquals(
             HighAlert.Decision.SNOOZED,
             HighAlert.decide(
-                Reading(t0 + 90 * min, 12.0),
+                Reading(t0 + 89 * min, 12.0),
                 Trend(0.0, TrendArrow.FLAT),
                 highSince = highSince,
                 acknowledgedAt = null,
@@ -362,7 +363,7 @@ class HighAlertTest {
         assertEquals(
             HighAlert.Decision.ALERT,
             HighAlert.decide(
-                Reading(t0 + 120 * min, 12.0),
+                Reading(t0 + 90 * min, 12.0),
                 Trend(0.0, TrendArrow.FLAT),
                 highSince = highSince,
                 acknowledgedAt = null,
@@ -379,5 +380,68 @@ class HighAlertTest {
         assertFalse(HighAlert.shouldLoop(179))
         assertTrue(HighAlert.shouldLoop(180))
         assertTrue(HighAlert.shouldLoop(240))
+    }
+
+    @Test fun `acting quiets highs for the high snooze until the high is 3 hours old, then 15 minutes`() {
+        val since = 1_000_000_000_000L
+        val config = HighAlertConfig()
+        val hour = 60 * 60_000L
+        // Acting 2 h 59 min into a high: the full hour, even past the 3-hour mark.
+        val early = since + 179 * 60_000L
+        assertEquals(60, HighTiming.actedSnoozeMinutes(since, early, config))
+        assertTrue(HighTiming.actedQuiets(early, since, early + hour - 1, config))
+        assertFalse(HighTiming.actedQuiets(early, since, early + hour, config))
+        // Acting at 3 h or later: 15 minutes.
+        val late = since + 180 * 60_000L
+        assertEquals(15, HighTiming.actedSnoozeMinutes(since, late, config))
+        assertTrue(HighTiming.actedQuiets(late, since, late + 15 * 60_000L - 1, config))
+        assertFalse(HighTiming.actedQuiets(late, since, late + 15 * 60_000L, config))
+        // A shorter configured high snooze isn't lengthened; no high start means the high snooze.
+        assertEquals(15, HighTiming.actedSnoozeMinutes(since, late, config.copy(snoozeMinutes = 15)))
+        assertEquals(60, HighTiming.actedSnoozeMinutes(null, late, config))
+        assertFalse(HighTiming.actedQuiets(null, since, late, config))
+    }
+
+    @Test fun `ignored very high and stuck high alarms repeat every 15 minutes`() {
+        val start = 1_000_000_000_000L
+        val config = HighAlertConfig()
+        val alerted = start + 60 * 60_000L
+        val veryHigh = Reading(alerted, 16.0)
+        assertEquals(VeryHigh.Decision.KEEP, VeryHigh.decide(veryHigh, null, null, alerted, config, now = alerted + 14 * 60_000L, highSince = start))
+        assertEquals(VeryHigh.Decision.ALERT, VeryHigh.decide(veryHigh, null, null, alerted, config, now = alerted + 15 * 60_000L, highSince = start))
+        val stuck = Reading(alerted, 12.0)
+        assertEquals(HighAlert.Decision.KEEP, HighAlert.decide(stuck, null, start, null, alerted, config, now = alerted + 14 * 60_000L))
+        assertEquals(HighAlert.Decision.ALERT, HighAlert.decide(stuck, null, start, null, alerted, config, now = alerted + 15 * 60_000L))
+        // Wait after 3 h of high quiets Very high for 15 minutes only.
+        val acted = start + 200 * 60_000L
+        assertEquals(VeryHigh.Decision.SNOOZED, VeryHigh.decide(veryHigh, null, acted, null, config, now = acted + 14 * 60_000L, highSince = start))
+        assertEquals(VeryHigh.Decision.ALERT, VeryHigh.decide(veryHigh, null, acted, null, config, now = acted + 15 * 60_000L, highSince = start))
+    }
+
+    @Test fun `minutesText says hours when whole`() {
+        assertEquals("15 min", minutesText(15))
+        assertEquals("1 h", minutesText(60))
+        assertEquals("90 min", minutesText(90))
+        assertEquals("2 h", minutesText(120))
+    }
+
+    @Test fun `the quiet length chosen when the user acted stands even if the high run restarts`() {
+        val start = 1_000_000_000_000L
+        val config = HighAlertConfig()
+        val acted = start + 200 * 60_000L // 3 h 20 min into a high: 15 min
+        val reading = Reading(acted + 20 * 60_000L, 16.0)
+        // After a gap the run restarts, so working it out again would say an hour; the 15 chosen stands.
+        val restarted = acted + 10 * 60_000L
+        assertEquals(VeryHigh.Decision.ALERT, VeryHigh.decide(reading, null, acted, null, config, now = reading.timeMillis, highSince = restarted, acknowledgedMinutes = 15))
+        assertEquals(VeryHigh.Decision.SNOOZED, VeryHigh.decide(reading, null, acted, null, config, now = acted + 14 * 60_000L, highSince = restarted, acknowledgedMinutes = 15))
+        val stuck = Reading(acted + 20 * 60_000L, 12.0)
+        assertEquals(
+            HighAlert.Decision.ALERT,
+            HighAlert.decide(stuck, null, start, null, null, config, now = stuck.timeMillis, buttonSnoozedAt = acted, buttonSnoozedMinutes = 15),
+        )
+        assertEquals(
+            HighAlert.Decision.SNOOZED,
+            HighAlert.decide(stuck, null, start, acted, null, config, now = acted + 59 * 60_000L, acknowledgedMinutes = 60),
+        )
     }
 }
