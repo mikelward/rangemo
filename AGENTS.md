@@ -1,7 +1,7 @@
 ---
 trigger: always_on
 alwaysApply: true
-last_modified: 2026-12-02
+last_modified: 2026-12-04
 ---
 
 # Rangemo
@@ -161,3 +161,5 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
   with `failure(e, ...)`.
 - **Units**. mmol/L first; mg/dL is converted on the way in.
 - **Translations**. Wait until the maintainer approves the English.
+- **Version code**. After merging to `main`, report the resulting `versionCode` (commit
+  count on an unshallowed clone, e.g. `v174`) so the user knows which build to install.
