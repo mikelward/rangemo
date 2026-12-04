@@ -65,6 +65,8 @@ data class GlucoseState(
     val highConfig: HighAlertConfig = HighAlertConfig(),
     /** User-customizable prompt text for main glucose alarms (SPEC.md §4.8, §4.18). */
     val alertMessages: AlertMessages = AlertMessages(),
+    /** User-configurable alert sound and looping settings (SPEC.md §4.15). */
+    val alertSoundConfig: app.rangemo.core.AlertSoundConfig = app.rangemo.core.AlertSoundConfig(),
     /** Minutes an alert snoozes when swiped away without acting (SPEC.md §4.8, §4.18). */
     val swipeSnoozeMinutes: Int = app.rangemo.core.DEFAULT_SWIPE_SNOOZE_MINUTES,
     /** Active Boost or Ease-off countdown observed on CamAPS FX's home screen (SPEC.md §4.6). */
@@ -140,6 +142,7 @@ class GlucoseRepository(
                 lowConfig = loadLowConfig(),
                 highConfig = loadHighConfig(),
                 alertMessages = loadAlertMessages(),
+                alertSoundConfig = AlertSoundPrefs.load(appContext),
                 swipeSnoozeMinutes = loadSwipeSnoozeMinutes(),
                 activeMode = initialActiveMode,
                 activeInsight = initialInsight,
@@ -506,6 +509,24 @@ class GlucoseRepository(
         if (!current.followerMode) redrawActiveAlarms(current)
     }
 
+    /** Saves alert sound and looping preferences, stopping any active sound/repeats that are no longer looping. */
+    @Synchronized
+    fun setAlertSoundConfig(config: app.rangemo.core.AlertSoundConfig) {
+        RangemoLog.event("settings: alert sounds (%s)", config.summary())
+        AlertSoundPrefs.save(appContext, config)
+        _state.update { it.copy(alertSoundConfig = config) }
+        AlarmSound.ALARM_IDS.forEach { id ->
+            val tier = AlarmSound.tierForNotificationId(id)
+            if (tier != null && !config.shouldLoop(tier) && id !in StatusNotifier.FOLLOWER_ALARM_IDS) {
+                AlarmRepeat.cancel(appContext, id)
+            }
+        }
+        notifier.stopInsistentForNonLooping(config)
+        AlarmSound.stopIfIdle(appContext)
+        val current = _state.value
+        if (!current.followerMode) redrawActiveAlarms(current)
+    }
+
     /** Saves [minutes] (normalized) for swiping an alert notification away (SPEC.md §4.8, §4.18). */
     @Synchronized
     fun setSwipeSnoozeMinutes(minutes: Int) {
@@ -700,12 +721,16 @@ class GlucoseRepository(
         val trend = current.trend
         val evalNow = maxOf(now, latest.timeMillis)
         val highSince = aboveThresholdSince(current.readings, current.highConfig.stuckHighMmol)
-        if (notificationId == StatusNotifier.ID_HIGH) {
-            val highMinutes = highSince?.let { (evalNow - it) / 60_000L } ?: 0L
-            if (!HighAlert.shouldLoop(highMinutes)) {
-                RangemoLog.event("high: dismissed before looping threshold (%s min); not reposting", highMinutes)
-                return
-            }
+        val soundConfig = AlertSoundPrefs.load(appContext)
+        val tier = AlarmSound.tierForNotificationId(notificationId)
+        val highMinutes = if (notificationId == StatusNotifier.ID_HIGH) {
+            highSince?.let { (evalNow - it) / 60_000L } ?: 0L
+        } else {
+            null
+        }
+        if (tier != null && !soundConfig.shouldLoop(tier, highMinutes = highMinutes)) {
+            RangemoLog.event("alerts: %s dismissed while not looping; not reposting", notificationId)
+            return
         }
         when (notificationId) {
             StatusNotifier.ID_LOW -> LowAck.clearLastAlerted(appContext)

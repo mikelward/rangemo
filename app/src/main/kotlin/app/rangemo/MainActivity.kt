@@ -270,6 +270,8 @@ class MainActivity : ComponentActivity() {
                         onSetAutoReadPumpInfoOnTreat = repository::setAutoReadPumpInfoOnTreat,
                         alertMessages = state.alertMessages,
                         onSetAlertMessages = repository::setAlertMessages,
+                        alertSoundConfig = state.alertSoundConfig,
+                        onSetAlertSoundConfig = repository::setAlertSoundConfig,
                         swipeSnoozeMinutes = state.swipeSnoozeMinutes,
                         onSetSwipeSnoozeMinutes = repository::setSwipeSnoozeMinutes,
                         mealPresets = state.mealPresets,

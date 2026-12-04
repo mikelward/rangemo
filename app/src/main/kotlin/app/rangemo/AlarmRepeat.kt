@@ -95,6 +95,29 @@ object AlarmRepeat {
         } else {
             null
         }
+        if (!AlarmSound.isLooping(context, shown)) {
+            if (id in StatusNotifier.FOLLOWER_ALARM_IDS) {
+                if (refreshed != null &&
+                    (old.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != refreshed.title ||
+                        old.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() != refreshed.body)
+                ) {
+                    val updated = Notification.Builder.recoverBuilder(context, old)
+                        .setOnlyAlertOnce(true)
+                        .setContentTitle(refreshed.title)
+                        .setContentText(refreshed.body)
+                        .setStyle(Notification.BigTextStyle().bigText(refreshed.body))
+                        .build()
+                    updated.flags = updated.flags and Notification.FLAG_INSISTENT.inv()
+                    manager.notify(id, updated)
+                }
+                AlarmSound.stopIfIdle(context)
+                arm(context, id, expiresAt, now)
+                return true
+            }
+            RangemoLog.event("alarm repeat: %s is no longer looping; stopping", id)
+            AlarmSound.stopIfIdle(context)
+            return false
+        }
         // Rangemo is looping the sound itself: keep that going rather than sound it twice.
         if (AlarmSound.playing) {
             if (refreshed != null &&
