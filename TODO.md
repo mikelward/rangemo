@@ -224,9 +224,10 @@ CamAPS FX's. Each step needs the maintainer's sign-off: these are safety decisio
 ## Alarm timing follow-ups
 
 - [ ] Make the 3 hours high after which acting quiets high alarms for 15 min instead of the
-      high snooze configurable in ⋮ → Settings → High alerts (default 3 h, up to 6 h).
-- [ ] 5 s of silence between loops of a looping alarm's sound, perhaps configurable; preview
-      a few gaps first.
+      high snooze configurable in ⋮ → Settings → High alerts (default 3 h, from 1 h to 6 h).
+- [x] 5 s of silence between loops of a looping alarm's sound.
+- [ ] Make that gap a setting (from about 1.5 s; the maintainer likes 3 s, his wife 5 s;
+      default to be decided).
 - [ ] Different alarm thresholds asleep and awake (discuss first).
 
 ## Decisions needing review

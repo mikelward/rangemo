@@ -98,11 +98,13 @@ object AlarmSound {
     }
 
     /**
-     * Plays [uri] looping on the alarm stream, calling the third argument if it
-     * fails while playing (e.g. the media server died); replaced in tests.
+     * Plays [uri] on the alarm stream again and again with [LOOP_GAP_MILLIS] of silence
+     * between, calling the third argument if it fails while playing (e.g. the media server
+     * died); replaced in tests.
      */
     internal var player: (Context, Uri, AudioAttributes, () -> Unit) -> AutoCloseable? = { context, uri, audio, onError ->
         val player = MediaPlayer()
+        val loop: AutoCloseable
         try {
             player.setOnErrorListener { _, what, extra ->
                 RangemoLog.warning("alarm sound: player failed (%s, %s)", what, extra)
@@ -111,15 +113,41 @@ object AlarmSound {
             }
             player.setAudioAttributes(audio)
             player.setDataSource(context, uri)
-            player.isLooping = true
             player.prepare()
+            loop = loopWithGap(player, Handler(Looper.getMainLooper()), onError)
             player.start()
         } catch (e: Exception) {
             // Set-up failed: free what was allocated, then let the caller log and fall back.
             player.release()
             throw e
         }
-        AutoCloseable { release(player) }
+        loop
+    }
+
+    /**
+     * Plays [player] again [LOOP_GAP_MILLIS] after each time it finishes, until the returned
+     * handle is closed, which stops and frees it. A gap of silence makes a repeating alarm
+     * easier to bear, and to hear what's around you, without letting it stop.
+     */
+    internal fun loopWithGap(player: MediaPlayer, handler: Handler, onError: () -> Unit): AutoCloseable {
+        var closed = false
+        val replay = Runnable {
+            if (closed) return@Runnable
+            try {
+                player.seekTo(0)
+                player.start()
+            } catch (e: IllegalStateException) {
+                RangemoLog.failure(e, "alarm sound: couldn't play again after the gap")
+                onError()
+            }
+        }
+        player.isLooping = false
+        player.setOnCompletionListener { if (!closed) handler.postDelayed(replay, LOOP_GAP_MILLIS) }
+        return AutoCloseable {
+            closed = true
+            handler.removeCallbacks(replay)
+            release(player)
+        }
     }
 
     /** Stops and frees [player], even if it's in the error state, where stop() isn't allowed. */
@@ -136,6 +164,9 @@ object AlarmSound {
 
     val ALARM_AUDIO: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+    /** Silence between plays of a looping alarm's sound (maintainer, 2026-12-04; to become a setting). */
+    const val LOOP_GAP_MILLIS = 5_000L
 
     /** How often the service checks the alarm is still showing. */
     const val CHECK_MILLIS = 1_000L
