@@ -161,5 +161,23 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
   with `failure(e, ...)`.
 - **Units**. mmol/L first; mg/dL is converted on the way in.
 - **Translations**. Wait until the maintainer approves the English.
-- **Version code**. After merging to `main`, report the resulting `versionCode` (commit
-  count on an unshallowed clone, e.g. `v174`) so the user knows which build to install.
+- **What's new**. Title every commit and PR like a changelog line: an imperative verb,
+  then the feature in the user's words, sentence case, ≤ ~70 chars, e.g. `Fix …`,
+  `Improve …`, `Add …`, an optional parenthetical for how (scenario, mechanism, symbols:
+  the body).
+- **Prefixes**. Prefix a subject with no user-visible effect, overriding the fleet's list:
+  `ci:`, `docs:` (incl. `docs/PRIVACY.md`), `internal:`, `refactor:`, `test:`/`tests:`.
+  Never `build:` for internal changes. A shipped dependency is bare (a test/build-only
+  bump keeps its prefix).
+- **500 characters**. Play caps "What's new" at 500 characters (plus 50 distinct
+  subjects), so squash supporting commits.
+- **After a merge**. Report the `versionCode` (`git rev-list --count origin/main` after an
+  unshallowed refspec fetch): `Need versionCode 174 (98089d4) or higher to test PR #108's
+  fix`.
+- **Release notes since N**. Up to five `• ` bullets worded as titles in one code block,
+  for commits N+1..`origin/main` (fetched and unshallowed; offline, only from a complete
+  local `main`, saying it may be behind). One per feature (a reworked one by its final
+  state; read bodies where unclear), ranked by what the user risks without it: broken or
+  wrong first, polish last. Skip prefixed/docs/CI commits, dependency bumps unless nothing
+  else changed (then one bullet: libraries were updated) and anything the range undid;
+  range above, omissions below.
