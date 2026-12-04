@@ -73,13 +73,56 @@ data class HighAlertConfig(
     }
 }
 
+/** A snooze length as people say it: "15 min", "1 h", "90 min". */
+fun minutesText(minutes: Int): String =
+    if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
+
+/**
+ * How long high alarms stay quiet (SPEC.md §4.18), by how dangerous the high has become and
+ * whether the user has acted: acting (Wait, Boost, Bolus, Changed or Help) quiets them for the
+ * configured high snooze while the high is younger than [LONG_HIGH_MINUTES], because waiting is
+ * often safer than a correction that risks a low; once it's that old, acting quiets them for
+ * [LONG_HIGH_SNOOZE_MINUTES] only, as ketones become a risk; ignored, they repeat every
+ * [IGNORED_REPEAT_MINUTES].
+ */
+object HighTiming {
+    const val LONG_HIGH_MINUTES = 180
+    const val LONG_HIGH_SNOOZE_MINUTES = 15
+    const val IGNORED_REPEAT_MINUTES = 15
+    const val IGNORED_REPEAT_MILLIS = IGNORED_REPEAT_MINUTES * 60_000L
+
+    /** Whether a high that began at [highSince] had lasted [LONG_HIGH_MINUTES] by [at]. */
+    fun isLong(highSince: Long?, at: Long): Boolean =
+        highSince != null && at - highSince >= LONG_HIGH_MINUTES * 60_000L
+
+    /** Minutes acting at [at] quiets high alarms for. */
+    fun actedSnoozeMinutes(highSince: Long?, at: Long, config: HighAlertConfig = HighAlertConfig()): Int =
+        if (isLong(highSince, at)) minOf(config.snoozeMinutes, LONG_HIGH_SNOOZE_MINUTES) else config.snoozeMinutes
+
+    /**
+     * Whether acting at [actedAt] still quiets high alarms at [now]: for [actedMinutes], the length
+     * chosen when the user acted, or else worked out from [highSince] (records from older versions).
+     */
+    fun actedQuiets(
+        actedAt: Long?,
+        highSince: Long?,
+        now: Long,
+        config: HighAlertConfig = HighAlertConfig(),
+        actedMinutes: Int? = null,
+    ): Boolean {
+        if (actedAt == null) return false
+        val minutes = actedMinutes?.takeIf { it > 0 } ?: actedSnoozeMinutes(highSince, actedAt, config)
+        return now - actedAt in 0 until minutes * 60_000L
+    }
+}
+
 /**
  * Rangemo's very high alarm (SPEC.md §4.18): sounds as a looping alarm on its
  * own alarm-stream channel when glucose reaches [HighAlertConfig.veryHighMmol]
- * (or above sensor range) and is not visibly falling. Boost snoozes both Very
- * high and Stuck high for [HighAlertConfig.snoozeMillis]; Snooze 5 min (or
- * swipe) quiets them for [QUICK_SNOOZE_MILLIS]; ignored, it repeats every
- * [HighAlertConfig.snoozeMillis] and quietly updates on intermediate readings.
+ * (or above sensor range) and is not visibly falling. Acting quiets it for
+ * [HighTiming.actedSnoozeMinutes]; a swipe quiets it for the swipe snooze;
+ * ignored, it repeats every [HighTiming.IGNORED_REPEAT_MINUTES] and quietly
+ * updates on intermediate readings.
  */
 object VeryHigh {
     const val SNOOZE_MILLIS = HighAlertConfig.DEFAULT_SNOOZE_MINUTES * 60_000L
@@ -99,13 +142,15 @@ object VeryHigh {
         now: Long = latest.timeMillis,
         snoozedAt: Long? = null,
         quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
+        highSince: Long? = null,
+        acknowledgedMinutes: Int? = null,
     ): Decision {
         if (!latest.aboveThreshold(config.stuckHighMmol) && !isVeryHigh(latest, config)) return Decision.CLEAR
         if (!isVeryHigh(latest, config)) return Decision.BELOW
         if (trend?.arrow?.isFalling == true) return Decision.FALLING
         if (snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis) return Decision.SNOOZED
-        if (acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
-        if (lastAlertedAt != null && now - lastAlertedAt in 0 until config.snoozeMillis) return Decision.KEEP
+        if (HighTiming.actedQuiets(acknowledgedAt, highSince, now, config, acknowledgedMinutes)) return Decision.SNOOZED
+        if (lastAlertedAt != null && now - lastAlertedAt in 0 until HighTiming.IGNORED_REPEAT_MILLIS) return Decision.KEEP
         return Decision.ALERT
     }
 }
@@ -156,15 +201,17 @@ object HighAlert {
         snoozedAt: Long? = null,
         quickSnoozeMillis: Long = QUICK_SNOOZE_MILLIS,
         buttonSnoozedAt: Long? = null,
+        acknowledgedMinutes: Int? = null,
+        buttonSnoozedMinutes: Int? = null,
     ): Decision {
         if (!latest.aboveThreshold(config.stuckHighMmol)) return Decision.CLEAR
         if (VeryHigh.isVeryHigh(latest, config)) return Decision.SUPERSEDED
         if (trend?.arrow?.isFalling == true) return Decision.FALLING
         if (snoozedAt != null && now - snoozedAt in 0 until quickSnoozeMillis) return Decision.SNOOZED
-        if (buttonSnoozedAt != null && now - buttonSnoozedAt in 0 until BUTTON_SNOOZE_MILLIS) return Decision.SNOOZED
-        if (acknowledgedAt != null && now - acknowledgedAt in 0 until config.snoozeMillis) return Decision.SNOOZED
+        if (HighTiming.actedQuiets(buttonSnoozedAt, highSince, now, config, buttonSnoozedMinutes)) return Decision.SNOOZED
+        if (HighTiming.actedQuiets(acknowledgedAt, highSince, now, config, acknowledgedMinutes)) return Decision.SNOOZED
         if (highSince == null || now - highSince < config.stuckHighMinutes * 60_000L) return Decision.WAITING
-        if (lastAlertedAt != null && now - lastAlertedAt in 0 until config.snoozeMillis) return Decision.KEEP
+        if (lastAlertedAt != null && now - lastAlertedAt in 0 until HighTiming.IGNORED_REPEAT_MILLIS) return Decision.KEEP
         return Decision.ALERT
     }
 

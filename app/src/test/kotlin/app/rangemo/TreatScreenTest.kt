@@ -56,7 +56,7 @@ class TreatScreenTest {
         assertEquals(0, siteChanges)
         compose.onNodeWithText("Change site").performScrollTo().performClick()
         compose.onNodeWithText("Changed").performClick()
-        compose.onNodeWithText("Wait").performScrollTo().performClick()
+        compose.onNodeWithText("Wait 15 min").performScrollTo().performClick()
         compose.onNodeWithText("Help").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
 

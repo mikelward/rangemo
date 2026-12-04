@@ -262,10 +262,10 @@ notifications are off.
   "Alarms & reminders" allowed the repeat is an alarm clock alarm, which Doze never holds
   back (Android shows the alarm icon while one is set); without it the repeat is inexact
   and can be held for many minutes in Doze, and each new reading (every 5 minutes) sounds
-  the alarm again. Treated, Ease-off (when
+  the alarm again. Treated, Wait, Ease-off (when
   tapped on the Urgent low alarm, opening CamAPS FX's Ease-off dialog to set and confirm
   manually) or Help quiets it for the configured low snooze (default 15 minutes; 10, 15, 20 or 30
-  min); swiping it away snoozes only Urgent low for the configured Swipe to snooze duration
+  min), long enough for carbs to start working; swiping it away snoozes only Urgent low for the configured Swipe to snooze duration
   (default 5 min; 0–5 min, where Off keeps alerts ongoing and ignores swipes until you act)
   and schedules a wake-up alarm so the alert sounds again when that snooze ends even before
   the next 5-minute reading arrives (cancelled if answered, superseded or resolved, and
@@ -282,7 +282,7 @@ notifications are off.
   yet). Sounds on its own "Low" channel: a bundled three-note same-pitch chime (`C5 · C5 · C5`)
   on the alarm stream with the alarm category and bypass-DND request, looping until Treated,
   Ease-off or Help, or until swiped away (no full-screen takeover). Ignored, it alerts again every
-  configured low snooze interval while still low. Ease-off (from the alarm, status
+  configured low snooze interval while still low. Wait, Ease-off (from the alarm, status
   notification, home screen or widget) or Help (from the alarm) quiets Low for the configured
   low snooze and swiping it away snoozes only Low for the configured Swipe to snooze duration
   (when not Off), both without snoozing Urgent low, so a subsequent drop into Urgent low breaks
@@ -386,7 +386,8 @@ filterable by category (All, Alerts, Actions, Loop), with the nearest glucose re
 - **Recorded events (90-day on-device retention in `files/events.csv`)**:
   - **Alerts**: Urgent low, Low, Very high, Stuck high, Low soon, Falling fast, High soon,
     Rising fast, Back in range, Signal loss (plus local Follower escalations on Follower).
-  - **Actions**: Treated, Changed (site/tubing/insulin), Help requested, alert swipe-snooze,
+    An alarm that sounds again when a swipe snooze runs out is recorded too, with "Again".
+  - **Actions**: Treated, Changed (site/tubing/insulin), Help requested, alert Wait and swipe-snooze,
     Boost/Ease-off/Meal button taps (including prefilled carb preset grams, clearly marked
     as prefill), final delivered bolus units and carb grams observed passively in CamAPS FX
     when CamAPS FX shortcuts are enabled (§4.6), and local Follower alert dismissals.
@@ -461,7 +462,7 @@ background location use before requesting `ACCESS_FINE_LOCATION` (and optionally
 ### 4.15 Navigation
 
 The home screen offers **Treat** and **Meal** buttons below the graph:
-- **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`, and opened directly over the lock screen from glucose alert notifications' **Treat** button): opening **Treat** immediately silences any ringing primary alert sound and repeat (without recording a long snooze until an action is chosen), shows a live-updating current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, **Change site** → confirmation dialog with **Changed**, and **Test ketones** — all styled with equal visual weight so no single High action looks like a clinical recommendation) so the relevant section is highlighted first, and keeps **Help** (plus **Wait** whenever a primary glucose alarm is active or the current reading is out of range) one tap away. Rangemo-local actions (**Wait**, **Help**, **Change site**, **Test ketones**, and recording **Treated low**) work immediately while locked; actions that launch CamAPS FX prompt to unlock first. Glucose alarm notifications offer **Treat** and **Wait** (snoozing the alarm without opening CamAPS FX), keeping **Help** on Urgent low and Stuck high past the Help-only threshold.
+- **Treat** opens `TreatActivity` (also usable over the lock screen via `showWhenLocked`, and opened directly over the lock screen from glucose alert notifications' **Treat** button): opening **Treat** immediately silences any ringing primary alert sound and repeat (without recording a long snooze until an action is chosen), shows a live-updating current reading strip, reorders **Low** (`10 g`, `15 g`, `Other` hypo carbs → records *Treated low* in Rangemo and opens CamAPS FX → *Add meal → Hypoglycaemia treatment*; plus **Ease-off**) and **High** (**Boost**, or **Bolus** when Boost is active, **Change site** → confirmation dialog with **Changed**, and **Test ketones** — all styled with equal visual weight so no single High action looks like a clinical recommendation) so the relevant section is highlighted first, and keeps **Help** (plus **Wait** whenever a primary glucose alarm is active or the current reading is out of range) one tap away. Rangemo-local actions (**Wait**, **Help**, **Change site**, **Test ketones**, and recording **Treated low**) work immediately while locked; actions that launch CamAPS FX prompt to unlock first. Glucose alarm notifications offer **Treat** and **Wait** (quieting the alarm without opening CamAPS FX, as acting does; the button says for how long, e.g. "Wait 15 min", "Wait 1 h"; §4.8, §4.18), keeping **Help** on Urgent low and Stuck high past the Help-only threshold.
 - **Meal** opens `MealScreen`: upfront **Meal bolus** presets (default `20 g`, `30 g`, `40 g`, configurable from 1 to 250 g in ⋮ → Settings → Meal bolus presets, plus `Other`) and CamAPS FX's **Add meal (no upfront bolus)** options (**Slow / fatty** → *Slowly absorbed meal*, **Snack** → *Meal or snack*).
 
 ⋮ opens Weekly report, Event history, Known issues, Report a bug, About (a dialog) and the Settings and Disclaimer pages.
@@ -568,12 +569,15 @@ stretches without opening Rangemo:
   (from the alarm when Boost is already active), Changed (after changing the infusion site,
   tubing or insulin; snoozes without opening CamAPS FX and clears unanswered high alerts for
   followers), Help (from the alarm; §4.8), or starting or
-  extending Boost directly in CamAPS FX (§4.6) quiets both Very high and Stuck high for the
-  configured high snooze
-  (default 60 minutes; 15, 30, 45, 60, 90 or 120 min); swiping it away snoozes only Very high
+  extending Boost directly in CamAPS FX (§4.6), or Wait, quiets both Very high and Stuck high
+  for the configured high snooze
+  (default 60 minutes; 15, 30, 45, 60, 90 or 120 min), or for 15 minutes when the high had
+  already lasted 3 hours (time above the Stuck high threshold): early on, waiting is often
+  safer than a correction that risks a low, but after hours of high, ketones become a risk
+  (maintainer, 2026-12-04). Swiping it away snoozes only Very high
   for the configured Swipe to snooze duration (default 5 min; 0–5 min, where Off keeps alerts
-  ongoing and ignores swipes); ignored, Very high repeats every configured high snooze
-  interval and quietly updates its text on intermediate readings. Jitter below the Very high
+  ongoing and ignores swipes); ignored, Very high repeats every 15 minutes and quietly
+  updates its text on intermediate readings. Jitter below the Very high
   threshold or a falling arrow hides the alarm while keeping the snooze; recovery to or below
   the Stuck high threshold clears it.
 - **Stuck high**: continuously above the configured threshold (default > 11.1 mmol/L /
@@ -585,14 +589,15 @@ stretches without opening Rangemo:
   ongoing and not looping, even when Swipe to snooze is Off); once high has persisted for
   3 hours or more (`>= 180 min`), it becomes a persistent, looping alarm (§4.8) until acted
   on or swiped. Up to the configured Help-only threshold (default 120 min / 2 h; 60, 90, 120,
-  150, 180 or 240 min), the actions are **Treat** and **Wait** (snoozes Stuck high for 60
-  minutes without opening CamAPS FX or recording a site change, and clears unanswered Stuck
-  high alerts for followers); past that threshold (`> helpAfterMinutes`), all three buttons
+  150, 180 or 240 min), the actions are **Treat** and **Wait** (snoozes Stuck high for the
+  configured high snooze, or 15 minutes once high for 3 hours, as for Very high, without
+  opening CamAPS FX or recording a site change, and clears unanswered Stuck high alerts for
+  followers); past that threshold (`> helpAfterMinutes`), all three buttons
   switch to **Help** (§4.8). Starting or extending Boost directly in CamAPS FX quiets Stuck
   high for the configured high snooze and swiping it away snoozes only Stuck high for the
   configured Swipe to snooze duration (when not Off), both without blocking Very high if
-  glucose climbs past the Very high threshold; ignored, it repeats every configured high
-  snooze interval and quietly updates its text on intermediate readings. Recovery to or
+  glucose climbs past the Very high threshold; ignored, it repeats every 15 minutes and
+  quietly updates its text on intermediate readings. Recovery to or
   below the Stuck high threshold clears the snooze.
 - **When Boost is already active**: if Very high or Stuck high alerts while a Boost
   countdown is running (§4.6), the notification notes the Boost end time (e.g. "Boost is on

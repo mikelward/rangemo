@@ -12,9 +12,14 @@ object VeryHighAck {
     private const val KEY_ACK = "acknowledged_at"
     private const val KEY_SNOOZED = "snoozed_at"
     private const val KEY_ALERTED = "last_alerted_at"
+    private const val KEY_ACK_MINUTES = "acknowledged_minutes"
 
     fun get(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ACK, 0L).takeIf { it > 0 }
+
+    /** How long acting quiets it, chosen when the user acted (SPEC.md §4.18). */
+    fun acknowledgedMinutes(context: Context): Int? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ACK_MINUTES, 0).takeIf { it > 0 }
 
     fun snoozedAt(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SNOOZED, 0L).takeIf { it > 0 }
@@ -28,16 +33,16 @@ object VeryHighAck {
     fun clearLastAlerted(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ALERTED).apply()
 
-    fun acknowledge(context: Context, at: Long) =
+    fun acknowledge(context: Context, at: Long, minutes: Int) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
+            .putLong(KEY_ACK, at).putInt(KEY_ACK_MINUTES, minutes).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
 
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
 
     fun clear(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_ALERTED).apply()
+            .remove(KEY_ACK).remove(KEY_ACK_MINUTES).remove(KEY_SNOOZED).remove(KEY_ALERTED).apply()
 }
 
 /** When the user last acted on, snoozed, or heard the stuck-high alert (SPEC.md §4.18). */
@@ -49,6 +54,16 @@ object HighAck {
     private const val KEY_ALERTED = "last_alerted_at"
     private const val KEY_BOOST = "boost_at"
     private const val KEY_EPISODE_STEP = "episode_step"
+    private const val KEY_ACK_MINUTES = "acknowledged_minutes"
+    private const val KEY_BUTTON_MINUTES = "button_snoozed_minutes"
+
+    /** How long acting quiets Stuck high, chosen when the user acted (SPEC.md §4.18). */
+    fun acknowledgedMinutes(context: Context): Int? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ACK_MINUTES, 0).takeIf { it > 0 }
+
+    /** How long Wait quiets Stuck high, chosen when the user tapped it. */
+    fun buttonSnoozedMinutes(context: Context): Int? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_BUTTON_MINUTES, 0).takeIf { it > 0 }
 
     fun get(context: Context): Long? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_ACK, 0L).takeIf { it > 0 }
@@ -83,22 +98,25 @@ object HighAck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_BOOST, at).apply()
 
     /** Boost or Treated: quiet Stuck high for the configured high snooze (without blocking Very high). */
-    fun acknowledge(context: Context, at: Long) =
+    fun acknowledge(context: Context, at: Long, minutes: Int) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_ACK, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).apply()
+            .putLong(KEY_ACK, at).putInt(KEY_ACK_MINUTES, minutes)
+            .remove(KEY_ALERTED).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).apply()
 
     /** Swipe to snooze: quiet Stuck high for the configured swipe snooze (without blocking Very high). */
     fun snooze(context: Context, at: Long) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SNOOZED, at).remove(KEY_ALERTED).apply()
 
-    /** Snooze 60 min button: quiet Stuck high for 60 minutes (without blocking Very high). */
-    fun snoozeForButton(context: Context, at: Long) =
+    /** Wait: quiet Stuck high for [minutes] (without blocking Very high). */
+    fun snoozeForButton(context: Context, at: Long, minutes: Int) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_BUTTON_SNOOZED, at).remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
+            .putLong(KEY_BUTTON_SNOOZED, at).putInt(KEY_BUTTON_MINUTES, minutes)
+            .remove(KEY_ALERTED).remove(KEY_SNOOZED).apply()
 
     fun clear(context: Context, resetEpisode: Boolean = true) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACK).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED).remove(KEY_ALERTED)
+            .remove(KEY_ACK).remove(KEY_ACK_MINUTES).remove(KEY_SNOOZED).remove(KEY_BUTTON_SNOOZED)
+            .remove(KEY_BUTTON_MINUTES).remove(KEY_ALERTED)
             .apply { if (resetEpisode) remove(KEY_EPISODE_STEP) }
             .apply()
 }

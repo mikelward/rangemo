@@ -162,6 +162,7 @@ class TreatActivity : ComponentActivity() {
                     } else {
                         null
                     },
+                    waitMinutes = if (waitAlarmId != 0) repository.waitMinutes(waitAlarmId) else 0,
                     onHelp = {
                         RangemoLog.event("treat: Help tapped")
                         repository.recordHelpRequested()

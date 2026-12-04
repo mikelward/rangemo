@@ -61,7 +61,7 @@ class TreatActivityTest {
         assertTrue(treatInfo.taskAffinity != mainInfo.taskAffinity)
     }
 
-    @Test fun `Wait broadcast snoozes Urgent low, Low, Very high and Stuck high even when swipe snooze is off`() {
+    @Test fun `Wait broadcast quiets Urgent low, Low, Very high and Stuck high as acting, even when swipe snooze is off`() {
         app.repository.setSwipeSnoozeMinutes(0)
         UrgentLowAckReceiver().onReceive(
             app,
@@ -69,21 +69,21 @@ class TreatActivityTest {
                 .setAction(UrgentLowAckReceiver.ACTION_WAIT)
                 .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_URGENT),
         )
-        assertTrue(UrgentLowAck.snoozedAt(app) != null)
+        assertTrue(UrgentLowAck.get(app) != null)
         UrgentLowAckReceiver().onReceive(
             app,
             android.content.Intent(app, UrgentLowAckReceiver::class.java)
                 .setAction(UrgentLowAckReceiver.ACTION_WAIT)
                 .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_LOW),
         )
-        assertTrue(LowAck.snoozedAt(app) != null)
+        assertTrue(LowAck.get(app) != null)
         UrgentLowAckReceiver().onReceive(
             app,
             android.content.Intent(app, UrgentLowAckReceiver::class.java)
                 .setAction(UrgentLowAckReceiver.ACTION_WAIT)
                 .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_VERY_HIGH),
         )
-        assertTrue(VeryHighAck.snoozedAt(app) != null)
+        assertTrue(VeryHighAck.get(app) != null)
         UrgentLowAckReceiver().onReceive(
             app,
             android.content.Intent(app, UrgentLowAckReceiver::class.java)
@@ -91,10 +91,9 @@ class TreatActivityTest {
                 .putExtra(UrgentLowAckReceiver.EXTRA_NOTIFICATION_ID, StatusNotifier.ID_HIGH),
         )
         assertTrue(HighAck.buttonSnoozedAt(app) != null)
-        val expected = 5 * 60_000L
-        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_URGENT, 0))
-        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_LOW, 0))
-        assertEquals(expected, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_VERY_HIGH, 0))
+        // Waiting is acting, not a swipe: no swipe-snooze wake-up is left behind.
+        assertEquals(0L, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_URGENT, 0))
+        assertEquals(0L, SwipeSnooze.effectiveMillis(app, StatusNotifier.ID_VERY_HIGH, 0))
     }
 
     @Test fun `opening Treat silences active alarm notification immediately`() {
@@ -167,21 +166,21 @@ class TreatActivityTest {
     }
 
     @Test fun `Wait is hidden when no alarm is active and reading is in range`() {
-        compose.onNodeWithText("Wait").assertDoesNotExist()
+        compose.onNodeWithText("Wait", substring = true).assertDoesNotExist()
     }
 
     @Test fun `Wait snoozes low reading and finishes TreatActivity`() {
         val dump = NotificationDump.of(app, camapsPost(app, "3.5", System.currentTimeMillis()))
         app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
-        compose.onNodeWithText("Wait").performScrollTo().performClick()
-        assertTrue(LowAck.snoozedAt(app) != null)
+        compose.onNodeWithText("Wait 15 min").performScrollTo().performClick()
+        assertTrue(LowAck.get(app) != null)
         assertTrue(compose.activity.isFinishing)
     }
 
     @Test fun `Wait snoozes out-of-range high reading and finishes TreatActivity`() {
         val dump = NotificationDump.of(app, camapsPost(app, "11.5", System.currentTimeMillis()))
         app.repository.onCamapsNotification(dump, CamapsParser.parse(dump.viewTexts))
-        compose.onNodeWithText("Wait").performScrollTo().performClick()
+        compose.onNodeWithText("Wait 1 h").performScrollTo().performClick()
         assertTrue(HighAck.buttonSnoozedAt(app) != null)
         assertTrue(compose.activity.isFinishing)
     }
@@ -191,8 +190,8 @@ class TreatActivityTest {
         app.repository.onCamapsNotification(lowDump, CamapsParser.parse(lowDump.viewTexts))
         val urgentDump = NotificationDump.of(app, camapsPost(app, "2.7", System.currentTimeMillis()))
         app.repository.onCamapsNotification(urgentDump, CamapsParser.parse(urgentDump.viewTexts))
-        compose.onNodeWithText("Wait").performScrollTo().performClick()
-        assertTrue(UrgentLowAck.snoozedAt(app) != null)
+        compose.onNodeWithText("Wait 15 min").performScrollTo().performClick()
+        assertTrue(UrgentLowAck.get(app) != null)
         assertTrue(compose.activity.isFinishing)
     }
 }

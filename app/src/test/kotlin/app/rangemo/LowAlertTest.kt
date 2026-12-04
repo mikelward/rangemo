@@ -60,7 +60,7 @@ class LowAlertTest {
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
         assertNull(n.fullScreenIntent)
-        assertEquals(listOf("Treat", "Wait"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 15 min"), n.actions.map { it.title })
         val treat = shadowOf(n.actions[0].actionIntent).savedIntent
         assertEquals(TreatActivity::class.java.name, treat.component?.className)
         assertEquals(StatusNotifier.ID_LOW, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))

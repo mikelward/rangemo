@@ -57,7 +57,7 @@ class UrgentLowTest {
         assertEquals(StatusNotifier.CHANNEL_URGENT, n.channelId)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
-        assertEquals(listOf("Treat", "Wait", "Help"), n.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 15 min", "Help"), n.actions.map { it.title })
         val treat = org.robolectric.Shadows.shadowOf(n.actions[0].actionIntent).savedIntent
         assertEquals(TreatActivity::class.java.name, treat.component?.className)
         assertEquals(StatusNotifier.ID_URGENT, treat.getIntExtra(TreatActivity.EXTRA_CANCEL_NOTIFICATION, 0))

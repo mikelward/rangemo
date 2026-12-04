@@ -44,7 +44,7 @@ class TreatedTest {
         post("4.9", 5 * MINUTE)
         assertEquals(listOf("Treat"), app.posted(2)!!.actions.map { it.title })
         post("2.8", 5 * MINUTE)
-        assertEquals(listOf("Treat", "Wait", "Help"), app.posted(4)!!.actions.map { it.title })
+        assertEquals(listOf("Treat", "Wait 15 min", "Help"), app.posted(4)!!.actions.map { it.title })
     }
 
     @Test fun `rise alerts offer Treat`() {
