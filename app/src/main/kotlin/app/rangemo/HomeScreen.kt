@@ -1286,6 +1286,41 @@ internal fun UnitsDialog(unit: GlucoseUnit, onPick: (GlucoseUnit) -> Unit, onDis
     )
 }
 
+/**
+ * Rangemo's own text size, on top of Android's font size (SPEC.md §1). Picking one applies
+ * it at once, so the dialog shows the result; pinching any screen does the same.
+ */
+@Composable
+internal fun TextSizeDialog(scale: Float, onPick: (Float) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Text size") },
+        text = {
+            DialogBody(spacing = 0.dp) {
+                Text(
+                    "Or pinch any screen with two fingers.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                app.rangemo.core.TextScale.STEPS.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = option == scale, role = Role.RadioButton, onClick = { onPick(option) })
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        RadioButton(selected = option == scale, onClick = null)
+                        Text(app.rangemo.core.TextScale.label(option), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 @Composable
 private fun SetupCard(
     title: String,

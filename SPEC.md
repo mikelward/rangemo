@@ -63,7 +63,12 @@ one in the app).
 
 ### Appearance
 
-The app follows the system light or dark setting, with Material You colors. Range colors
+The app follows the system light or dark setting, with Material You colors. Text follows
+Android's font size and display size, times Rangemo's own text size: ⋮ → Settings → Text
+size (85% to 200%, default 100%), or pinching any of its screens (not the full-screen alarms) with two
+fingers, which snaps to the nearest of those steps on release. The two together stay at
+or below 2× (or Android's own, if that's larger), the size the screens are tested at. The
+widget and notifications follow Android's size only. Range colors
 (low, in range, high) are the same in both. Every screen's top app bar shows Rangemo's
 Target Ribbon logo in the top left (beside the Back button on child screens).
 

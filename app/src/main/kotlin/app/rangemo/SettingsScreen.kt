@@ -150,6 +150,7 @@ fun SettingsScreen(
             RangemoAppBar(title = "Settings", onBack = onBack)
             SettingRow("Mode", followerState.modeSummary()) { showing = MODE }
             SettingRow("Units", unit.label) { showing = UNITS }
+            SettingRow("Text size", app.rangemo.core.TextScale.label(TextSize.scale)) { showing = TEXT_SIZE }
             if (followerState.isFollower) {
                 val connSummary = when {
                     !followerState.paired -> "Not connected"
@@ -215,6 +216,10 @@ fun SettingsScreen(
             onDismiss = close,
         )
         UNITS -> UnitsDialog(unit = unit, onPick = { close(); onSetUnit(it) }, onDismiss = close)
+        TEXT_SIZE -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextSizeDialog(scale = TextSize.scale, onPick = { TextSize.set(context, it) }, onDismiss = close)
+        }
         FOLLOWER_CONNECTION -> FollowerConnectionDialog(
             state = followerState,
             initialInviteUri = initialInviteUri,
@@ -1256,6 +1261,7 @@ internal const val SETTINGS_DIALOG_SHARING = "sharing"
 internal const val SETTINGS_DIALOG_FOLLOWER_CONNECTION = "follower_connection"
 private const val MODE = "mode"
 private const val UNITS = "units"
+private const val TEXT_SIZE = "text_size"
 private const val FOLLOWER_CONNECTION = SETTINGS_DIALOG_FOLLOWER_CONNECTION
 private const val FOLLOWER_ALERTS = "follower_alerts"
 private const val LOW_ALERTS = "low_alerts"
