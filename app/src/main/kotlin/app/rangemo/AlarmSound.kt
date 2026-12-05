@@ -114,7 +114,7 @@ object AlarmSound {
             player.setAudioAttributes(audio)
             player.setDataSource(context, uri)
             player.prepare()
-            loop = loopWithGap(player, Handler(Looper.getMainLooper()), onError)
+            loop = loopWithGap(player, Handler(Looper.getMainLooper()), onError) { gapMillis(context) }
             player.start()
         } catch (e: Exception) {
             // Set-up failed: free what was allocated, then let the caller log and fall back.
@@ -125,14 +125,38 @@ object AlarmSound {
     }
 
     /**
-     * Plays [player] again [LOOP_GAP_MILLIS] after each time it finishes, until the returned
-     * handle is closed, which stops and frees it. A gap of silence makes a repeating alarm
-     * easier to bear, and to hear what's around you, without letting it stop.
+     * The silence between plays now (SPEC.md §4.8): [OPEN_GAP_MILLIS] while Rangemo is open on
+     * an unlocked screen, where the user is already looking at it, and [LOOP_GAP_MILLIS]
+     * otherwise, so leaving the app or locking the phone brings back the usual pace.
      */
-    internal fun loopWithGap(player: MediaPlayer, handler: Handler, onError: () -> Unit): AutoCloseable {
+    fun gapMillis(context: Context): Long {
+        val power = context.getSystemService(PowerManager::class.java)
+        val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+        val watching = AppVisibility.visible && power?.isInteractive == true && keyguard?.isKeyguardLocked != true
+        return if (watching) OPEN_GAP_MILLIS else LOOP_GAP_MILLIS
+    }
+
+    /**
+     * Plays [player] again once [gapMillis] has passed since it last finished, until the
+     * returned handle is closed, which stops and frees it. The gap is checked every
+     * [GAP_CHECK_MILLIS], so it shortens as soon as the user leaves the app. A gap of
+     * silence makes a repeating alarm easier to bear without letting it stop.
+     */
+    internal fun loopWithGap(
+        player: MediaPlayer,
+        handler: Handler,
+        onError: () -> Unit,
+        gapMillis: () -> Long = { LOOP_GAP_MILLIS },
+    ): AutoCloseable {
         var closed = false
-        val replay = Runnable {
+        var finishedAt = 0L
+        lateinit var tick: Runnable
+        tick = Runnable {
             if (closed) return@Runnable
+            if (android.os.SystemClock.uptimeMillis() - finishedAt < gapMillis()) {
+                handler.postDelayed(tick, GAP_CHECK_MILLIS)
+                return@Runnable
+            }
             try {
                 player.seekTo(0)
                 player.start()
@@ -142,10 +166,14 @@ object AlarmSound {
             }
         }
         player.isLooping = false
-        player.setOnCompletionListener { if (!closed) handler.postDelayed(replay, LOOP_GAP_MILLIS) }
+        player.setOnCompletionListener {
+            if (closed) return@setOnCompletionListener
+            finishedAt = android.os.SystemClock.uptimeMillis()
+            handler.postDelayed(tick, minOf(GAP_CHECK_MILLIS, gapMillis()))
+        }
         return AutoCloseable {
             closed = true
-            handler.removeCallbacks(replay)
+            handler.removeCallbacks(tick)
             release(player)
         }
     }
@@ -167,6 +195,12 @@ object AlarmSound {
 
     /** Silence between plays of a looping alarm's sound (maintainer, 2026-12-04; to become a setting). */
     const val LOOP_GAP_MILLIS = 5_000L
+
+    /** Silence between plays while Rangemo is open on an unlocked screen (maintainer, 2026-12-05). */
+    const val OPEN_GAP_MILLIS = 60_000L
+
+    /** How often a silent gap checks whether it should end sooner, e.g. the user left the app. */
+    const val GAP_CHECK_MILLIS = 500L
 
     /** How often the service checks the alarm is still showing. */
     const val CHECK_MILLIS = 1_000L

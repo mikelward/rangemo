@@ -39,6 +39,7 @@ open class RangemoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         installDiagnosticLog()
+        registerActivityLifecycleCallbacks(AppVisibility)
         RangemoLog.pinnedEvent("app: started, version %s", BuildConfig.VERSION_NAME)
         val protector = createSecretProtector()
         val followerStore = FollowerStore(this, protector)
