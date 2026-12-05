@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                     pendingScreen = null
                 }
             }
-            RangemoTheme(pinchToResize = true) {
+            RangemoTheme(fontSize = rememberRangemoFontSize()) {
                 if (!disclaimerAccepted) {
                     DisclaimerScreen(
                         onAccept = {

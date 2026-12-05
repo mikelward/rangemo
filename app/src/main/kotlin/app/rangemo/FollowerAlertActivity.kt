@@ -54,7 +54,7 @@ class FollowerAlertActivity : ComponentActivity() {
         setTurnScreenOn(true)
         RangemoLog.warning("follower: full-screen alert shown")
         setContent {
-            RangemoTheme {
+            RangemoTheme(fontSize = rememberRangemoFontSize()) {
                 val state by repository.state.collectAsStateWithLifecycle()
                 val followerState by follower.uiState.collectAsStateWithLifecycle()
                 val active by follower.activeEscalation.collectAsStateWithLifecycle()

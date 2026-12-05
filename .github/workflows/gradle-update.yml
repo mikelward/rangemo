@@ -40,11 +40,14 @@ jobs:
       # new releases instead of leaving the pin frozen silently.
       extra-repositories: |
         https://raw.githubusercontent.com/mikelward/androidlog/maven
+        https://raw.githubusercontent.com/mikelward/androidzoom/maven
       # Both coordinates share the `androidlog` version key; waive the
       # third-party cooldown for this owner's own published library.
       no-cooldown-for: |
         com.mikelward.androidlog:logging-core
         com.mikelward.androidlog:logging-android
+        com.mikelward.androidzoom:zoom-core
+        com.mikelward.androidzoom:zoom-compose
       checks: |
         ./gradlew :core:test
         ./gradlew test koverVerify

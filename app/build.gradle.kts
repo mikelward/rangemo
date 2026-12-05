@@ -148,6 +148,9 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(libs.androidlog.logging.android)
+    // The shared text-size setting (mikelward/androidzoom): the range, the pinch and the
+    // scaled density; storage and the Settings controls are this app's own.
+    implementation(libs.androidzoom.compose)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime)

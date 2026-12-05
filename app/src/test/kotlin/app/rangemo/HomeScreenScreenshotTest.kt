@@ -90,6 +90,13 @@ class HomeScreenScreenshotTest {
         }
     }
     @Test fun settings() = both("settings") { { SettingsScreen(GlucoseUnit.MMOL, onSetUnit = {}, onBack = {}) } }
+    @Test fun settingsTextSize() = both("settings-text-size") {
+        {
+            com.mikelward.androidzoom.compose.ProvideFontSize(rememberRangemoFontSize()) {
+                SettingsScreen(GlucoseUnit.MMOL, onSetUnit = {}, onBack = {})
+            }
+        }
+    }
     @Test fun setup() = both("home-setup") { home(GlucoseState(), listener = false, notifications = false) }
 
     @Test fun aboutLight() = dialog("about", dark = false) { AboutDialog("48+abc1234", onSourceCode = {}, onDismiss = {}) }
@@ -164,10 +171,14 @@ class HomeScreenScreenshotTest {
         RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }
     @Test fun textSizeLight() = dialog("text-size", dark = false) {
-        TextSizeDialog(scale = 1f, onPick = {}, onDismiss = {})
+        com.mikelward.androidzoom.compose.ProvideFontSize(rememberRangemoFontSize()) {
+            TextSizeDialog(com.mikelward.androidzoom.compose.LocalFontSizeState.current!!, onDismiss = {})
+        }
     }
     @Test fun textSizeDark() = dialog("text-size", dark = true) {
-        TextSizeDialog(scale = 1f, onPick = {}, onDismiss = {})
+        com.mikelward.androidzoom.compose.ProvideFontSize(rememberRangemoFontSize()) {
+            TextSizeDialog(com.mikelward.androidzoom.compose.LocalFontSizeState.current!!, onDismiss = {})
+        }
     }
     @Test fun unitsLight() = dialog("units", dark = false) {
         UnitsDialog(GlucoseUnit.MMOL, onPick = {}, onDismiss = {})

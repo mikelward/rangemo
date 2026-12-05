@@ -49,7 +49,7 @@ class UrgentLowActivity : ComponentActivity() {
         setTurnScreenOn(true)
         RangemoLog.warning("urgent low: full screen shown")
         setContent {
-            RangemoTheme {
+            RangemoTheme(fontSize = rememberRangemoFontSize()) {
                 val state by repository.state.collectAsStateWithLifecycle()
                 var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(Unit) {
