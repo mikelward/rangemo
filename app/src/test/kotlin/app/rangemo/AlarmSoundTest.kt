@@ -164,7 +164,7 @@ class AlarmSoundTest {
         player.setDataSource(source)
         player.prepare()
         var errors = 0
-        val loop = AlarmSound.loopWithGap(player, android.os.Handler(android.os.Looper.getMainLooper())) { errors++ }
+        val loop = AlarmSound.loopWithGap(player, android.os.Handler(android.os.Looper.getMainLooper()), onError = { errors++ })
         player.start()
         val looper = shadowOf(android.os.Looper.getMainLooper())
         looper.idleFor(java.time.Duration.ofMillis(1_000))
@@ -179,6 +179,52 @@ class AlarmSoundTest {
         looper.idleFor(java.time.Duration.ofMillis(AlarmSound.LOOP_GAP_MILLIS))
         assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.END, shadowOf(player).state)
         assertEquals(0, errors)
+    }
+
+    @Test fun `while the app is open the gap is a minute, and it ends early once the user leaves`() {
+        val source = "test://alarm-open"
+        org.robolectric.shadows.ShadowMediaPlayer.addMediaInfo(
+            org.robolectric.shadows.util.DataSource.toDataSource(source),
+            org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(1_000, 0),
+        )
+        val player = android.media.MediaPlayer()
+        player.setDataSource(source)
+        player.prepare()
+        var gap = AlarmSound.OPEN_GAP_MILLIS
+        val loop = AlarmSound.loopWithGap(player, android.os.Handler(android.os.Looper.getMainLooper()), {}) { gap }
+        player.start()
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(1_000 + 10_000))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.PLAYBACK_COMPLETED, shadowOf(player).state)
+        // The user leaves the app: 10 s have passed, more than the usual 5, so it plays at once.
+        gap = AlarmSound.LOOP_GAP_MILLIS
+        looper.idleFor(java.time.Duration.ofMillis(AlarmSound.GAP_CHECK_MILLIS))
+        assertEquals(org.robolectric.shadows.ShadowMediaPlayer.State.STARTED, shadowOf(player).state)
+        loop.close()
+    }
+
+    @Test fun `the gap is a minute only while Rangemo is in front on an unlocked, awake screen`() {
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).get()
+        val power = shadowOf(app.getSystemService(android.os.PowerManager::class.java))
+        val keyguard = shadowOf(app.getSystemService(android.app.KeyguardManager::class.java))
+        power.setIsInteractive(true)
+        keyguard.setKeyguardLocked(false)
+        assertEquals(AlarmSound.LOOP_GAP_MILLIS, AlarmSound.gapMillis(app))
+        AppVisibility.onActivityStarted(activity)
+        try {
+            assertTrue(AppVisibility.visible)
+            assertEquals(AlarmSound.OPEN_GAP_MILLIS, AlarmSound.gapMillis(app))
+            keyguard.setKeyguardLocked(true)
+            assertEquals(AlarmSound.LOOP_GAP_MILLIS, AlarmSound.gapMillis(app))
+            keyguard.setKeyguardLocked(false)
+            power.setIsInteractive(false)
+            assertEquals(AlarmSound.LOOP_GAP_MILLIS, AlarmSound.gapMillis(app))
+        } finally {
+            AppVisibility.onActivityStopped(activity)
+        }
+        assertEquals(false, AppVisibility.visible)
+        power.setIsInteractive(true)
+        assertEquals(AlarmSound.LOOP_GAP_MILLIS, AlarmSound.gapMillis(app))
     }
 
     @Test fun `a sound that won't load is freed and leaves the repeats to it`() {

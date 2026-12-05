@@ -251,7 +251,9 @@ notifications are off.
   alerts often arrive seconds later), so while an Urgent low, Low, Very high or Stuck high alarm is
   showing, Rangemo loops the alarm channel's sound itself (as the user set it; none if
   silenced) on the alarm stream, with 5 seconds of silence between plays (maintainer,
-  2026-12-04), in a foreground service of type `systemExempted`, which
+  2026-12-04), or a minute while Rangemo is open on an unlocked, awake screen, where the
+  user is already looking at it; leaving the app or locking the phone brings back the
+  5-second pace at once (maintainer, 2026-12-05), in a foreground service of type `systemExempted`, which
   Android allows apps holding the exact-alarm permission to use to keep an alarm going. The
   notification then sounds once itself, and a quiet "Alarm sounding" notification shows
   while the loop runs (swiping "Alarm sounding" away forwards the swipe to the sounding
