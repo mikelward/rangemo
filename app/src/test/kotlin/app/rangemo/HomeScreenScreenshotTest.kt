@@ -163,6 +163,12 @@ class HomeScreenScreenshotTest {
     @Test fun restaurantDisclosureDark() = dialog("restaurant-disclosure", dark = true) {
         RestaurantDisclosureDialog(onContinue = {}, onDismiss = {})
     }
+    @Test fun textSizeLight() = dialog("text-size", dark = false) {
+        TextSizeDialog(scale = 1f, onPick = {}, onDismiss = {})
+    }
+    @Test fun textSizeDark() = dialog("text-size", dark = true) {
+        TextSizeDialog(scale = 1f, onPick = {}, onDismiss = {})
+    }
     @Test fun unitsLight() = dialog("units", dark = false) {
         UnitsDialog(GlucoseUnit.MMOL, onPick = {}, onDismiss = {})
     }
