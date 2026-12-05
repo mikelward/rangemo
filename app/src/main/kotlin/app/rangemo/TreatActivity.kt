@@ -50,7 +50,7 @@ class TreatActivity : ComponentActivity() {
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
             val waitAlarmId = waitAlarmId(state, cancelId, silencedAlarmId)
-            RangemoTheme(pinchToResize = true) {
+            RangemoTheme(fontSize = rememberRangemoFontSize()) {
                 if (showingShortcutsDialog) {
                     ShortcutsDialog(
                         on = false,

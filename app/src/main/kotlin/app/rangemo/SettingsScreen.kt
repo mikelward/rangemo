@@ -150,7 +150,8 @@ fun SettingsScreen(
             RangemoAppBar(title = "Settings", onBack = onBack)
             SettingRow("Mode", followerState.modeSummary()) { showing = MODE }
             SettingRow("Units", unit.label) { showing = UNITS }
-            SettingRow("Text size", app.rangemo.core.TextScale.label(TextSize.scale)) { showing = TEXT_SIZE }
+            val fontSize = com.mikelward.androidzoom.compose.LocalFontSizeState.current
+            if (fontSize != null) SettingRow("Text size", textSizeSummary(fontSize)) { showing = TEXT_SIZE }
             if (followerState.isFollower) {
                 val connSummary = when {
                     !followerState.paired -> "Not connected"
@@ -216,10 +217,7 @@ fun SettingsScreen(
             onDismiss = close,
         )
         UNITS -> UnitsDialog(unit = unit, onPick = { close(); onSetUnit(it) }, onDismiss = close)
-        TEXT_SIZE -> {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            TextSizeDialog(scale = TextSize.scale, onPick = { TextSize.set(context, it) }, onDismiss = close)
-        }
+        TEXT_SIZE -> com.mikelward.androidzoom.compose.LocalFontSizeState.current?.let { TextSizeDialog(it, onDismiss = close) }
         FOLLOWER_CONNECTION -> FollowerConnectionDialog(
             state = followerState,
             initialInviteUri = initialInviteUri,
